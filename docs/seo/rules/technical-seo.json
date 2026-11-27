@@ -1,0 +1,712 @@
+{
+  "category": "technical_seo",
+  "lastVerifiedAt": "2026-11-17",
+  "rules": [
+    {
+      "id": "TECH-001",
+      "name": "Page returns a successful HTTP status",
+      "category": "technical_seo",
+      "description": "The final response status should be 2xx. 4xx and 5xx responses are not used for indexing.",
+      "severity": "critical",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "http-status-codes",
+      "sourceSection": "HTTP status codes (2xx, 4xx, 5xx)",
+      "googleSays": "Google considers 2xx content for processing; content returned with a 4xx status is ignored and a URL that returns 4xx is dropped over time.",
+      "limitations": "Judged on the status the scanner received. A 200 can still be a soft 404 (see TECH-011).",
+      "enabled": true
+    },
+    {
+      "id": "TECH-002",
+      "name": "Redirect chain length",
+      "category": "technical_seo",
+      "description": "The submitted URL should reach the final URL in as few redirects as practical.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "http-status-codes",
+      "sourceSection": "3xx (redirection)",
+      "googleSays": "Googlebot follows up to 10 redirect hops; a permanent redirect is a strong signal that the target should become canonical.",
+      "limitations": "The HTTP redirect chain is counted separately. A client-side (JavaScript) navigation to another URL is detected only when the page was rendered; it fails because the submitted URL then has no content of its own, even though Google can follow some JavaScript redirects.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-003",
+      "name": "Page is not excluded from indexing by a noindex directive",
+      "category": "technical_seo",
+      "description": "Neither the robots meta tag nor the X-Robots-Tag header should carry noindex (or none) for Googlebot, unless the page is deliberately kept out of Search.",
+      "severity": "critical",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "robots-meta-tag",
+      "sourceSection": "noindex / none",
+      "googleSays": "noindex prevents the page from appearing in Search results. It can be given in a robots meta tag or an X-Robots-Tag HTTP header.",
+      "limitations": "A deliberate noindex is reported as a failure because this audit assumes the page should be findable. Treat it as intended if that is the case.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-004",
+      "name": "robots.txt does not block Googlebot from this URL",
+      "category": "technical_seo",
+      "description": "The site's robots.txt should allow Googlebot to crawl the audited URL.",
+      "severity": "critical",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "robots-txt-intro",
+      "sourceSection": "What is a robots.txt file used for?",
+      "googleSays": "robots.txt tells crawlers which URLs they can access. A page blocked by robots.txt can still be indexed without its content, and Google will not render JavaScript for blocked pages.",
+      "limitations": "Evaluated with a standards-based robots.txt parser for the Googlebot user agent. A robots.txt that cannot be retrieved (5xx or network error) is reported as not verifiable.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-005",
+      "name": "Page is served over HTTPS",
+      "category": "technical_seo",
+      "description": "The final URL should use HTTPS.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "page-experience",
+      "sourceSection": "Self-assess your content's page experience",
+      "googleSays": "Google's page experience self-assessment asks whether pages are served in a secure fashion.",
+      "limitations": "Checks the scheme of the final URL only; it does not validate the certificate chain beyond a successful TLS connection.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-006",
+      "name": "Canonical URL declared",
+      "category": "technical_seo",
+      "description": "The page should declare its preferred URL with rel=canonical (HTML or HTTP header), including a self-referential canonical on the canonical page.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "canonical",
+      "sourceSection": "Best practices",
+      "googleSays": "Include a rel=canonical link on the canonical page itself (a self-referential canonical). Without one, Google still chooses a canonical using other signals.",
+      "limitations": "A missing canonical is a warning, not a failure: it is a recommendation, and Google can determine a canonical without it.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-007",
+      "name": "Canonical declaration is valid and consistent",
+      "category": "technical_seo",
+      "description": "The canonical should be an absolute, fragment-free URL, and the HTML and HTTP header declarations should not disagree.",
+      "severity": "high",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a canonical is declared"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "canonical",
+      "sourceSection": "Best practices",
+      "googleSays": "Do not specify a URL fragment as canonical, and do not specify different canonical URLs for the same page using different techniques. For JavaScript-set canonicals, the value must match the HTML if one is present.",
+      "limitations": "Cannot compare against a sitemap or redirect configuration from a single page.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-008",
+      "name": "Canonical points to this page",
+      "category": "technical_seo",
+      "description": "A canonical that points at a different URL tells Google another page is preferred, so this page may not be the one shown in Search.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a canonical is declared"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "canonical",
+      "sourceSection": "Reasons to specify a canonical URL",
+      "googleSays": "rel=canonical is a strong signal for which URL should become canonical. Duplicate pages should point to the preferred page.",
+      "limitations": "A cross-URL canonical is correct for genuine duplicates (for example tracking-parameter or mobile variants). It is reported as a warning so the owner can confirm it is intended.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-010",
+      "name": "Main content is present without needing JavaScript",
+      "category": "technical_seo",
+      "description": "Content delivered only after JavaScript runs (an app shell) depends on Google's rendering step. Server-side or pre-rendered HTML is more robust.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "javascript-seo",
+      "sourceSection": "How Google processes JavaScript",
+      "googleSays": "Google renders JavaScript with an evergreen Chromium, but app-shell pages need rendering to be seen, and server-side or pre-rendering is still a great idea because it is faster for users and crawlers and not all bots run JavaScript.",
+      "limitations": "Our browser rendering is not identical to Google's rendering. A page whose initial HTML has fewer than 25 words of main content (an empty shell) fails and caps the score at 70 only when the initial HTML also has no title of its own; an app shell whose title is already in the HTML, or a page with some content in the initial HTML, is a warning, because Google renders JavaScript.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-011",
+      "name": "Page does not look like a soft 404",
+      "category": "technical_seo",
+      "description": "A page that returns 200 but presents a not-found message or has no content is a soft 404.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "javascript-seo",
+      "sourceSection": "Avoid soft 404 errors in single-page apps",
+      "googleSays": "In client-rendered apps, use a meaningful status code, or redirect to a 404 URL, or add noindex to error pages, to avoid soft 404 errors.",
+      "limitations": "Heuristic: looks for not-found wording in the title and main heading together with very little content. It cannot know the intent of the page.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-012",
+      "name": "Core Web Vitals meet Google's 'good' thresholds",
+      "category": "technical_seo",
+      "description": "LCP within 2.5 s, INP under 200 ms and CLS under 0.1, ideally from real-user (field) data.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "external_data",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "pagespeed_data"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "core-web-vitals",
+      "sourceSection": "Core Web Vitals metrics",
+      "googleSays": "Google highly recommends good Core Web Vitals and gives the targets: LCP within 2.5 seconds, INP under 200 milliseconds, CLS under 0.1.",
+      "limitations": "Needs the PageSpeed Insights API (AUDIT_PSI_ENABLED). Field data is only available for pages with enough real traffic; lab data is a simulation and is reported separately. Without data the rule is not verifiable and no metric is invented.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-014",
+      "name": "An XML sitemap is discoverable",
+      "category": "technical_seo",
+      "description": "The site should expose a sitemap (referenced from robots.txt or at /sitemap.xml). Optional, informational.",
+      "severity": "informational",
+      "ruleType": "informational_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "sourceId": "sitemaps",
+      "sourceSection": "Do I need a sitemap?",
+      "googleSays": "If your pages are properly linked Google can usually discover most of your site; a sitemap helps most on large or poorly linked sites.",
+      "limitations": "Reports whether a sitemap was found. It is not scored because Google does not require one.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-015",
+      "name": "Lazy-loaded images are crawlable",
+      "category": "technical_seo",
+      "description": "Images should be embedded with <img src> (or equivalent) and not only referenced from data-* attributes that need JavaScript or interaction.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has images"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "lazy-loading",
+      "sourceSection": "Load content when it's visible in the viewport",
+      "googleSays": "Lazy-loading must load content when it enters the viewport without relying on user actions such as scrolling or clicking, because Google does not interact with your page.",
+      "limitations": "Detected from markup (an img with no src but a data-src). Browser-native loading=lazy is fine and is not flagged.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-016",
+      "name": "Viewport meta tag is present",
+      "category": "technical_seo",
+      "description": "A viewport tag tells browsers how to render the page on a mobile device.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "special-tags",
+      "sourceSection": "viewport",
+      "googleSays": "Presence of this tag indicates to Google that the page is mobile friendly.",
+      "limitations": "Only the presence of the tag is checked, not whether the page actually works well on a phone.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-017",
+      "name": "Meta refresh is not used as a redirect",
+      "category": "technical_seo",
+      "description": "Server-side redirects are the preferred way to move a page; a meta refresh is an alternative.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "redirects",
+      "sourceSection": "meta refresh and its HTTP equivalent",
+      "googleSays": "Google Search interprets instant meta refresh redirects as permanent redirects and delayed meta refresh redirects as temporary redirects. If server-side redirects are not possible to implement on your platform, meta refresh redirects may be a viable alternative.",
+      "limitations": "A meta refresh that only reloads the page is not flagged. Treated as instant when the delay is one second or less.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-018",
+      "name": "Head contains only valid elements before key metadata",
+      "category": "technical_seo",
+      "description": "An invalid element in <head> makes Google ignore the elements after it.",
+      "severity": "medium",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "valid-page-metadata",
+      "sourceSection": "Don't use invalid elements in the <head> element",
+      "googleSays": "If you use an invalid element in the <head> element, Google ignores any elements that appear after the invalid element. Once Google detects one of these invalid elements, it assumes the end of the <head> element and stops reading any further elements.",
+      "limitations": "Detected through standard HTML parsing: description, robots, viewport, canonical, alternate and icon tags that fall outside <head>. Google's own parser may differ in rare cases.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-019",
+      "name": "Permanent moves use permanent redirects",
+      "category": "technical_seo",
+      "description": "Protocol and host moves (http to https, www to non-www) should use 301/308 redirects.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "redirects",
+      "sourceSection": "Permanent redirects",
+      "googleSays": "Use a permanent server-side redirect when you want to move a page; a 301 or 308 tells Google the new URL is the canonical one.",
+      "limitations": "Only moves that change protocol or host while keeping the same path are judged; other redirects may be intentionally temporary.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-020",
+      "name": "JavaScript does not inject or change meta tags",
+      "category": "technical_seo",
+      "description": "Meta tags that only exist after JavaScript runs depend on Google's rendering step.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "special-tags",
+      "sourceSection": "JavaScript and meta tags",
+      "googleSays": "If you're considering using JavaScript to inject or change meta tags, proceed with caution. We recommend that you avoid using JavaScript to inject or change meta tags whenever possible, and if you must use it, test your implementations thoroughly.",
+      "limitations": "Needs a plain-HTML copy and a browser-rendered copy, so it only applies to pages that were rendered. Compares title, meta description, canonical and robots.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-021",
+      "name": "Page uses UTF-8 encoding",
+      "category": "technical_seo",
+      "description": "The character encoding should be declared, preferably as UTF-8.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "special-tags",
+      "sourceSection": "charset / content-type",
+      "googleSays": "We recommend using Unicode/UTF-8 where possible.",
+      "limitations": "Reads the Content-Type header and the meta charset; does not detect an undeclared encoding that differs from the real one.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-022",
+      "name": "Home page declares a favicon",
+      "category": "technical_seo",
+      "description": "Google reads the site favicon from a link tag on the home page.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the audited page is the home page of its host"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "favicon-in-search",
+      "sourceSection": "Guidelines",
+      "googleSays": "Add a <link> tag to the header of your home page: <link rel=\"icon\" href=\"/path/to/favicon.ico\">. Your favicon must be a square (1:1 aspect ratio) that is at least 8x8px, and Googlebot-Image must be able to crawl the favicon file.",
+      "limitations": "Only the presence of the link tag on the home page is checked. The image size, shape and Googlebot-Image access are not verified.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-023",
+      "name": "hreflang annotations are valid",
+      "category": "technical_seo",
+      "description": "hreflang annotations must use valid codes and fully qualified URLs, and each version must list itself.",
+      "severity": "medium",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page declares hreflang alternates"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "localized-versions",
+      "sourceSection": "Language and regional URLs",
+      "googleSays": "Each language version must list itself as well as all other language versions. Use fully-qualified URLs including the transport method. The reserved x-default value is used when no other language/region matches the user's browser setting.",
+      "limitations": "Checks code format, URL form, conflicts and self-reference in the HTML link tags; hreflang in HTTP headers or sitemaps is not read. Whether a language code actually exists is not verified beyond its format.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-024",
+      "name": "hreflang alternates link back",
+      "category": "technical_seo",
+      "description": "If page X lists page Y as an alternate, Y must list X; otherwise the annotation may be ignored.",
+      "severity": "medium",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page declares hreflang alternates"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "localized-versions",
+      "sourceSection": "Missing return links",
+      "googleSays": "Missing return links: If page X links to page Y, page Y must link back to page X. If this is not the case for all pages that use hreflang annotations, those annotations may be ignored or not interpreted correctly.",
+      "limitations": "At most four alternates are fetched; an alternate that cannot be fetched is reported as unverified, never as missing a return link.",
+      "enabled": true
+    },
+    {
+      "id": "TECH-025",
+      "name": "Each paginated page has its own canonical",
+      "category": "technical_seo",
+      "description": "The first page of a sequence must not be the canonical of the later pages.",
+      "severity": "medium",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the URL looks like page 2 or later of a sequence"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "pagination",
+      "sourceSection": "Pagination best practices",
+      "googleSays": "Don't use the first page of a paginated sequence as the canonical page. Instead, give each page its own canonical URL.",
+      "limitations": "Recognises page numbers in ?page= / ?p= / /page/N URLs. Other pagination schemes are not recognised.",
+      "enabled": true
+    },
+    {
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "TECH-026",
+      "name": "Videos are embedded in a way Google can find",
+      "category": "technical_seo",
+      "description": "Google finds videos through <video>, <embed>, <iframe> and <object> elements, not through URL fragments.",
+      "severity": "medium",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page contains or describes a video"
+      },
+      "sourceId": "video-seo",
+      "sourceSection": "Help Google find your videos",
+      "googleSays": "Use HTML elements commonly used for embedding videos. Google can find videos referenced by a <video>, <embed>, <iframe>, or <object> element. Don't use fragment identifiers to load the video, as Google Search doesn't generally support URL fragments.",
+      "limitations": "Reads the rendered HTML. It cannot see whether a video is hidden behind other elements, needs a click or swipe to load, or whether the watch page is indexed. iframes are counted only for known video hosts or /embed/ and /player/ paths."
+    },
+    {
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "TECH-027",
+      "name": "robots.txt does not block the page's images or video files",
+      "category": "technical_seo",
+      "description": "Googlebot-Image and Googlebot-Video must be allowed to fetch the images, video thumbnails and video files the page uses.",
+      "severity": "medium",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page uses images or video files on its own host and robots.txt could be read"
+      },
+      "sourceId": "video-seo",
+      "sourceSection": "Provide a high-quality video thumbnail / Allow Google to find and fetch your video files",
+      "googleSays": "The thumbnail file must be accessible by Googlebot and Googlebot Images (don't block the file with robots.txt or a login requirement). Don't block the URL of the actual video bytes with the noindex rule or robots.txt file.",
+      "limitations": "Evaluates up to 12 image URLs (og:image and the first content images), video thumbnails and video files that sit on the same host as the page. Files on other hosts follow that host's robots.txt and are not checked. A media crawler without its own group is assumed to follow the Googlebot group."
+    },
+    {
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "TECH-028",
+      "name": "AMP pages are linked and canonicalised correctly",
+      "category": "technical_seo",
+      "description": "An AMP page needs a canonical, no noindex and a URL on the same site; a page that points to an AMP version must point to a different URL.",
+      "severity": "medium",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page is AMP or declares rel=\"amphtml\""
+      },
+      "sourceId": "amp-validate",
+      "sourceSection": "Fix common AMP errors",
+      "googleSays": "Make your page discoverable by linking your pages. Did you add rel=\"amphtml\" to the canonical page? Did you add rel=\"canonical\" to the AMP page? Remove all robots meta tags and X-Robots-Tag HTTP headers from your canonical and AMP content. (About AMP) Your AMP URL scheme makes sense to the user.",
+      "limitations": "Does not validate the AMP HTML (Google refers to the AMP validator), does not fetch the AMP version to confirm it links back, and does not read the X-Robots-Tag header."
+    },
+    {
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "TECH-029",
+      "name": "Web Stories have the required metadata and a canonical",
+      "category": "technical_seo",
+      "description": "A Web Story needs publisher-logo-src, poster-portrait-src, title and publisher, and a canonical link to itself.",
+      "severity": "medium",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page contains an <amp-story> element"
+      },
+      "sourceId": "web-stories-enable",
+      "sourceSection": "Verify metadata / Check if the Web Story is indexed",
+      "googleSays": "The following fields are required on every Web Story: publisher-logo-src, poster-portrait-src, title, and publisher. All Web Stories must be canonical. Make sure that each Web Story has a link rel=\"canonical\" to itself.",
+      "limitations": "Checks the attributes on <amp-story> only. Does not validate that the story is valid AMP and does not apply the Web Stories content policies."
+    },
+    {
+      "category": "technical_seo",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a sitemap was found at /sitemap.xml or in robots.txt"
+      },
+      "id": "TECH-030",
+      "name": "Sitemap follows Google's format and limits",
+      "description": "A sitemap holds at most 50,000 URLs and 50MB, is UTF-8, uses absolute URLs and carries the required video and image tags.",
+      "severity": "medium",
+      "ruleType": "requirement",
+      "sourceId": "sitemap-build",
+      "sourceSection": "Sitemap best practices; video and image sitemap reference",
+      "googleSays": "All formats limit a single sitemap to 50MB (uncompressed) or 50,000 URLs. The sitemap file must be UTF-8 encoded. Use fully-qualified, absolute URLs in your sitemaps. (Video) You must use the following required tags: <video:thumbnail_loc>, <video:title>, <video:description> and either <video:content_loc> or <video:player_loc>. (Image) Each <url> tag can contain up to 1,000 <image:image> tags.",
+      "limitations": "Reads at most 6MB of a sitemap and, for a sitemap index, up to three child sitemaps, so counts for a very large site are lower bounds. mRSS, Atom, RSS and text sitemaps and news sitemaps are not analysed. Does not check that listed URLs return 200 or are canonical."
+    },
+    {
+      "category": "technical_seo",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a sitemap was found at /sitemap.xml or in robots.txt"
+      },
+      "id": "TECH-031",
+      "name": "The sitemap lists this page",
+      "description": "Google recommends including in the sitemap the URLs you want to see in search results.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "sourceId": "sitemap-build",
+      "sourceSection": "Referenced URLs' properties",
+      "googleSays": "Include the URLs in your sitemap that you want to see in Google's search results. Google generally shows the canonical URLs in its search results, which you can influence with sitemaps.",
+      "limitations": "A sitemap is optional and a page not listed is still found through links, so this is a low-severity hint. For a sitemap index only the first three child sitemaps are read; when the page is not found there the result is \"not verifiable\"."
+    },
+    {
+      "id": "TECH-032",
+      "name": "Mobile and desktop versions match",
+      "category": "technical_seo",
+      "description": "Google indexes the mobile version of a page, so content, metadata and structured data present only on desktop are not used.",
+      "severity": "high",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "mobile-first-indexing",
+      "sourceSection": "Make sure that content is the same on desktop and mobile",
+      "googleSays": "Make sure that your mobile site contains the same content as your desktop site. Make sure that your mobile and desktop sites have the same structured data. Make sure that the title element and the meta description are equivalent across both versions of your site.",
+      "limitations": "Compares the HTML a server returns to a generic smartphone user agent with the HTML returned to the normal request: title, description, canonical, main heading, noindex, amount of text, internal links and structured data. Content hidden or removed by CSS or JavaScript on a phone, images and their alt text, and how the page looks are not examined. It does not use Googlebot's identity, so a site that serves Googlebot something different is not detected. One extra request is made per audited page.",
+      "enabled": true
+    }
+  ]
+}

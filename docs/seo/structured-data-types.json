@@ -1,0 +1,3602 @@
+{
+ "generatedAt": "2026-11-16",
+ "source": "https://developers.google.com/search/docs/appearance/structured-data/search-gallery",
+ "featureCount": 31,
+ "skippedPages": [
+  "/search/docs/appearance/structured-data/image-license-metadata",
+  "/search/docs/appearance/structured-data/product"
+ ],
+ "features": [
+  {
+   "id": "article",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/article",
+   "title": "Article (Article, NewsArticle, BlogPosting) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Article",
+    "NewsArticle",
+    "BlogPosting"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Article"
+     ],
+     "heading": "Article objects",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "author.name"
+      },
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "headline"
+      },
+      {
+       "name": "image"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "book",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/book",
+   "title": "Book actions (Book) structured data",
+   "googleLastUpdated": "2025-12-10",
+   "primaryTypes": [
+    "Book"
+   ],
+   "sections": [
+    {
+     "types": [
+      "DataFeed"
+     ],
+     "heading": "DataFeed entity",
+     "required": [
+      {
+       "name": "@context"
+      },
+      {
+       "name": "@type"
+      },
+      {
+       "name": "dataFeedElement"
+      },
+      {
+       "name": "dateModified"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "Book"
+     ],
+     "heading": "Book (Work)",
+     "required": [
+      {
+       "name": "@context"
+      },
+      {
+       "name": "@id"
+      },
+      {
+       "name": "@type"
+      },
+      {
+       "name": "author"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "workExample"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "sameAs"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Book"
+     ],
+     "heading": "Book (Edition)",
+     "required": [
+      {
+       "name": "@id"
+      },
+      {
+       "name": "@type"
+      },
+      {
+       "name": "bookFormat"
+      },
+      {
+       "name": "inLanguage"
+      },
+      {
+       "name": "isbn"
+      },
+      {
+       "name": "potentialAction"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "bookEdition"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "identifier"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "sameAs"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Person"
+     ],
+     "heading": "Person or Organization (author)",
+     "required": [
+      {
+       "name": "@type"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "sameAs"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "PropertyValue"
+     ],
+     "heading": "PropertyValue (identifier)",
+     "required": [
+      {
+       "name": "@type"
+      },
+      {
+       "name": "propertyID"
+      },
+      {
+       "name": "value"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "ReadAction"
+     ],
+     "heading": "ReadAction (potentialAction)",
+     "required": [
+      {
+       "name": "@type"
+      },
+      {
+       "name": "expectsAcceptanceOf"
+      },
+      {
+       "name": "expectsAcceptanceOf.@type"
+      },
+      {
+       "name": "expectsAcceptanceOf.category"
+      },
+      {
+       "name": "expectsAcceptanceOf.eligibleRegion"
+      },
+      {
+       "name": "expectsAcceptanceOf.eligibleRegion.@type"
+      },
+      {
+       "name": "expectsAcceptanceOf.eligibleRegion.name"
+      },
+      {
+       "name": "target"
+      },
+      {
+       "name": "target.@type"
+      },
+      {
+       "name": "target.actionPlatform"
+      },
+      {
+       "name": "target.urlTemplate"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "expectsAcceptanceOf.availabilityEnds"
+      },
+      {
+       "name": "expectsAcceptanceOf.availabilityStarts"
+      },
+      {
+       "name": "expectsAcceptanceOf.price"
+      },
+      {
+       "name": "expectsAcceptanceOf.priceCurrency"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "BorrowAction"
+     ],
+     "heading": "BorrowAction (potentialAction)",
+     "required": [
+      {
+       "name": "@type"
+      },
+      {
+       "name": "lender"
+      },
+      {
+       "name": "lender.@id"
+      },
+      {
+       "name": "lender.@type"
+      },
+      {
+       "name": "target"
+      },
+      {
+       "name": "target.@type"
+      },
+      {
+       "name": "target.actionPlatform"
+      },
+      {
+       "name": "target.urlTemplate"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "LibrarySystem"
+     ],
+     "heading": "LibrarySystem",
+     "required": [
+      {
+       "name": "@context"
+      },
+      {
+       "name": "@id"
+      },
+      {
+       "name": "@type"
+      },
+      {
+       "name": "additionalProperty"
+      },
+      {
+       "name": "additionalProperty.@type"
+      },
+      {
+       "name": "additionalProperty.name"
+      },
+      {
+       "name": "additionalProperty.value"
+      },
+      {
+       "name": "member"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "Library"
+     ],
+     "heading": "Library (member)",
+     "required": [
+      {
+       "name": "@id"
+      },
+      {
+       "name": "@type"
+      },
+      {
+       "name": "location"
+      },
+      {
+       "name": "location.@type"
+      },
+      {
+       "name": "location.addressCountry"
+      },
+      {
+       "name": "location.addressLocality"
+      },
+      {
+       "name": "location.addressRegion"
+      },
+      {
+       "name": "location.postalCode"
+      },
+      {
+       "name": "location.streetAddress"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "breadcrumb",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/breadcrumb",
+   "title": "Breadcrumb (BreadcrumbList) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "BreadcrumbList"
+   ],
+   "sections": [
+    {
+     "types": [
+      "BreadcrumbList"
+     ],
+     "heading": "BreadcrumbList",
+     "required": [
+      {
+       "name": "itemListElement"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "ListItem"
+     ],
+     "heading": "ListItem",
+     "required": [
+      {
+       "name": "item"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "position"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "carousel",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/carousel",
+   "title": "Carousel (ItemList) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "ItemList"
+   ],
+   "sections": [
+    {
+     "types": [
+      "ItemList"
+     ],
+     "heading": "ItemList",
+     "required": [
+      {
+       "name": "itemListElement"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "Summary"
+     ],
+     "heading": "Summary pages",
+     "required": [
+      {
+       "name": "position"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "ItemList"
+     ],
+     "heading": "All-in-one pages",
+     "required": [
+      {
+       "name": "item"
+      },
+      {
+       "name": "item.name"
+      },
+      {
+       "name": "item.url"
+      },
+      {
+       "name": "position"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "course",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/course",
+   "title": "Course list (Course) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Course"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Course"
+     ],
+     "heading": "Course",
+     "required": [
+      {
+       "name": "description"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "provider"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "ItemList"
+     ],
+     "heading": "ItemList",
+     "required": [
+      {
+       "name": "itemListElement"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "dataset",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/dataset",
+   "title": "Dataset (Dataset, DataCatalog, DataDownload) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Dataset",
+    "DataCatalog",
+    "DataDownload"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Dataset"
+     ],
+     "heading": "Dataset",
+     "required": [
+      {
+       "name": "description"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "alternateName"
+      },
+      {
+       "name": "creator"
+      },
+      {
+       "name": "citation"
+      },
+      {
+       "name": "funder"
+      },
+      {
+       "name": "hasPart"
+      },
+      {
+       "name": "identifier"
+      },
+      {
+       "name": "isAccessibleForFree"
+      },
+      {
+       "name": "keywords"
+      },
+      {
+       "name": "license"
+      },
+      {
+       "name": "measurementTechnique"
+      },
+      {
+       "name": "sameAs"
+      },
+      {
+       "name": "spatialCoverage"
+      },
+      {
+       "name": "temporalCoverage"
+      },
+      {
+       "name": "variableMeasured"
+      },
+      {
+       "name": "version"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "DataCatalog"
+     ],
+     "heading": "DataCatalog",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "includedInDataCatalog"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "DataDownload"
+     ],
+     "heading": "DataDownload",
+     "required": [
+      {
+       "name": "distribution.contentUrl"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "distribution"
+      },
+      {
+       "name": "distribution.encodingFormat"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "discussion-forum",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/discussion-forum",
+   "title": "Discussion forum (DiscussionForumPosting) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "DiscussionForumPosting"
+   ],
+   "sections": [
+    {
+     "types": [
+      "DiscussionForumPosting"
+     ],
+     "heading": "DiscussionForumPosting (or SocialMediaPosting)",
+     "required": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "author.name"
+      },
+      {
+       "name": "datePublished"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "DiscussionForumPosting"
+     ],
+     "heading": "datePublished",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "comment"
+      },
+      {
+       "name": "commentCount"
+      },
+      {
+       "name": "creativeWorkStatus"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "digitalSourceType"
+      },
+      {
+       "name": "headline"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "interactionStatistic"
+      },
+      {
+       "name": "isPartOf"
+      },
+      {
+       "name": "sharedContent"
+      },
+      {
+       "name": "text"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "video"
+      },
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "comment"
+      },
+      {
+       "name": "commentCount"
+      },
+      {
+       "name": "creativeWorkStatus"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "digitalSourceType"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "interactionStatistic"
+      },
+      {
+       "name": "sharedContent"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "video"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Comment"
+     ],
+     "heading": "Comment",
+     "required": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "datePublished"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "InteractionCounter"
+     ],
+     "heading": "InteractionCounter",
+     "required": [
+      {
+       "name": "userInteractionCount"
+      },
+      {
+       "name": "interactionType"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "education-qa",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/education-qa",
+   "title": "Education Q&A (Quiz, Question, and Answer) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Quiz",
+    "Question"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Quiz"
+     ],
+     "heading": "Quiz",
+     "required": [
+      {
+       "name": "hasPart"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "about"
+      },
+      {
+       "name": "about.name"
+      },
+      {
+       "name": "educationalAlignment"
+      },
+      {
+       "name": "educationalAlignment.alignmentType"
+      },
+      {
+       "name": "educationalAlignment.targetName"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Question"
+     ],
+     "heading": "Question",
+     "required": [
+      {
+       "name": "acceptedAnswer"
+      },
+      {
+       "name": "eduQuestionType"
+      },
+      {
+       "name": "text"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "employer-rating",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/employer-rating",
+   "title": "Employer aggregate rating (EmployerAggregateRating) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "EmployerAggregateRating"
+   ],
+   "sections": [
+    {
+     "types": [
+      "EmployerAggregateRating"
+     ],
+     "heading": "EmployerAggregateRating",
+     "required": [
+      {
+       "name": "itemReviewed"
+      },
+      {
+       "name": "ratingCount"
+      },
+      {
+       "name": "ratingValue"
+      },
+      {
+       "name": "reviewCount"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "bestRating"
+      },
+      {
+       "name": "worstRating"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "event",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/event",
+   "title": "Event (Event) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Event"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Event"
+     ],
+     "heading": "Structured data type definitions",
+     "required": [
+      {
+       "name": "location"
+      },
+      {
+       "name": "location.address"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "startDate"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "description"
+      },
+      {
+       "name": "endDate"
+      },
+      {
+       "name": "eventStatus"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "location.name"
+      },
+      {
+       "name": "offers"
+      },
+      {
+       "name": "offers.availability"
+      },
+      {
+       "name": "offers.price"
+      },
+      {
+       "name": "offers.priceCurrency"
+      },
+      {
+       "name": "offers.validFrom"
+      },
+      {
+       "name": "offers.url"
+      },
+      {
+       "name": "organizer"
+      },
+      {
+       "name": "organizer.name"
+      },
+      {
+       "name": "organizer.url"
+      },
+      {
+       "name": "performer"
+      },
+      {
+       "name": "performer.name"
+      },
+      {
+       "name": "previousStartDate"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "factcheck",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/factcheck",
+   "title": "Fact check (ClaimReview) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "ClaimReview"
+   ],
+   "sections": [
+    {
+     "types": [
+      "ClaimReview"
+     ],
+     "heading": "ClaimReview",
+     "required": [
+      {
+       "name": "claimReviewed"
+      },
+      {
+       "name": "reviewRating"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "itemReviewed"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Claim"
+     ],
+     "heading": "Claim",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "appearance"
+      },
+      {
+       "name": "author"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "sameAs"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "firstAppearance"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Rating"
+     ],
+     "heading": "Rating",
+     "required": [
+      {
+       "name": "alternateName"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "bestRating"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "ratingValue"
+      },
+      {
+       "name": "worstRating"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "job-posting",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/job-posting",
+   "title": "Job posting (JobPosting) structured data for Job Search",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "JobPosting"
+   ],
+   "sections": [
+    {
+     "types": [
+      "JobPosting"
+     ],
+     "heading": "JobPosting",
+     "required": [
+      {
+       "name": "datePosted"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "hiringOrganization"
+      },
+      {
+       "name": "jobLocation"
+      },
+      {
+       "name": "title"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "applicantLocationRequirements"
+      },
+      {
+       "name": "baseSalary"
+      },
+      {
+       "name": "directApply"
+      },
+      {
+       "name": "employmentType"
+      },
+      {
+       "name": "identifier"
+      },
+      {
+       "name": "jobLocationType"
+      },
+      {
+       "name": "validThrough"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Education"
+     ],
+     "heading": "Education and experience properties (beta)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "educationRequirements"
+      },
+      {
+       "name": "educationRequirements.credentialCategory"
+      },
+      {
+       "name": "experienceRequirements"
+      },
+      {
+       "name": "experienceRequirements.monthsOfExperience"
+      },
+      {
+       "name": "experienceInPlaceOfEducation"
+      }
+     ],
+     "limited": true
+    }
+   ]
+  },
+  {
+   "id": "local-business",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business",
+   "title": "Local business (LocalBusiness) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "LocalBusiness"
+   ],
+   "sections": [
+    {
+     "types": [
+      "LocalBusiness"
+     ],
+     "heading": "LocalBusiness",
+     "required": [
+      {
+       "name": "address"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "department"
+      },
+      {
+       "name": "geo"
+      },
+      {
+       "name": "geo.latitude"
+      },
+      {
+       "name": "geo.longitude"
+      },
+      {
+       "name": "menu"
+      },
+      {
+       "name": "openingHoursSpecification"
+      },
+      {
+       "name": "openingHoursSpecification.closes"
+      },
+      {
+       "name": "openingHoursSpecification.dayOfWeek"
+      },
+      {
+       "name": "openingHoursSpecification.opens"
+      },
+      {
+       "name": "openingHoursSpecification.validFrom"
+      },
+      {
+       "name": "openingHoursSpecification.validThrough"
+      },
+      {
+       "name": "priceRange"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "servesCuisine"
+      },
+      {
+       "name": "telephone"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Restaurant"
+     ],
+     "heading": "Restaurant carousel (limited access)",
+     "required": [
+      {
+       "name": "image"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "address"
+      },
+      {
+       "name": "servesCuisine"
+      }
+     ],
+     "limited": true
+    }
+   ]
+  },
+  {
+   "id": "loyalty-program",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/loyalty-program",
+   "title": "Loyalty program (MemberProgram) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "MemberProgram"
+   ],
+   "sections": [
+    {
+     "types": [
+      "MemberProgram"
+     ],
+     "heading": "MemberProgram",
+     "required": [
+      {
+       "name": "description"
+      },
+      {
+       "name": "hasTiers"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "url"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "MemberProgramTier"
+     ],
+     "heading": "MemberProgramTier",
+     "required": [
+      {
+       "name": "hasTierBenefit"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "hasTierRequirement"
+      },
+      {
+       "name": "membershipPointsEarned"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "math-solvers",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/math-solvers",
+   "title": "Math solver (MathSolver) structured data",
+   "googleLastUpdated": "2025-12-18",
+   "primaryTypes": [
+    "MathSolver"
+   ],
+   "sections": [
+    {
+     "types": [
+      "MathSolver"
+     ],
+     "heading": "MathSolver",
+     "required": [
+      {
+       "name": "potentialAction"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "usageInfo"
+      },
+      {
+       "name": "potentialAction.target"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "inLanguage"
+      },
+      {
+       "name": "assesses"
+      },
+      {
+       "name": "potentialAction.eduQuestionType"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "LearningResource"
+     ],
+     "heading": "LearningResource",
+     "required": [
+      {
+       "name": "learningResourceType"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "merchant-listing",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing",
+   "title": "Merchant listing (Product, Offer) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Product",
+    "Offer"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Product"
+     ],
+     "heading": "Product",
+     "required": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "offers"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "audience"
+      },
+      {
+       "name": "brand.name"
+      },
+      {
+       "name": "category"
+      },
+      {
+       "name": "color"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "gtin"
+      },
+      {
+       "name": "hasAdultConsideration"
+      },
+      {
+       "name": "hasCertification"
+      },
+      {
+       "name": "inProductGroupWithID"
+      },
+      {
+       "name": "isVariantOf"
+      },
+      {
+       "name": "material"
+      },
+      {
+       "name": "mpn"
+      },
+      {
+       "name": "pattern"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "size"
+      },
+      {
+       "name": "sku"
+      },
+      {
+       "name": "subjectOf"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "Product",
+      "Offer"
+     ],
+     "heading": "3DModel",
+     "required": [
+      {
+       "name": "encoding"
+      },
+      {
+       "name": "encoding.contentUrl"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": true
+    },
+    {
+     "types": [
+      "Offer"
+     ],
+     "heading": "Offer",
+     "required": [
+      {
+       "name": "price"
+      },
+      {
+       "name": "priceCurrency"
+      },
+      {
+       "name": "priceSpecification"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "availability"
+      },
+      {
+       "name": "hasMerchantReturnPolicy"
+      },
+      {
+       "name": "itemCondition"
+      },
+      {
+       "name": "priceValidUntil"
+      },
+      {
+       "name": "shippingDetails"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "validFrom"
+      },
+      {
+       "name": "validThrough"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "UnitPriceSpecification"
+     ],
+     "heading": "UnitPriceSpecification",
+     "required": [
+      {
+       "name": "price"
+      },
+      {
+       "name": "priceCurrency"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "membershipPointsEarned"
+      },
+      {
+       "name": "priceType"
+      },
+      {
+       "name": "referenceQuantity"
+      },
+      {
+       "name": "validForMemberTier"
+      },
+      {
+       "name": "validFrom"
+      },
+      {
+       "name": "validThrough"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "QuantitativeValue"
+     ],
+     "heading": "QuantitativeValue (for unit pricing)",
+     "required": [
+      {
+       "name": "unitCode"
+      },
+      {
+       "name": "value"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "valueReference"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "SizeSpecification"
+     ],
+     "heading": "SizeSpecification",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "sizeGroup"
+      },
+      {
+       "name": "sizeSystem"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "PeopleAudience"
+     ],
+     "heading": "PeopleAudience",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "suggestedGender"
+      },
+      {
+       "name": "suggestedMaxAge"
+      },
+      {
+       "name": "suggestedMinAge"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "Certification"
+     ],
+     "heading": "Certification",
+     "required": [
+      {
+       "name": "issuedBy"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "certificationIdentification"
+      },
+      {
+       "name": "certificationRating"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "OfferShippingDetails"
+     ],
+     "heading": "OfferShippingDetails",
+     "required": [
+      {
+       "name": "deliveryTime"
+      },
+      {
+       "name": "shippingDestination"
+      },
+      {
+       "name": "shippingRate"
+      },
+      {
+       "name": "shippingRate.currency"
+      },
+      {
+       "name": "shippingRate.value"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": true
+    },
+    {
+     "types": [
+      "DefinedRegion"
+     ],
+     "heading": "DefinedRegion",
+     "required": [
+      {
+       "name": "addressCountry"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "addressRegion"
+      },
+      {
+       "name": "postalCode"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "ShippingDeliveryTime"
+     ],
+     "heading": "ShippingDeliveryTime",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "handlingTime"
+      },
+      {
+       "name": "transitTime"
+      }
+     ],
+     "limited": true
+    },
+    {
+     "types": [
+      "QuantitativeValue"
+     ],
+     "heading": "QuantitativeValue (for shipping times)",
+     "required": [
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "minValue"
+      },
+      {
+       "name": "unitCode"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": true
+    },
+    {
+     "types": [
+      "MerchantReturnPolicy"
+     ],
+     "heading": "MerchantReturnPolicy",
+     "required": [
+      {
+       "name": "applicableCountry"
+      },
+      {
+       "name": "returnPolicyCategory"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "merchantReturnDays"
+      },
+      {
+       "name": "returnFees"
+      },
+      {
+       "name": "returnMethod"
+      },
+      {
+       "name": "returnShippingFeesAmount"
+      }
+     ],
+     "limited": true
+    }
+   ]
+  },
+  {
+   "id": "movie",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/movie",
+   "title": "Movie carousel (Movie) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Movie"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Movie"
+     ],
+     "heading": "Movie",
+     "required": [
+      {
+       "name": "image"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "dateCreated"
+      },
+      {
+       "name": "director"
+      },
+      {
+       "name": "review"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "organization",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/organization",
+   "title": "Organization (Organization) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Organization"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Organization"
+     ],
+     "heading": "Structured data type definitions",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "address"
+      },
+      {
+       "name": "address.addressCountry"
+      },
+      {
+       "name": "address.addressLocality"
+      },
+      {
+       "name": "address.addressRegion"
+      },
+      {
+       "name": "address.postalCode"
+      },
+      {
+       "name": "address.streetAddress"
+      },
+      {
+       "name": "alternateName"
+      },
+      {
+       "name": "contactPoint"
+      },
+      {
+       "name": "contactPoint.email"
+      },
+      {
+       "name": "contactPoint.telephone"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "duns"
+      },
+      {
+       "name": "email"
+      },
+      {
+       "name": "foundingDate"
+      },
+      {
+       "name": "globalLocationNumber"
+      },
+      {
+       "name": "hasMerchantReturnPolicy"
+      },
+      {
+       "name": "hasMemberProgram"
+      },
+      {
+       "name": "hasShippingService"
+      },
+      {
+       "name": "iso6523Code"
+      },
+      {
+       "name": "legalName"
+      },
+      {
+       "name": "leiCode"
+      },
+      {
+       "name": "logo"
+      },
+      {
+       "name": "naics"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "numberOfEmployees"
+      },
+      {
+       "name": "sameAs"
+      },
+      {
+       "name": "taxID"
+      },
+      {
+       "name": "telephone"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "vatID"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "paywalled-content",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/paywalled-content",
+   "title": "Structured data for subscription and paywalled content (CreativeWork)",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "CreativeWork"
+   ],
+   "sections": [
+    {
+     "types": [
+      "CreativeWork"
+     ],
+     "heading": "Supported types",
+     "required": [
+      {
+       "name": "isAccessibleForFree"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "hasPart.cssSelector"
+      },
+      {
+       "name": "hasPart.@type"
+      },
+      {
+       "name": "hasPart.isAccessibleForFree"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "product-snippet",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/product-snippet",
+   "title": "Product snippet (Product, Review, Offer) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Product",
+    "Review",
+    "Offer"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Product"
+     ],
+     "heading": "Product",
+     "required": [
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [
+      [
+       "review",
+       "aggregateRating",
+       "offers"
+      ]
+     ],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "offers"
+      },
+      {
+       "name": "review"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Review"
+     ],
+     "heading": "Review",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "negativeNotes"
+      },
+      {
+       "name": "positiveNotes"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "ItemList"
+     ],
+     "heading": "ItemList for Positive and Negative Notes",
+     "required": [
+      {
+       "name": "itemListElement"
+      },
+      {
+       "name": "itemListElement.name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "itemListElement.position"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Offer"
+     ],
+     "heading": "Offer",
+     "required": [
+      {
+       "name": "price"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "availability"
+      },
+      {
+       "name": "priceCurrency"
+      },
+      {
+       "name": "priceValidUntil"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "UnitPriceSpecification"
+     ],
+     "heading": "UnitPriceSpecification",
+     "required": [
+      {
+       "name": "price"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "priceCurrency"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "AggregateOffer"
+     ],
+     "heading": "AggregateOffer",
+     "required": [
+      {
+       "name": "lowPrice"
+      },
+      {
+       "name": "priceCurrency"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "highPrice"
+      },
+      {
+       "name": "offerCount"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "product-variants",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/product-variants",
+   "title": "Product variant structured data (ProductGroup, Product)",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "ProductGroup",
+    "Product"
+   ],
+   "sections": [
+    {
+     "types": [
+      "ProductGroup"
+     ],
+     "heading": "ProductGroup",
+     "required": [
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "brand"
+      },
+      {
+       "name": "brand.name"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "hasAdultConsideration"
+      },
+      {
+       "name": "hasVariant"
+      },
+      {
+       "name": "productGroupID"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "variesBy"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "profile-page",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/profile-page",
+   "title": "Profile page (ProfilePage) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "ProfilePage"
+   ],
+   "sections": [
+    {
+     "types": [
+      "ProfilePage"
+     ],
+     "heading": "ProfilePage",
+     "required": [
+      {
+       "name": "mainEntity"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "dateCreated"
+      },
+      {
+       "name": "dateModified"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Person"
+     ],
+     "heading": "Person or Organization",
+     "required": [
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "agentInteractionStatistic"
+      },
+      {
+       "name": "alternateName"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "identifier"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "interactionStatistic"
+      },
+      {
+       "name": "sameAs"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "qapage",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/qapage",
+   "title": "Q&A (QAPage) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "QAPage"
+   ],
+   "sections": [
+    {
+     "types": [
+      "QAPage"
+     ],
+     "heading": "QAPage",
+     "required": [
+      {
+       "name": "mainEntity"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "Question"
+     ],
+     "heading": "Question",
+     "required": [
+      {
+       "name": "answerCount"
+      },
+      {
+       "name": "acceptedAnswer"
+      },
+      {
+       "name": "suggestedAnswer"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "QAPage"
+     ],
+     "heading": "name",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "comment"
+      },
+      {
+       "name": "commentCount"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "digitalSourceType"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "text"
+      },
+      {
+       "name": "upvoteCount"
+      },
+      {
+       "name": "video"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Answer"
+     ],
+     "heading": "Answer",
+     "required": [
+      {
+       "name": "text"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "QAPage"
+     ],
+     "heading": "text",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "comment"
+      },
+      {
+       "name": "commentCount"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "digitalSourceType"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "upvoteCount"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "video"
+      },
+      {
+       "name": "author"
+      },
+      {
+       "name": "author.url"
+      },
+      {
+       "name": "comment"
+      },
+      {
+       "name": "commentCount"
+      },
+      {
+       "name": "dateModified"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "digitalSourceType"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "video"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Comment"
+     ],
+     "heading": "Comment",
+     "required": [
+      {
+       "name": "text"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "recipe",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/recipe",
+   "title": "Recipe (Recipe, HowTo, ItemList) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Recipe",
+    "HowTo",
+    "ItemList"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Recipe"
+     ],
+     "heading": "Recipe",
+     "required": [
+      {
+       "name": "image"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "author"
+      },
+      {
+       "name": "cookTime"
+      },
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "keywords"
+      },
+      {
+       "name": "nutrition.calories"
+      },
+      {
+       "name": "prepTime"
+      },
+      {
+       "name": "recipeCategory"
+      },
+      {
+       "name": "recipeCuisine"
+      },
+      {
+       "name": "recipeIngredient"
+      },
+      {
+       "name": "recipeInstructions"
+      },
+      {
+       "name": "recipeYield"
+      },
+      {
+       "name": "totalTime"
+      },
+      {
+       "name": "video"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "HowToSection"
+     ],
+     "heading": "HowToSection",
+     "required": [
+      {
+       "name": "itemListElement"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "HowToStep"
+     ],
+     "heading": "HowToStep",
+     "required": [
+      {
+       "name": "itemListElement"
+      },
+      {
+       "name": "text"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "image"
+      },
+      {
+       "name": "name"
+      },
+      {
+       "name": "url"
+      },
+      {
+       "name": "video"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "HowToDirection"
+     ],
+     "heading": "HowToDirection and HowToTip",
+     "required": [
+      {
+       "name": "text"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "ItemList"
+     ],
+     "heading": "ItemList",
+     "required": [
+      {
+       "name": "itemListElement"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "return-policy",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/return-policy",
+   "title": "Merchant return policy (MerchantReturnPolicy) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "MerchantReturnPolicy"
+   ],
+   "sections": [
+    {
+     "types": [
+      "MerchantReturnPolicy"
+     ],
+     "heading": "MerchantReturnPolicy (nested under Organization using the hasMerchantReturnPolicy property)",
+     "required": [
+      {
+       "name": "applicableCountry"
+      },
+      {
+       "name": "returnPolicyCategory"
+      },
+      {
+       "name": "merchantReturnLink"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "any",
+     "recommended": [],
+     "limited": true
+    },
+    {
+     "types": [
+      "Finite"
+     ],
+     "heading": "Finite or unlimited return windows",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "merchantReturnDays"
+      },
+      {
+       "name": "returnFees"
+      },
+      {
+       "name": "returnMethod"
+      },
+      {
+       "name": "returnShippingFeesAmount"
+      },
+      {
+       "name": "customerRemorseReturnFees"
+      },
+      {
+       "name": "customerRemorseReturnLabelSource"
+      },
+      {
+       "name": "customerRemorseReturnShippingFeesAmount"
+      },
+      {
+       "name": "itemCondition"
+      },
+      {
+       "name": "itemDefectReturnFees"
+      },
+      {
+       "name": "itemDefectReturnLabelSource"
+      },
+      {
+       "name": "itemDefectReturnShippingFeesAmount"
+      },
+      {
+       "name": "refundType"
+      },
+      {
+       "name": "restockingFee"
+      },
+      {
+       "name": "returnLabelSource"
+      },
+      {
+       "name": "returnPolicyCountry"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "Seasonal"
+     ],
+     "heading": "Seasonal override properties",
+     "required": [
+      {
+       "name": "returnPolicySeasonalOverride"
+      },
+      {
+       "name": "returnPolicySeasonalOverride.returnPolicyCategory"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "returnPolicySeasonalOverride.endDate"
+      },
+      {
+       "name": "returnPolicySeasonalOverride.merchantReturnDays"
+      },
+      {
+       "name": "returnPolicySeasonalOverride.startDate"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "review-snippet",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/review-snippet",
+   "title": "Review snippet (Review, AggregateRating) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Review",
+    "AggregateRating"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Review"
+     ],
+     "heading": "Review",
+     "required": [
+      {
+       "name": "author"
+      },
+      {
+       "name": "itemReviewed",
+       "conditional": true
+      },
+      {
+       "name": "itemReviewed.name",
+       "conditional": true
+      },
+      {
+       "name": "reviewRating"
+      },
+      {
+       "name": "reviewRating.ratingValue"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "datePublished"
+      },
+      {
+       "name": "reviewRating.bestRating"
+      },
+      {
+       "name": "reviewRating.worstRating"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "AggregateRating"
+     ],
+     "heading": "AggregateRating",
+     "required": [
+      {
+       "name": "itemReviewed",
+       "conditional": true
+      },
+      {
+       "name": "itemReviewed.name",
+       "conditional": true
+      },
+      {
+       "name": "ratingCount"
+      },
+      {
+       "name": "reviewCount"
+      },
+      {
+       "name": "ratingValue"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "bestRating"
+      },
+      {
+       "name": "worstRating"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "shipping-policy",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/shipping-policy",
+   "title": "Merchant shipping policy (ShippingService) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "ShippingService"
+   ],
+   "sections": [
+    {
+     "types": [
+      "ShippingService"
+     ],
+     "heading": "ShippingService (nested under Organization using the hasShippingService property)",
+     "required": [
+      {
+       "name": "shippingConditions"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "fulfillmentType"
+      },
+      {
+       "name": "handlingTime"
+      },
+      {
+       "name": "validForMemberTier"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "ServicePeriod"
+     ],
+     "heading": "ServicePeriod (for handling times)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "businessDays"
+      },
+      {
+       "name": "cutoffTime"
+      },
+      {
+       "name": "duration"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "QuantitativeValue"
+     ],
+     "heading": "QuantitativeValue (for shipping handling times)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "minValue"
+      },
+      {
+       "name": "unitCode"
+      },
+      {
+       "name": "value"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "ShippingConditions"
+     ],
+     "heading": "ShippingConditions (nested under ShippingService using the shippingConditions property)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "doesNotShip"
+      },
+      {
+       "name": "numItems"
+      },
+      {
+       "name": "orderValue"
+      },
+      {
+       "name": "shippingDestination"
+      },
+      {
+       "name": "shippingOrigin"
+      },
+      {
+       "name": "seasonalOverride"
+      },
+      {
+       "name": "shippingRate"
+      },
+      {
+       "name": "transitTime"
+      },
+      {
+       "name": "weight"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "DefinedRegion"
+     ],
+     "heading": "DefinedRegion",
+     "required": [
+      {
+       "name": "addressCountry"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "addressRegion"
+      },
+      {
+       "name": "postalCode"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "ServicePeriod"
+     ],
+     "heading": "ServicePeriod (for transit times)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "businessDays"
+      },
+      {
+       "name": "duration"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "QuantitativeValue"
+     ],
+     "heading": "QuantitativeValue (for shipping transit times)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "minValue"
+      },
+      {
+       "name": "unitCode"
+      },
+      {
+       "name": "value"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "QuantitativeValue"
+     ],
+     "heading": "QuantitativeValue (in the context of shipping packing dimensions)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "minValue"
+      },
+      {
+       "name": "unitCode"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "MonetaryAmount"
+     ],
+     "heading": "MonetaryAmount (in the context of shipping conditions)",
+     "required": [
+      {
+       "name": "currency"
+      },
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "minValue"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "MonetaryAmount"
+     ],
+     "heading": "MonetaryAmount (in the context of shipping rate)",
+     "required": [
+      {
+       "name": "currency"
+      },
+      {
+       "name": "maxValue"
+      },
+      {
+       "name": "value"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "ShippingRateSettings"
+     ],
+     "heading": "ShippingRateSettings (in the context of shipping rate)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "orderPercentage"
+      },
+      {
+       "name": "weightPercentage"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "OpeningHoursSpecification"
+     ],
+     "heading": "OpeningHoursSpecification (in the context of seasonal shipping overrides)",
+     "required": [],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "validFrom"
+      },
+      {
+       "name": "validThrough"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "software-app",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/software-app",
+   "title": "Software app (SoftwareApplication) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "SoftwareApplication"
+   ],
+   "sections": [
+    {
+     "types": [
+      "SoftwareApplication"
+     ],
+     "heading": "SoftwareApplication",
+     "required": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "offers.price"
+      },
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "review"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "applicationCategory"
+      },
+      {
+       "name": "operatingSystem"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "speakable",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/speakable",
+   "title": "Speakable (Article, WebPage) structured data (BETA)",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "Article",
+    "WebPage"
+   ],
+   "sections": [
+    {
+     "types": [
+      "Article",
+      "WebPage"
+     ],
+     "heading": "Structured data type definitions",
+     "required": [
+      {
+       "name": "cssSelector"
+      },
+      {
+       "name": "xPath"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": true
+    }
+   ]
+  },
+  {
+   "id": "vacation-rental",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/vacation-rental",
+   "title": "Vacation rental (VacationRental) structured data",
+   "googleLastUpdated": "2026-09-08",
+   "primaryTypes": [
+    "VacationRental"
+   ],
+   "sections": [
+    {
+     "types": [
+      "VacationRental"
+     ],
+     "heading": "VacationRental",
+     "required": [
+      {
+       "name": "containsPlace"
+      },
+      {
+       "name": "containsPlace.occupancy"
+      },
+      {
+       "name": "containsPlace.occupancy.value"
+      },
+      {
+       "name": "identifier"
+      },
+      {
+       "name": "image"
+      },
+      {
+       "name": "latitude"
+      },
+      {
+       "name": "longitude"
+      },
+      {
+       "name": "name"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "additionalType"
+      },
+      {
+       "name": "address"
+      },
+      {
+       "name": "address.addressCountry"
+      },
+      {
+       "name": "address.addressLocality"
+      },
+      {
+       "name": "address.addressRegion"
+      },
+      {
+       "name": "address.postalCode"
+      },
+      {
+       "name": "address.streetAddress"
+      },
+      {
+       "name": "aggregateRating"
+      },
+      {
+       "name": "brand"
+      },
+      {
+       "name": "checkinTime"
+      },
+      {
+       "name": "checkoutTime"
+      },
+      {
+       "name": "containsPlace.additionalType"
+      },
+      {
+       "name": "containsPlace.amenityFeature"
+      },
+      {
+       "name": "ac"
+      },
+      {
+       "name": "airportShuttle"
+      },
+      {
+       "name": "balcony"
+      },
+      {
+       "name": "beachAccess"
+      },
+      {
+       "name": "childFriendly"
+      },
+      {
+       "name": "crib"
+      },
+      {
+       "name": "elevator"
+      },
+      {
+       "name": "fireplace"
+      },
+      {
+       "name": "freeBreakfast"
+      },
+      {
+       "name": "gymFitnessEquipment"
+      },
+      {
+       "name": "heating"
+      },
+      {
+       "name": "hotTub"
+      },
+      {
+       "name": "instantBookable"
+      },
+      {
+       "name": "ironingBoard"
+      },
+      {
+       "name": "kitchen"
+      },
+      {
+       "name": "microwave"
+      },
+      {
+       "name": "outdoorGrill"
+      },
+      {
+       "name": "ovenStove"
+      },
+      {
+       "name": "patio"
+      },
+      {
+       "name": "petsAllowed"
+      },
+      {
+       "name": "pool"
+      },
+      {
+       "name": "privateBeachAccess"
+      },
+      {
+       "name": "selfCheckinCheckout"
+      },
+      {
+       "name": "smokingAllowed"
+      },
+      {
+       "name": "tv"
+      },
+      {
+       "name": "washerDryer"
+      },
+      {
+       "name": "wheelchairAccessible"
+      },
+      {
+       "name": "wifi"
+      },
+      {
+       "name": "internetType"
+      },
+      {
+       "name": "parkingType"
+      },
+      {
+       "name": "poolType"
+      },
+      {
+       "name": "licenseNum"
+      },
+      {
+       "name": "containsPlace.bed"
+      },
+      {
+       "name": "containsPlace.bed.numberOfBeds"
+      },
+      {
+       "name": "containsPlace.bed.typeOfBed"
+      },
+      {
+       "name": "containsPlace.floorSize"
+      },
+      {
+       "name": "containsPlace.numberOfBathroomsTotal"
+      },
+      {
+       "name": "containsPlace.numberOfBedrooms"
+      },
+      {
+       "name": "containsPlace.numberOfRooms"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "knowsLanguage"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "review.contentReferenceTime"
+      }
+     ],
+     "limited": false
+    }
+   ]
+  },
+  {
+   "id": "video",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/video",
+   "title": "Video (VideoObject, Clip, BroadcastEvent) structured data",
+   "googleLastUpdated": "2026-09-24",
+   "primaryTypes": [
+    "VideoObject",
+    "Clip",
+    "BroadcastEvent"
+   ],
+   "sections": [
+    {
+     "types": [
+      "VideoObject"
+     ],
+     "heading": "VideoObject",
+     "required": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "thumbnailUrl"
+      },
+      {
+       "name": "uploadDate"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "contentUrl"
+      },
+      {
+       "name": "creator"
+      },
+      {
+       "name": "creator.name"
+      },
+      {
+       "name": "creator.url"
+      },
+      {
+       "name": "description"
+      },
+      {
+       "name": "duration"
+      },
+      {
+       "name": "embedUrl"
+      },
+      {
+       "name": "expires"
+      },
+      {
+       "name": "hasPart"
+      },
+      {
+       "name": "ineligibleRegion"
+      },
+      {
+       "name": "interactionStatistic"
+      },
+      {
+       "name": "interactionStatistic.interactionType"
+      },
+      {
+       "name": "interactionStatistic.userInteractionCount"
+      },
+      {
+       "name": "publication"
+      },
+      {
+       "name": "regionsAllowed"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "BroadcastEvent"
+     ],
+     "heading": "BroadcastEvent",
+     "required": [
+      {
+       "name": "publication"
+      },
+      {
+       "name": "publication.endDate"
+      },
+      {
+       "name": "publication.isLiveBroadcast"
+      },
+      {
+       "name": "publication.startDate"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    },
+    {
+     "types": [
+      "Clip"
+     ],
+     "heading": "Clip",
+     "required": [
+      {
+       "name": "name"
+      },
+      {
+       "name": "startOffset"
+      },
+      {
+       "name": "url"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [
+      {
+       "name": "endOffset"
+      }
+     ],
+     "limited": false
+    },
+    {
+     "types": [
+      "SeekToAction"
+     ],
+     "heading": "SeekToAction",
+     "required": [
+      {
+       "name": "potentialAction"
+      },
+      {
+       "name": "potentialAction.target"
+      }
+     ],
+     "requiredOneOf": [],
+     "requiredMode": "all",
+     "recommended": [],
+     "limited": false
+    }
+   ]
+  }
+ ]
+}

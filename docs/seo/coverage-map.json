@@ -1,0 +1,1543 @@
+{
+ "generatedAt": "2026-11-18",
+ "kbVersion": "1.4.0",
+ "pages": 163,
+ "covered": 74,
+ "notAudited": 89,
+ "unclassified": 0,
+ "rows": [
+  {
+   "path": "/search/docs/appearance",
+   "url": "https://developers.google.com/search/docs/appearance",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview page."
+  },
+  {
+   "path": "/search/docs/appearance/ad-network-and-translation",
+   "url": "https://developers.google.com/search/docs/appearance/ad-network-and-translation",
+   "title": "Ad networks and translation-related Google Search features",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes Google features for ad networks and translation; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/appearance/aggregator-features",
+   "url": "https://developers.google.com/search/docs/appearance/aggregator-features",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for aggregators; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/aggregator-unit",
+   "url": "https://developers.google.com/search/docs/appearance/aggregator-unit",
+   "title": "Aggregator unit",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for aggregators; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/ai-features",
+   "url": "https://developers.google.com/search/docs/appearance/ai-features",
+   "title": "AI features",
+   "status": "covered",
+   "rules": [
+    "LNK-001",
+    "AIO-001",
+    "AIO-002"
+   ],
+   "note": "Rules cite this page as their source (ai-features)."
+  },
+  {
+   "path": "/search/docs/appearance/avoid-intrusive-interstitials",
+   "url": "https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials",
+   "title": "Interstitials and dialogs",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Needs a visual judgement of pop-ups; not reliably verifiable from HTML."
+  },
+  {
+   "path": "/search/docs/appearance/core-updates",
+   "url": "https://developers.google.com/search/docs/appearance/core-updates",
+   "title": "Core updates",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes ranking updates; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/appearance/core-web-vitals",
+   "url": "https://developers.google.com/search/docs/appearance/core-web-vitals",
+   "title": "Core Web Vitals",
+   "status": "covered",
+   "rules": [
+    "TECH-012"
+   ],
+   "note": "Rules cite this page as their source (core-web-vitals)."
+  },
+  {
+   "path": "/search/docs/appearance/ecosystem-carousel",
+   "url": "https://developers.google.com/search/docs/appearance/ecosystem-carousel",
+   "title": "Ecosystem carousel",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/enable-web-stories",
+   "url": "https://developers.google.com/search/docs/appearance/enable-web-stories",
+   "title": "Enable Web Stories on Google",
+   "status": "covered",
+   "rules": [
+    "TECH-029"
+   ],
+   "note": "Rules cite this page as their source (web-stories-enable)."
+  },
+  {
+   "path": "/search/docs/appearance/enriched-search-results",
+   "url": "https://developers.google.com/search/docs/appearance/enriched-search-results",
+   "title": "Enriched search results",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview of rich results; each feature is read through the structured-data tables."
+  },
+  {
+   "path": "/search/docs/appearance/establish-business-details",
+   "url": "https://developers.google.com/search/docs/appearance/establish-business-details",
+   "title": "Business details",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Google Business Profile guidance; not a page property."
+  },
+  {
+   "path": "/search/docs/appearance/favicon-in-search",
+   "url": "https://developers.google.com/search/docs/appearance/favicon-in-search",
+   "title": "Favicons",
+   "status": "covered",
+   "rules": [
+    "TECH-022"
+   ],
+   "note": "Rules cite this page as their source (favicon-in-search)."
+  },
+  {
+   "path": "/search/docs/appearance/featured-snippets",
+   "url": "https://developers.google.com/search/docs/appearance/featured-snippets",
+   "title": "Featured snippets",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Cannot be controlled directly; snippet controls are checked (AIO-001)."
+  },
+  {
+   "path": "/search/docs/appearance/flexible-sampling",
+   "url": "https://developers.google.com/search/docs/appearance/flexible-sampling",
+   "title": "Flexible Sampling",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Paywall policy; paywall markup is read through the structured-data tables when present."
+  },
+  {
+   "path": "/search/docs/appearance/google-discover",
+   "url": "https://developers.google.com/search/docs/appearance/google-discover",
+   "title": "Google Discover",
+   "status": "covered",
+   "rules": [
+    "ONP-013"
+   ],
+   "note": "Rules cite this page as their source (discover)."
+  },
+  {
+   "path": "/search/docs/appearance/google-images",
+   "url": "https://developers.google.com/search/docs/appearance/google-images",
+   "title": "Images",
+   "status": "covered",
+   "rules": [
+    "ONP-009",
+    "ONP-011"
+   ],
+   "note": "Rules cite this page as their source (image-seo)."
+  },
+  {
+   "path": "/search/docs/appearance/job-sites",
+   "url": "https://developers.google.com/search/docs/appearance/job-sites",
+   "title": "Job sites features",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for job sites; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/package-tracking",
+   "url": "https://developers.google.com/search/docs/appearance/package-tracking",
+   "title": "Package tracking",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for package tracking; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/page-experience",
+   "url": "https://developers.google.com/search/docs/appearance/page-experience",
+   "title": "Understanding page experience",
+   "status": "covered",
+   "rules": [
+    "TECH-005"
+   ],
+   "note": "Rules cite this page as their source (page-experience)."
+  },
+  {
+   "path": "/search/docs/appearance/places-sites",
+   "url": "https://developers.google.com/search/docs/appearance/places-sites",
+   "title": "Places sites features",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for places data; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/preferred-sources",
+   "url": "https://developers.google.com/search/docs/appearance/preferred-sources",
+   "title": "Preferred sources",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console / Google setting; not a page property."
+  },
+  {
+   "path": "/search/docs/appearance/publication-dates",
+   "url": "https://developers.google.com/search/docs/appearance/publication-dates",
+   "title": "Byline dates",
+   "status": "covered",
+   "rules": [
+    "CQ-013"
+   ],
+   "note": "Rules cite this page as their source (publication-dates)."
+  },
+  {
+   "path": "/search/docs/appearance/ranking-systems-guide",
+   "url": "https://developers.google.com/search/docs/appearance/ranking-systems-guide",
+   "title": "A guide to Google Search ranking systems",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes ranking systems; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/appearance/reviews-system",
+   "url": "https://developers.google.com/search/docs/appearance/reviews-system",
+   "title": "Reviews system",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes a ranking system for reviews; the quality judgement needs a human or AI review."
+  },
+  {
+   "path": "/search/docs/appearance/search-profiles",
+   "url": "https://developers.google.com/search/docs/appearance/search-profiles",
+   "title": "Search profiles",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Google account feature; not a page property."
+  },
+  {
+   "path": "/search/docs/appearance/site-names",
+   "url": "https://developers.google.com/search/docs/appearance/site-names",
+   "title": "Site names",
+   "status": "covered",
+   "rules": [
+    "SD-008"
+   ],
+   "note": "Rules cite this page as their source (site-names)."
+  },
+  {
+   "path": "/search/docs/appearance/sitelinks",
+   "url": "https://developers.google.com/search/docs/appearance/sitelinks",
+   "title": "Sitelinks",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Automatic; Google gives no controls beyond good site structure."
+  },
+  {
+   "path": "/search/docs/appearance/snippet",
+   "url": "https://developers.google.com/search/docs/appearance/snippet",
+   "title": "Snippets",
+   "status": "covered",
+   "rules": [
+    "ONP-005",
+    "ONP-006"
+   ],
+   "note": "Rules cite this page as their source (snippets)."
+  },
+  {
+   "path": "/search/docs/appearance/south-africa-features",
+   "url": "https://developers.google.com/search/docs/appearance/south-africa-features",
+   "title": "South Africa features",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Region-specific feature."
+  },
+  {
+   "path": "/search/docs/appearance/spam-updates",
+   "url": "https://developers.google.com/search/docs/appearance/spam-updates",
+   "title": "Spam updates",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes spam updates; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/article",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/article",
+   "title": "Article",
+   "status": "covered",
+   "rules": [
+    "CQ-005",
+    "SD-005"
+   ],
+   "note": "Rules cite this page as their source (sd-article)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/book",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/book",
+   "title": "Book actions",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/breadcrumb",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/breadcrumb",
+   "title": "Breadcrumb",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/carousel",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/carousel",
+   "title": "Carousel",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/carousels-beta",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/carousels-beta",
+   "title": "Structured data carousels (beta)",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Structured-data page without a Required/Recommended property table that could be read (carousels, JavaScript generation, image license metadata, the parent Product page)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/course",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/course",
+   "title": "Course list",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/dataset",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/dataset",
+   "title": "Dataset",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/discussion-forum",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/discussion-forum",
+   "title": "Discussion forum",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/education-qa",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/education-qa",
+   "title": "Education Q&A",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/employer-rating",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/employer-rating",
+   "title": "Employer aggregate rating",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/event",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/event",
+   "title": "Event",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/factcheck",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/factcheck",
+   "title": "Fact check",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/generate-structured-data-with-javascript",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/generate-structured-data-with-javascript",
+   "title": "Generate structured data with JavaScript",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Structured-data page without a Required/Recommended property table that could be read (carousels, JavaScript generation, image license metadata, the parent Product page)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/image-license-metadata",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/image-license-metadata",
+   "title": "Image metadata",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Structured-data page without a Required/Recommended property table that could be read (carousels, JavaScript generation, image license metadata, the parent Product page)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/intro-structured-data",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
+   "title": "Understand how structured data works",
+   "status": "covered",
+   "rules": [
+    "SD-001",
+    "SD-002",
+    "SD-003",
+    "SD-004"
+   ],
+   "note": "Rules cite this page as their source (structured-data-intro)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/job-posting",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/job-posting",
+   "title": "Job posting",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/local-business",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business",
+   "title": "Local business",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/loyalty-program",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/loyalty-program",
+   "title": "Loyalty program",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/math-solvers",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/math-solvers",
+   "title": "Math solver",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/merchant-listing",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/merchant-listing",
+   "title": "Merchant listing",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/movie",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/movie",
+   "title": "Movie carousel",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/organization",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/organization",
+   "title": "Organization",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/paywalled-content",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/paywalled-content",
+   "title": "Subscription and paywalled content",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/product",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/product",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Structured-data page without a Required/Recommended property table that could be read (carousels, JavaScript generation, image license metadata, the parent Product page)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/product-snippet",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/product-snippet",
+   "title": "Product snippet",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/product-variants",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/product-variants",
+   "title": "Variants",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/profile-page",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/profile-page",
+   "title": "Profile page",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/qapage",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/qapage",
+   "title": "Q&A",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/recipe",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/recipe",
+   "title": "Recipe",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/return-policy",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/return-policy",
+   "title": "Merchant return policy",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/review-snippet",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/review-snippet",
+   "title": "Review snippet",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/sd-policies",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+   "title": "Structured data general guidelines",
+   "status": "covered",
+   "rules": [
+    "SD-006",
+    "SD-007"
+   ],
+   "note": "Rules cite this page as their source (sd-general-guidelines)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/search-gallery",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/search-gallery",
+   "title": "All structured data features",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Structured-data page without a Required/Recommended property table that could be read (carousels, JavaScript generation, image license metadata, the parent Product page)."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/shipping-policy",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/shipping-policy",
+   "title": "Merchant shipping policy",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/software-app",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/software-app",
+   "title": "Software app",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/speakable",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/speakable",
+   "title": "Speakable",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/vacation-rental",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/vacation-rental",
+   "title": "Vacation rental",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/structured-data/video",
+   "url": "https://developers.google.com/search/docs/appearance/structured-data/video",
+   "title": "Video",
+   "status": "covered",
+   "rules": [
+    "SD-004",
+    "SD-005"
+   ],
+   "note": "Its Required and Recommended property tables are read directly from the page (structured-data-types.json) and applied by SD-004 / SD-005."
+  },
+  {
+   "path": "/search/docs/appearance/supplier-unit",
+   "url": "https://developers.google.com/search/docs/appearance/supplier-unit",
+   "title": "Supplier unit",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for suppliers; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/title-link",
+   "url": "https://developers.google.com/search/docs/appearance/title-link",
+   "title": "Title links",
+   "status": "covered",
+   "rules": [
+    "ONP-001",
+    "ONP-002",
+    "ONP-003",
+    "ONP-004",
+    "ONP-007"
+   ],
+   "note": "Rules cite this page as their source (title-links)."
+  },
+  {
+   "path": "/search/docs/appearance/top-places-list",
+   "url": "https://developers.google.com/search/docs/appearance/top-places-list",
+   "title": "Top Places List",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for places data; applies only to specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/translated-results",
+   "url": "https://developers.google.com/search/docs/appearance/translated-results",
+   "title": "Translated results",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Describes a Google feature; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/appearance/ugc-fresh-data-program",
+   "url": "https://developers.google.com/search/docs/appearance/ugc-fresh-data-program",
+   "title": "UGC Fresh Data",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Programme for specific partner sites."
+  },
+  {
+   "path": "/search/docs/appearance/video",
+   "url": "https://developers.google.com/search/docs/appearance/video",
+   "title": "Videos",
+   "status": "covered",
+   "rules": [
+    "TECH-026",
+    "TECH-027",
+    "SD-009"
+   ],
+   "note": "Rules cite this page as their source (video-seo)."
+  },
+  {
+   "path": "/search/docs/appearance/visual-elements-gallery",
+   "url": "https://developers.google.com/search/docs/appearance/visual-elements-gallery",
+   "title": "Visual Elements gallery",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Gallery of search features; each is read through the structured-data tables."
+  },
+  {
+   "path": "/search/docs/appearance/web-stories-content-policy",
+   "url": "https://developers.google.com/search/docs/appearance/web-stories-content-policy",
+   "title": "Web Story content policy",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Web Stories: required metadata and canonical are checked by TECH-029; creation guidance is editorial."
+  },
+  {
+   "path": "/search/docs/appearance/web-stories-creation-best-practices",
+   "url": "https://developers.google.com/search/docs/appearance/web-stories-creation-best-practices",
+   "title": "Best practices for creating Web Stories",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Web Stories: required metadata and canonical are checked by TECH-029; creation guidance is editorial."
+  },
+  {
+   "path": "/search/docs/crawling-indexing",
+   "url": "https://developers.google.com/search/docs/crawling-indexing",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview page."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/301-redirects",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/301-redirects",
+   "title": "Redirects and Google Search",
+   "status": "covered",
+   "rules": [
+    "TECH-017",
+    "TECH-019"
+   ],
+   "note": "Rules cite this page as their source (redirects)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/amp",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/amp",
+   "title": "About AMP on Google Search",
+   "status": "covered",
+   "rules": [
+    "TECH-028"
+   ],
+   "note": "Its AMP URL, canonical and indexing guidance is applied by TECH-028; AMP HTML validity is not checked."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/amp/enhance-amp",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/amp/enhance-amp",
+   "title": "Enhance AMP content",
+   "status": "not_audited",
+   "rules": [],
+   "note": "AMP: linking and canonical checks are covered by TECH-028 from the pages that cite them; the AMP HTML itself is not validated (no AMP validator is run), and removal or enhancement guidance is procedural."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/amp/remove-amp",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/amp/remove-amp",
+   "title": "Remove AMP content",
+   "status": "not_audited",
+   "rules": [],
+   "note": "AMP: linking and canonical checks are covered by TECH-028 from the pages that cite them; the AMP HTML itself is not validated (no AMP validator is run), and removal or enhancement guidance is procedural."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/amp/validate-amp",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/amp/validate-amp",
+   "title": "Validate AMP content",
+   "status": "covered",
+   "rules": [
+    "TECH-028"
+   ],
+   "note": "Rules cite this page as their source (amp-validate)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/ask-google-to-recrawl",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/ask-google-to-recrawl",
+   "title": "Ask Google to recrawl your URLs",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console action; not a page property."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/block-indexing",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/block-indexing",
+   "title": "noindex",
+   "status": "covered",
+   "rules": [
+    "TECH-003",
+    "TECH-004"
+   ],
+   "note": "noindex and robots.txt checks (the rules cite the robots meta tag page; this page explains the same mechanisms)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/canonicalization",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/canonicalization",
+   "title": "What is URL canonicalization",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Canonicalization overview; the per-page checks are TECH-007 / TECH-008 / TECH-025."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/canonicalization-troubleshooting",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/canonicalization-troubleshooting",
+   "title": "Fix canonicalization issues",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Canonicalization overview; the per-page checks are TECH-007 / TECH-008 / TECH-025."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/consolidate-duplicate-urls",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+   "title": "How to specify a canonical URL with rel=\"canonical\" and other methods",
+   "status": "covered",
+   "rules": [
+    "TECH-006",
+    "TECH-007",
+    "TECH-008"
+   ],
+   "note": "Rules cite this page as their source (canonical)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/control-what-you-share",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/control-what-you-share",
+   "title": "Control what you share with Google",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview of controls; the individual controls are covered by TECH-003 / AIO-001."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/googlebot",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/googlebot",
+   "title": "Googlebot",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Description of Googlebot; informs how the auditor fetches, not a check."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/indexable-file-types",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/indexable-file-types",
+   "title": "File types Google can index",
+   "status": "not_audited",
+   "rules": [],
+   "note": "File-type list; the auditor reports non-HTML resources as not applicable."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/javascript/dynamic-rendering",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/dynamic-rendering",
+   "title": "Dynamic rendering as a workaround",
+   "status": "not_audited",
+   "rules": [],
+   "note": "A workaround Google no longer recommends; not audited."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/javascript/fix-search-javascript",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/fix-search-javascript",
+   "title": "Fix search-related JavaScript problems",
+   "status": "not_audited",
+   "rules": [],
+   "note": "JavaScript troubleshooting; the auditor reports JavaScript dependence (TECH-010) and JS-changed meta tags (TECH-020)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+   "title": "Understand the JavaScript SEO basics",
+   "status": "covered",
+   "rules": [
+    "TECH-010",
+    "TECH-011"
+   ],
+   "note": "Rules cite this page as their source (javascript-seo)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/javascript/lazy-loading",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/lazy-loading",
+   "title": "Fix lazy-loaded content",
+   "status": "covered",
+   "rules": [
+    "TECH-015"
+   ],
+   "note": "Rules cite this page as their source (lazy-loading)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/keep-redacted-information-out",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/keep-redacted-information-out",
+   "title": "Redacted information",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Operational guidance; not a page property."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/links-crawlable",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+   "title": "Links",
+   "status": "covered",
+   "rules": [
+    "CQ-006",
+    "LNK-002",
+    "LNK-003",
+    "LNK-005"
+   ],
+   "note": "Rules cite this page as their source (links-crawlable)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing",
+   "title": "Mobile site and mobile-first indexing",
+   "status": "covered",
+   "rules": [
+    "TECH-032"
+   ],
+   "note": "Rules cite this page as their source (mobile-first-indexing)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/pause-online-business",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/pause-online-business",
+   "title": "Temporarily pause or disable a website",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Operational guidance for a business pause; not a page property."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/prevent-images-on-your-page",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/prevent-images-on-your-page",
+   "title": "Image removals",
+   "status": "covered",
+   "rules": [
+    "TECH-027"
+   ],
+   "note": "Google's media crawlers' access via robots.txt is checked by TECH-027; Search Console removals are procedural."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/qualify-outbound-links",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/qualify-outbound-links",
+   "title": "rel attributes",
+   "status": "covered",
+   "rules": [
+    "LNK-007",
+    "LNK-008"
+   ],
+   "note": "Rules cite this page as their source (qualify-outbound-links)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/remove-information",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/remove-information",
+   "title": "Page removals",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Removal procedure in Search Console; not a page property."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/robots-meta-tag",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
+   "title": "Robots meta tag, data-nosnippet, and X-Robots-Tag",
+   "status": "covered",
+   "rules": [
+    "TECH-003"
+   ],
+   "note": "Rules cite this page as their source (robots-meta-tag)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/robots/intro",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/robots/intro",
+   "title": "Introduction to robots.txt",
+   "status": "covered",
+   "rules": [
+    "TECH-004"
+   ],
+   "note": "Rules cite this page as their source (robots-txt-intro)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/site-move-no-url-changes",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/site-move-no-url-changes",
+   "title": "Changing your hosting",
+   "status": "not_audited",
+   "rules": [],
+   "note": "A site-move procedure. It concerns a whole-site migration, not a property of one page."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/site-move-with-url-changes",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes",
+   "title": "Move a site with URL changes",
+   "status": "not_audited",
+   "rules": [],
+   "note": "A site-move procedure. It concerns a whole-site migration, not a property of one page."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/build-sitemap",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap",
+   "title": "Build and submit a sitemap",
+   "status": "covered",
+   "rules": [
+    "TECH-030",
+    "TECH-031"
+   ],
+   "note": "Rules cite this page as their source (sitemap-build)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/combine-sitemap-extensions",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/combine-sitemap-extensions",
+   "title": "Combining sitemap extensions",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Sitemap authoring and extensions: the auditor only checks that a sitemap is discoverable and readable (TECH-014); the contents of image, video and news sitemaps are not audited."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/image-sitemaps",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/image-sitemaps",
+   "title": "Image sitemaps",
+   "status": "covered",
+   "rules": [
+    "TECH-030"
+   ],
+   "note": "Its required image tags and the 1,000-image limit are checked in the sitemap by TECH-030."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/large-sitemaps",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/large-sitemaps",
+   "title": "Manage sitemaps with sitemap index file",
+   "status": "covered",
+   "rules": [
+    "TECH-030"
+   ],
+   "note": "The 50,000 URL / 50MB limits are checked by TECH-030; index files are followed for up to three child sitemaps."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/news-sitemap",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/news-sitemap",
+   "title": "News sitemaps",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Sitemap authoring and extensions: the auditor only checks that a sitemap is discoverable and readable (TECH-014); the contents of image, video and news sitemaps are not audited."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/overview",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
+   "title": "Learn about sitemaps",
+   "status": "covered",
+   "rules": [
+    "TECH-014"
+   ],
+   "note": "Rules cite this page as their source (sitemaps)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/sitemaps/video-sitemaps",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/video-sitemaps",
+   "title": "Video sitemaps and alternatives",
+   "status": "covered",
+   "rules": [
+    "TECH-030"
+   ],
+   "note": "Its required video tags and limits are checked in the sitemap by TECH-030 (rule cites the general sitemap page)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/special-tags",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/special-tags",
+   "title": "Meta tags and HTML attributes that Google supports",
+   "status": "covered",
+   "rules": [
+    "TECH-016",
+    "TECH-020",
+    "TECH-021"
+   ],
+   "note": "Rules cite this page as their source (special-tags)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/troubleshoot-crawling-errors",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/troubleshoot-crawling-errors",
+   "title": "Troubleshoot crawl errors",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console troubleshooting; needs Google-side data."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/url-structure",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/url-structure",
+   "title": "URL structure",
+   "status": "covered",
+   "rules": [
+    "ONP-012",
+    "LNK-006"
+   ],
+   "note": "Rules cite this page as their source (url-structure)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/valid-page-metadata",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/valid-page-metadata",
+   "title": "Page metadata",
+   "status": "covered",
+   "rules": [
+    "TECH-018"
+   ],
+   "note": "Rules cite this page as their source (valid-page-metadata)."
+  },
+  {
+   "path": "/search/docs/crawling-indexing/website-testing",
+   "url": "https://developers.google.com/search/docs/crawling-indexing/website-testing",
+   "title": "A/B testing",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Guidance for A/B testing; needs knowledge of how the site is tested."
+  },
+  {
+   "path": "/search/docs/essentials",
+   "url": "https://developers.google.com/search/docs/essentials",
+   "title": "Overview",
+   "status": "covered",
+   "rules": [
+    "SI-001",
+    "SI-002"
+   ],
+   "note": "Rules cite this page as their source (search-essentials)."
+  },
+  {
+   "path": "/search/docs/essentials/spam-policies",
+   "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+   "title": "Spam policies",
+   "status": "covered",
+   "rules": [
+    "SPM-001",
+    "SPM-002",
+    "SPM-003",
+    "SPM-004",
+    "SPM-005"
+   ],
+   "note": "Rules cite this page as their source (spam-policies)."
+  },
+  {
+   "path": "/search/docs/essentials/technical",
+   "url": "https://developers.google.com/search/docs/essentials/technical",
+   "title": "Technical requirements",
+   "status": "covered",
+   "rules": [
+    "TECH-001",
+    "TECH-003",
+    "TECH-004"
+   ],
+   "note": "The three technical requirements: Googlebot is not blocked, the page works (HTTP 200), and it has indexable content. Checked by TECH-001, TECH-004 and TECH-003 / CQ-001."
+  },
+  {
+   "path": "/search/docs/fundamentals/ai-optimization-guide",
+   "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+   "title": "Optimizing for generative AI",
+   "status": "covered",
+   "rules": [
+    "CQ-008",
+    "AIO-004",
+    "AIO-005",
+    "AIO-006"
+   ],
+   "note": "Rules cite this page as their source (ai-optimization-guide)."
+  },
+  {
+   "path": "/search/docs/fundamentals/creating-helpful-content",
+   "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+   "title": "Creating helpful, reliable, people-first content",
+   "status": "covered",
+   "rules": [
+    "CQ-001",
+    "CQ-003",
+    "CQ-004",
+    "CQ-009",
+    "CQ-010",
+    "CQ-012",
+    "SI-004",
+    "AIO-003"
+   ],
+   "note": "Rules cite this page as their source (helpful-content)."
+  },
+  {
+   "path": "/search/docs/fundamentals/do-i-need-seo",
+   "url": "https://developers.google.com/search/docs/fundamentals/do-i-need-seo",
+   "title": "Do you need an SEO?",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Explanatory page; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/fundamentals/get-on-google",
+   "url": "https://developers.google.com/search/docs/fundamentals/get-on-google",
+   "title": "Do you need an SEO?",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Introductory page; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/fundamentals/get-started",
+   "url": "https://developers.google.com/search/docs/fundamentals/get-started",
+   "title": "Maintaining your site's SEO",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Introductory page; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/fundamentals/get-started-developers",
+   "url": "https://developers.google.com/search/docs/fundamentals/get-started-developers",
+   "title": "Developer's guide to Search",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Introductory page; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/fundamentals/how-search-works",
+   "url": "https://developers.google.com/search/docs/fundamentals/how-search-works",
+   "title": "How Google Search works",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Explanatory page; no checkable requirement."
+  },
+  {
+   "path": "/search/docs/fundamentals/seo-starter-guide",
+   "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+   "title": "SEO Starter Guide",
+   "status": "covered",
+   "rules": [
+    "ONP-008",
+    "ONP-010",
+    "CQ-002",
+    "CQ-007",
+    "CQ-011",
+    "SI-003"
+   ],
+   "note": "Rules cite this page as their source (seo-starter-guide)."
+  },
+  {
+   "path": "/search/docs/fundamentals/third-party-seo",
+   "url": "https://developers.google.com/search/docs/fundamentals/third-party-seo",
+   "title": "Guidance on third-party SEO tools and advice",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Advice on hiring an SEO; not a page property."
+  },
+  {
+   "path": "/search/docs/fundamentals/using-gen-ai-content",
+   "url": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+   "title": "Guidance on using generative AI",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Guidance on AI-generated content: judged on value, not origin. Needs a human or AI review (CQ-007..CQ-009 and CQ-012); not detectable from the page."
+  },
+  {
+   "path": "/search/docs/monitor-debug/analyze-social-video-content",
+   "url": "https://developers.google.com/search/docs/monitor-debug/analyze-social-video-content",
+   "title": "Analyze social and video platform content",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/bubble-chart-analysis",
+   "url": "https://developers.google.com/search/docs/monitor-debug/bubble-chart-analysis",
+   "title": "Improve SEO with a bubble chart",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/debugging-search-traffic-drops",
+   "url": "https://developers.google.com/search/docs/monitor-debug/debugging-search-traffic-drops",
+   "title": "Debug drops in Search traffic",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/google-analytics-search-console",
+   "url": "https://developers.google.com/search/docs/monitor-debug/google-analytics-search-console",
+   "title": "Using Search Console and Google Analytics data for SEO",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/identify-google-search-traffic",
+   "url": "https://developers.google.com/search/docs/monitor-debug/identify-google-search-traffic",
+   "title": "Identify traffic from Google Search in web analytics",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/prevent-abuse",
+   "url": "https://developers.google.com/search/docs/monitor-debug/prevent-abuse",
+   "title": "Prevent user-generated spam",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/search-console-start",
+   "url": "https://developers.google.com/search/docs/monitor-debug/search-console-start",
+   "title": "Get started with Search Console",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/search-operators",
+   "url": "https://developers.google.com/search/docs/monitor-debug/search-operators",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/search-operators/all-search-site",
+   "url": "https://developers.google.com/search/docs/monitor-debug/search-operators/all-search-site",
+   "title": "site: search operator",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/search-operators/image-search",
+   "url": "https://developers.google.com/search/docs/monitor-debug/search-operators/image-search",
+   "title": "Google Images search operators",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/security",
+   "url": "https://developers.google.com/search/docs/monitor-debug/security",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/security/malware",
+   "url": "https://developers.google.com/search/docs/monitor-debug/security/malware",
+   "title": "Malware and unwanted software",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/security/prevent-malware",
+   "url": "https://developers.google.com/search/docs/monitor-debug/security/prevent-malware",
+   "title": "Prevent a malware infection",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/security/safe-browsing-repeat-offenders",
+   "url": "https://developers.google.com/search/docs/monitor-debug/security/safe-browsing-repeat-offenders",
+   "title": "Google Safe Browsing Repeat Offenders Policy",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/security/social-engineering",
+   "url": "https://developers.google.com/search/docs/monitor-debug/security/social-engineering",
+   "title": "Social engineering (phishing and deceptive sites)",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/monitor-debug/trends-start",
+   "url": "https://developers.google.com/search/docs/monitor-debug/trends-start",
+   "title": "Get started with Google Trends",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Search Console, analytics, debugging and security tooling. These need Google-side data or accounts the auditor does not have."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview page."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/designing-a-url-structure-for-ecommerce-sites",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/designing-a-url-structure-for-ecommerce-sites",
+   "title": "Design a URL structure",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Site-wide URL design; the per-page rule is ONP-012."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/help-google-understand-your-ecommerce-site-structure",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/help-google-understand-your-ecommerce-site-structure",
+   "title": "Ecommerce site structure",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Site-wide structure advice; not judgeable from one page."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/how-to-launch-an-ecommerce-website",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/how-to-launch-an-ecommerce-website",
+   "title": "Launch a new website",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Launch checklist; not a page property."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/include-structured-data-relevant-to-ecommerce",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/include-structured-data-relevant-to-ecommerce",
+   "title": "Include structured data",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Pointer to Product structured data, which is read through the tables."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading",
+   "title": "Pagination, incremental page loading, and Search",
+   "status": "covered",
+   "rules": [
+    "TECH-025"
+   ],
+   "note": "Rules cite this page as their source (pagination)."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/share-your-product-data-with-google",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/share-your-product-data-with-google",
+   "title": "Share product data",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Merchant Center feeds; not a page property."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/where-ecommerce-data-can-appear-on-google",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/where-ecommerce-data-can-appear-on-google",
+   "title": "Where content can appear",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Explanatory page."
+  },
+  {
+   "path": "/search/docs/specialty/ecommerce/write-high-quality-reviews",
+   "url": "https://developers.google.com/search/docs/specialty/ecommerce/write-high-quality-reviews",
+   "title": "Write high quality reviews",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Review quality is editorial; needs a human or AI review."
+  },
+  {
+   "path": "/search/docs/specialty/explicit/guidelines",
+   "url": "https://developers.google.com/search/docs/specialty/explicit/guidelines",
+   "title": "Guidelines for sites with explicit content",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Guidance on adult content (SafeSearch); not audited."
+  },
+  {
+   "path": "/search/docs/specialty/explicit/troubleshooting",
+   "url": "https://developers.google.com/search/docs/specialty/explicit/troubleshooting",
+   "title": "What to do if your site is incorrectly flagged as explicit",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Guidance on adult content (SafeSearch); not audited."
+  },
+  {
+   "path": "/search/docs/specialty/international",
+   "url": "https://developers.google.com/search/docs/specialty/international",
+   "title": "Overview",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Overview; the concrete markup rules are TECH-023 / TECH-024."
+  },
+  {
+   "path": "/search/docs/specialty/international/locale-adaptive-pages",
+   "url": "https://developers.google.com/search/docs/specialty/international/locale-adaptive-pages",
+   "title": "How Google crawls locale-adaptive pages",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Locale-adaptive pages need requests with different Accept-Language headers; not audited."
+  },
+  {
+   "path": "/search/docs/specialty/international/localized-versions",
+   "url": "https://developers.google.com/search/docs/specialty/international/localized-versions",
+   "title": "Tell Google about localized versions of your page",
+   "status": "covered",
+   "rules": [
+    "TECH-023",
+    "TECH-024"
+   ],
+   "note": "Rules cite this page as their source (localized-versions)."
+  },
+  {
+   "path": "/search/docs/specialty/international/managing-multi-regional-sites",
+   "url": "https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites",
+   "title": "Managing multi-regional and multilingual sites",
+   "status": "not_audited",
+   "rules": [],
+   "note": "Strategy page; the concrete markup rules are TECH-023 / TECH-024."
+  }
+ ]
+}

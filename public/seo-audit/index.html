@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SEO &amp; AIO Auditor</title>
+  <meta name="description" content="Audit a public web page against Google's documented SEO and AI-feature guidance.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232557d6'/%3E%3Cpath d='M8 22l5-6 4 3 7-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>SEO &amp; AIO Auditor</h1>
+      <p class="sub">Evidence-based audits judged against Google's official Search documentation. Scores are an internal assessment, not a Google ranking score.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">Audit a page</h2>
+      <form id="audit-form" novalidate>
+        <label class="field">
+          <span>Page URL <b class="req">required</b></span>
+          <input id="url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/blog/seo-guide" required>
+        </label>
+        <div class="grid">
+          <label class="field"><span>Target keyword <i>optional</i></span><input id="keyword" type="text" maxlength="200" placeholder="e.g. SEO optimization"></label>
+          <label class="field"><span>Target audience <i>optional</i></span><input id="audience" type="text" maxlength="200" placeholder="e.g. Website owners"></label>
+          <label class="field"><span>Content type <i>optional</i></span>
+            <select id="ctype">
+              <option value="">Not specified</option>
+              <option value="blog_article">Blog article</option>
+              <option value="news_article">News article</option>
+              <option value="guide">Guide</option>
+              <option value="review">Review</option>
+              <option value="landing_page">Landing page</option>
+              <option value="product_page">Product page</option>
+              <option value="category_page">Category page</option>
+              <option value="service_page">Service page</option>
+              <option value="homepage">Homepage</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+        </div>
+        <fieldset class="scope">
+          <legend>Scope</legend>
+          <label class="check"><input type="radio" name="scope" value="page" checked> This page only</label>
+          <label class="check"><input type="radio" name="scope" value="site"> A sample of the site: audit
+            <select id="pages" aria-label="Number of pages"><option>3</option><option selected>5</option><option>10</option></select>
+            pages chosen from its sitemap</label>
+          <label class="check"><input type="radio" name="scope" value="list"> A list of URLs (up to 10, one per line)</label>
+          <textarea id="urls" rows="5" hidden placeholder="https://example.com/&#10;https://example.com/pricing&#10;https://example.com/blog/post" aria-label="URLs to audit, one per line"></textarea>
+        </fieldset>
+        <details class="adv">
+          <summary>Options and access</summary>
+          <label class="check"><input id="o-links" type="checkbox" checked> Check where the page's links lead (bounded)</label>
+          <label class="check"><input id="o-psi" type="checkbox"> Core Web Vitals from PageSpeed Insights</label>
+          <label class="check"><input id="o-ai" type="checkbox"> AI-assisted editorial checks (uses tokens; optional)</label>
+          <label class="field"><span>API key <i>only if the server requires one; kept for this browser tab only</i></span><input id="apikey" type="password" autocomplete="off"></label>
+        </details>
+        <p class="hint">Only the URL is required. Without a target keyword, search-intent checks are marked not applicable and are not scored.</p>
+        <div class="actions"><button id="go" type="submit" class="primary">Run audit</button><span id="form-error" class="error" role="alert"></span></div>
+      </form>
+    </section>
+
+    <section id="progress" class="card" hidden aria-live="polite">
+      <h2>Audit progress</h2>
+      <p id="progress-url" class="muted"></p>
+      <ol id="stages" class="stages"></ol>
+      <div id="site-progress" hidden></div>
+      <p id="progress-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="results" hidden>
+      <div id="dash"></div>
+    </section>
+
+    <section class="card" aria-labelledby="hist-h">
+      <div class="row"><h2 id="hist-h">Audit history</h2><button id="hist-refresh" type="button" class="link">Refresh</button></div>
+      <div id="history"><p class="muted">Loading…</p></div>
+      <h3 class="sub-h">Site audits</h3>
+      <div id="site-history"><p class="muted">Loading…</p></div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Knowledge base rules and their Google sources: <a href="/api/v1/seo-audits/knowledge-base">/api/v1/seo-audits/knowledge-base</a> · API docs: <a href="/docs">/docs</a></p>
+  </footer>
+  <script src="app.js"></script>
+  <script src="plan.js"></script>
+</body>
+</html>

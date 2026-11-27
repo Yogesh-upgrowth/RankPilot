@@ -1,0 +1,331 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const bool = (def: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? def : ['1', 'true', 'yes'].includes(v.toLowerCase())));
+
+const int = (def: number) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? def : Number.parseInt(v, 10)))
+    .pipe(z.number().int().nonnegative());
+
+const float = (def: number) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? def : Number.parseFloat(v)))
+    .pipe(z.number().nonnegative());
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: int(3000),
+  LOG_LEVEL: z.string().default('info'),
+  MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/rankpilot'),
+  REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  QUEUE_MODE: z.enum(['bullmq', 'inline']).default('bullmq'),
+
+  CRAWL_MAX_PAGES: int(1000),
+  CRAWL_MAX_DEPTH: int(5),
+  CRAWL_CONCURRENCY: int(3),
+  CRAWL_REQUEST_TIMEOUT_MS: int(15000),
+  CRAWL_RETRY_ATTEMPTS: int(2),
+  CRAWL_RETRY_BASE_DELAY_MS: int(500),
+  CRAWL_MIN_DELAY_MS: int(250),
+  CRAWL_MAX_RESPONSE_BYTES: int(5 * 1024 * 1024),
+  CRAWL_USER_AGENT: z.string().default('RankPilotBot/0.1 (+https://rankpilot.ai/bot)'),
+  CRAWL_BROWSER_UA_FALLBACK: z.enum(['verified', 'all', 'off']).default('verified'),
+  CRAWL_RESPECT_ROBOTS: bool(true),
+
+  ALLOW_PRIVATE_NETWORKS: bool(false),
+  ALLOWED_PORTS: z.string().default('80,443'),
+
+  EXTRACTION_MIN_WORDS: int(60),
+  ENABLE_PLAYWRIGHT_FALLBACK: bool(true),
+  PLAYWRIGHT_EXECUTABLE_PATH: z.string().optional(),
+  ENABLE_FIRECRAWL_FALLBACK: bool(true),
+  FIRECRAWL_API_KEY: z.string().optional(),
+  FIRECRAWL_BASE_URL: z.string().default('https://api.firecrawl.dev'),
+  FIRECRAWL_CREDITS_PER_PAGE: float(1),
+  FIRECRAWL_USD_PER_CREDIT: float(0.001),
+
+  STORE_RAW_HTML: bool(false),
+
+  // --- API protection (applies to Module 2 routes; empty API_KEYS = open, as in Module 1) ---
+  API_KEYS: z.string().optional(),
+  RATE_LIMIT_WINDOW_MS: int(60000),
+  RATE_LIMIT_MAX: int(120),
+
+  // --- Module 2: SEO research ---
+  SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
+  DATAFORSEO_USERNAME: z.string().optional(),
+  DATAFORSEO_PASSWORD: z.string().optional(),
+  DATAFORSEO_BASE_URL: z.string().default('https://api.dataforseo.com'),
+  /** Optional price you pay per provider request; when unset, cost is reported as unknown (never guessed). */
+  DATAFORSEO_USD_PER_REQUEST: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_REDIRECT_URI: z.string().optional(),
+  GOOGLE_REFRESH_TOKEN: z.string().optional(),
+  /** Optional key for encrypting the Search Console refresh token stored in the database (default: derived from GOOGLE_CLIENT_SECRET). */
+  GSC_ENCRYPTION_KEY: z.string().optional(),
+  // GitHub App (sign in with GitHub, repo access chosen by the user, pull requests opened as the app)
+  GITHUB_APP_ID: z.string().optional(),
+  GITHUB_APP_SLUG: z.string().optional(),
+  GITHUB_APP_CLIENT_ID: z.string().optional(),
+  GITHUB_APP_CLIENT_SECRET: z.string().optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().optional(),
+  GITHUB_API_BASE_URL: z.string().default('https://api.github.com'),
+  SESSION_SECRET: z.string().optional(),
+  PUBLIC_BASE_URL: z.string().optional(),
+  RESEARCH_MAX_KEYWORDS: int(200),
+  RESEARCH_MAX_SERP_REQUESTS: int(20),
+  RESEARCH_PROVIDER_TIMEOUT_MS: int(15000),
+  RESEARCH_PROVIDER_RETRIES: int(2),
+  RESEARCH_CACHE_TTL_DAYS_METRICS: int(30),
+  RESEARCH_CACHE_TTL_DAYS_SERP: int(7),
+  RESEARCH_FETCH_COMPETITOR_PAGES: bool(false),
+  RESEARCH_MAX_COMPETITOR_PAGES: int(10),
+
+  // --- Module 3: content generation ---
+  CONTENT_AI_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'groq']).default('mock'),
+  /** Groq (OpenAI-compatible API). The model is never hard-coded: set GROQ_MODEL to a model id listed at console.groq.com/docs/models. */
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().optional(),
+  GROQ_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z.string().optional(),
+  OPENAI_BASE_URL: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL: z.string().optional(),
+  CONTENT_MAX_TOKENS: int(8000),
+  /** Unset = the provider default. Some newer models reject explicit sampling parameters, so nothing is sent unless set. */
+  CONTENT_TEMPERATURE: z.string().optional(),
+  CONTENT_PROVIDER_TIMEOUT_MS: int(120000),
+  CONTENT_PROVIDER_RETRIES: int(2),
+  CONTENT_STRUCTURED_RETRIES: int(2),
+  CONTENT_CACHE_TTL_DAYS: int(7),
+  /** Per-project guard rails. 0 = unlimited. */
+  CONTENT_MAX_JOBS_PER_PROJECT_PER_DAY: int(200),
+  CONTENT_PROJECT_TOKEN_LIMIT: int(0),
+  CONTENT_PROJECT_BUDGET_USD: z.string().optional(),
+  /** Your real provider prices (USD per 1M tokens). Unset = cost reported as unknown, never guessed. */
+  CONTENT_USD_PER_MTOK_INPUT: z.string().optional(),
+  CONTENT_USD_PER_MTOK_OUTPUT: z.string().optional(),
+  CONTENT_MAX_STRATEGY_TOPICS: int(30),
+  CONTENT_MAX_REFRESH_PAGES: int(25),
+
+  // --- Module 4: SEO validator ---
+  /** inherit = use CONTENT_AI_PROVIDER. The semantic AI check is optional and OFF unless a request asks for it. */
+  VALIDATION_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic']).default('inherit'),
+  /** Optional cheaper model for validation (model names are never hard-coded). Unset = the Module 3 model. */
+  VALIDATION_OPENAI_MODEL: z.string().optional(),
+  VALIDATION_ANTHROPIC_MODEL: z.string().optional(),
+  VALIDATION_AI_MAX_TOKENS: int(1800),
+  VALIDATION_AI_MAX_CONTENT_CHARS: int(20000),
+  VALIDATION_JOB_TIMEOUT_MS: int(180000),
+  /** AI validation guard rails per project. 0 = unlimited. */
+  VALIDATION_MAX_AI_RUNS_PER_PROJECT_PER_DAY: int(100),
+  VALIDATION_PROJECT_TOKEN_LIMIT: int(0),
+  VALIDATION_PROJECT_BUDGET_USD: z.string().optional(),
+  /** Prices for the validation model (USD per 1M tokens). Unset = CONTENT_USD_PER_MTOK_*, then cost unknown (never guessed). */
+  VALIDATION_USD_PER_MTOK_INPUT: z.string().optional(),
+  VALIDATION_USD_PER_MTOK_OUTPUT: z.string().optional(),
+  /** JSON object overriding the default category weights, e.g. {"links":5,"content_quality":25}. */
+  VALIDATION_CATEGORY_WEIGHTS: z.string().optional(),
+  VALIDATION_SITE_TEXT_MAX_CHARS: int(80000),
+
+  // --- Agent 1: Google SEO & AIO auditor (src/modules/seo-auditor) ---
+  /** Audits running at the same time in this process; further audits wait in a queue. */
+  AUDIT_MAX_CONCURRENT: int(2),
+  /** Whole-page fetch budget (fetch, then browser rendering if the page needs JavaScript). */
+  AUDIT_FETCH_TIMEOUT_MS: int(30000),
+  /** Check the destination of the links found on the audited page (bounded; one request per unique URL). */
+  AUDIT_LINK_CHECK_ENABLED: bool(true),
+  AUDIT_LINK_CHECK_MAX: int(25),
+  AUDIT_LINK_CHECK_TIMEOUT_MS: int(8000),
+  AUDIT_LINK_CHECK_CONCURRENCY: int(4),
+  /** Site sample: pages audited when only one URL is given, the cap for any request, and sitemap reading limits. */
+  AUDIT_SITE_DEFAULT_PAGES: int(5),
+  AUDIT_SITE_MAX_PAGES: int(10),
+  AUDIT_SITE_SITEMAP_MAX_URLS: int(500),
+  AUDIT_SITE_SITEMAP_MAX_FILES: int(5),
+  /** Total time the link checker may spend per audit; remaining links are reported as not checked. */
+  AUDIT_LINK_CHECK_BUDGET_MS: int(20000),
+  /** Core Web Vitals from the PageSpeed Insights API (Google). Off by default; the key is optional but raises the quota. */
+  AUDIT_PSI_ENABLED: bool(false),
+  PAGESPEED_API_KEY: z.string().optional(),
+  AUDIT_PSI_TIMEOUT_MS: int(60000),
+  /** inherit = CONTENT_AI_PROVIDER. AI-assisted checks run only when a request sets options.aiAssist. */
+  AUDIT_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq']).default('inherit'),
+  AUDIT_OPENAI_MODEL: z.string().optional(),
+  AUDIT_ANTHROPIC_MODEL: z.string().optional(),
+  AUDIT_AI_MAX_TOKENS: int(1800),
+  AUDIT_AI_MAX_CONTENT_CHARS: int(12000),
+  AUDIT_USD_PER_MTOK_INPUT: z.string().optional(),
+  AUDIT_USD_PER_MTOK_OUTPUT: z.string().optional(),
+  /** Stored audits expire after this many days (0 = keep forever). Raw HTML is never stored. */
+  AUDIT_RETENTION_DAYS: int(180),
+  /** Stored page text is truncated to this many characters. */
+  AUDIT_EVIDENCE_MAX_TEXT_CHARS: int(30000),
+});
+
+function load() {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid environment configuration: ${msg}`);
+  }
+  const e = parsed.data;
+  return {
+    env: e.NODE_ENV,
+    port: e.PORT,
+    logLevel: e.LOG_LEVEL,
+    mongoUri: e.MONGODB_URI,
+    redisUrl: e.REDIS_URL,
+    queueMode: e.QUEUE_MODE,
+    crawl: {
+      maxPages: e.CRAWL_MAX_PAGES,
+      maxDepth: e.CRAWL_MAX_DEPTH,
+      concurrency: e.CRAWL_CONCURRENCY,
+      requestTimeoutMs: e.CRAWL_REQUEST_TIMEOUT_MS,
+      retryAttempts: e.CRAWL_RETRY_ATTEMPTS,
+      retryBaseDelayMs: e.CRAWL_RETRY_BASE_DELAY_MS,
+      minDelayMs: e.CRAWL_MIN_DELAY_MS,
+      maxResponseBytes: e.CRAWL_MAX_RESPONSE_BYTES,
+      userAgent: e.CRAWL_USER_AGENT,
+      browserUaFallback: e.CRAWL_BROWSER_UA_FALLBACK,
+      respectRobots: e.CRAWL_RESPECT_ROBOTS,
+    },
+    security: {
+      allowPrivateNetworks: e.ALLOW_PRIVATE_NETWORKS,
+      allowedPorts: e.ALLOWED_PORTS.split(',')
+        .map((p) => Number.parseInt(p.trim(), 10))
+        .filter((p) => Number.isInteger(p)),
+    },
+    extraction: {
+      minWords: e.EXTRACTION_MIN_WORDS,
+      enablePlaywright: e.ENABLE_PLAYWRIGHT_FALLBACK,
+      playwrightExecutablePath: e.PLAYWRIGHT_EXECUTABLE_PATH || undefined,
+      enableFirecrawl: e.ENABLE_FIRECRAWL_FALLBACK,
+      storeRawHtml: e.STORE_RAW_HTML,
+    },
+    auth: {
+      apiKeys: (e.API_KEYS ?? '')
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean),
+      rateLimitWindowMs: e.RATE_LIMIT_WINDOW_MS,
+      rateLimitMax: e.RATE_LIMIT_MAX,
+    },
+    research: {
+      provider: e.SEO_RESEARCH_PROVIDER,
+      maxKeywords: e.RESEARCH_MAX_KEYWORDS,
+      maxSerpRequests: e.RESEARCH_MAX_SERP_REQUESTS,
+      providerTimeoutMs: e.RESEARCH_PROVIDER_TIMEOUT_MS,
+      providerRetries: e.RESEARCH_PROVIDER_RETRIES,
+      cacheTtlDaysMetrics: e.RESEARCH_CACHE_TTL_DAYS_METRICS,
+      cacheTtlDaysSerp: e.RESEARCH_CACHE_TTL_DAYS_SERP,
+      fetchCompetitorPages: e.RESEARCH_FETCH_COMPETITOR_PAGES,
+      maxCompetitorPages: e.RESEARCH_MAX_COMPETITOR_PAGES,
+      dataforseo: {
+        username: e.DATAFORSEO_USERNAME || undefined,
+        password: e.DATAFORSEO_PASSWORD || undefined,
+        baseUrl: e.DATAFORSEO_BASE_URL,
+        usdPerRequest: e.DATAFORSEO_USD_PER_REQUEST ? Number.parseFloat(e.DATAFORSEO_USD_PER_REQUEST) : undefined,
+      },
+      google: {
+        clientId: e.GOOGLE_CLIENT_ID || undefined,
+        clientSecret: e.GOOGLE_CLIENT_SECRET || undefined,
+        redirectUri: e.GOOGLE_REDIRECT_URI || undefined,
+        refreshToken: e.GOOGLE_REFRESH_TOKEN || undefined,
+        encryptionKey: e.GSC_ENCRYPTION_KEY || undefined,
+      },
+    },
+    content: {
+      provider: e.CONTENT_AI_PROVIDER,
+      openai: { apiKey: e.OPENAI_API_KEY || undefined, model: e.OPENAI_MODEL || undefined, baseUrl: e.OPENAI_BASE_URL || undefined },
+      anthropic: { apiKey: e.ANTHROPIC_API_KEY || undefined, model: e.ANTHROPIC_MODEL || undefined },
+      groq: { apiKey: e.GROQ_API_KEY || undefined, model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL },
+      maxTokens: Math.max(500, e.CONTENT_MAX_TOKENS),
+      temperature: e.CONTENT_TEMPERATURE ? Number.parseFloat(e.CONTENT_TEMPERATURE) : undefined,
+      providerTimeoutMs: e.CONTENT_PROVIDER_TIMEOUT_MS,
+      providerRetries: e.CONTENT_PROVIDER_RETRIES,
+      structuredRetries: e.CONTENT_STRUCTURED_RETRIES,
+      cacheTtlDays: e.CONTENT_CACHE_TTL_DAYS,
+      maxJobsPerProjectPerDay: e.CONTENT_MAX_JOBS_PER_PROJECT_PER_DAY,
+      projectTokenLimit: e.CONTENT_PROJECT_TOKEN_LIMIT,
+      projectBudgetUsd: e.CONTENT_PROJECT_BUDGET_USD ? Number.parseFloat(e.CONTENT_PROJECT_BUDGET_USD) : undefined,
+      usdPerMTokInput: e.CONTENT_USD_PER_MTOK_INPUT ? Number.parseFloat(e.CONTENT_USD_PER_MTOK_INPUT) : undefined,
+      usdPerMTokOutput: e.CONTENT_USD_PER_MTOK_OUTPUT ? Number.parseFloat(e.CONTENT_USD_PER_MTOK_OUTPUT) : undefined,
+      maxStrategyTopics: e.CONTENT_MAX_STRATEGY_TOPICS,
+      maxRefreshPages: e.CONTENT_MAX_REFRESH_PAGES,
+    },
+    validation: {
+      aiProvider: e.VALIDATION_AI_PROVIDER,
+      openaiModel: e.VALIDATION_OPENAI_MODEL || undefined,
+      anthropicModel: e.VALIDATION_ANTHROPIC_MODEL || undefined,
+      aiMaxTokens: Math.max(300, e.VALIDATION_AI_MAX_TOKENS),
+      aiMaxContentChars: Math.max(1000, e.VALIDATION_AI_MAX_CONTENT_CHARS),
+      jobTimeoutMs: e.VALIDATION_JOB_TIMEOUT_MS,
+      maxAiRunsPerProjectPerDay: e.VALIDATION_MAX_AI_RUNS_PER_PROJECT_PER_DAY,
+      projectTokenLimit: e.VALIDATION_PROJECT_TOKEN_LIMIT,
+      projectBudgetUsd: e.VALIDATION_PROJECT_BUDGET_USD ? Number.parseFloat(e.VALIDATION_PROJECT_BUDGET_USD) : undefined,
+      usdPerMTokInput: e.VALIDATION_USD_PER_MTOK_INPUT ? Number.parseFloat(e.VALIDATION_USD_PER_MTOK_INPUT) : undefined,
+      usdPerMTokOutput: e.VALIDATION_USD_PER_MTOK_OUTPUT ? Number.parseFloat(e.VALIDATION_USD_PER_MTOK_OUTPUT) : undefined,
+      categoryWeights: e.VALIDATION_CATEGORY_WEIGHTS,
+      siteTextMaxChars: e.VALIDATION_SITE_TEXT_MAX_CHARS,
+    },
+    audit: {
+      maxConcurrent: Math.max(1, e.AUDIT_MAX_CONCURRENT),
+      fetchTimeoutMs: Math.max(5000, e.AUDIT_FETCH_TIMEOUT_MS),
+      linkCheckEnabled: e.AUDIT_LINK_CHECK_ENABLED,
+      linkCheckMax: Math.min(100, e.AUDIT_LINK_CHECK_MAX),
+      linkCheckTimeoutMs: Math.max(1000, e.AUDIT_LINK_CHECK_TIMEOUT_MS),
+      linkCheckConcurrency: Math.max(1, Math.min(8, e.AUDIT_LINK_CHECK_CONCURRENCY)),
+      siteMaxPages: Math.max(1, Math.min(10, e.AUDIT_SITE_MAX_PAGES)),
+      siteDefaultPages: Math.max(1, Math.min(e.AUDIT_SITE_MAX_PAGES, e.AUDIT_SITE_DEFAULT_PAGES)),
+      siteSitemapMaxUrls: Math.max(10, e.AUDIT_SITE_SITEMAP_MAX_URLS),
+      siteSitemapMaxFiles: Math.max(1, e.AUDIT_SITE_SITEMAP_MAX_FILES),
+      linkCheckBudgetMs: Math.max(2000, e.AUDIT_LINK_CHECK_BUDGET_MS),
+      psiEnabled: e.AUDIT_PSI_ENABLED,
+      psiApiKey: e.PAGESPEED_API_KEY || undefined,
+      psiTimeoutMs: e.AUDIT_PSI_TIMEOUT_MS,
+      aiProvider: e.AUDIT_AI_PROVIDER,
+      openaiModel: e.AUDIT_OPENAI_MODEL || undefined,
+      anthropicModel: e.AUDIT_ANTHROPIC_MODEL || undefined,
+      aiMaxTokens: Math.max(300, e.AUDIT_AI_MAX_TOKENS),
+      aiMaxContentChars: Math.max(1000, e.AUDIT_AI_MAX_CONTENT_CHARS),
+      usdPerMTokInput: e.AUDIT_USD_PER_MTOK_INPUT ? Number.parseFloat(e.AUDIT_USD_PER_MTOK_INPUT) : undefined,
+      usdPerMTokOutput: e.AUDIT_USD_PER_MTOK_OUTPUT ? Number.parseFloat(e.AUDIT_USD_PER_MTOK_OUTPUT) : undefined,
+      retentionDays: e.AUDIT_RETENTION_DAYS,
+      evidenceMaxTextChars: Math.max(2000, e.AUDIT_EVIDENCE_MAX_TEXT_CHARS),
+    },
+    github: {
+      appId: e.GITHUB_APP_ID || undefined,
+      slug: e.GITHUB_APP_SLUG || undefined,
+      clientId: e.GITHUB_APP_CLIENT_ID || undefined,
+      clientSecret: e.GITHUB_APP_CLIENT_SECRET || undefined,
+      /** PEM; a single-line value with literal \n is accepted (hosting dashboards often store it that way) */
+      privateKey: e.GITHUB_APP_PRIVATE_KEY ? e.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n') : undefined,
+      apiBaseUrl: e.GITHUB_API_BASE_URL.replace(/\/$/, ''),
+      sessionSecret: e.SESSION_SECRET || undefined,
+      publicBaseUrl: (e.PUBLIC_BASE_URL || `http://localhost:${e.PORT}`).replace(/\/$/, ''),
+    },
+    firecrawl: {
+      apiKey: e.FIRECRAWL_API_KEY || undefined,
+      baseUrl: e.FIRECRAWL_BASE_URL,
+      creditsPerPage: e.FIRECRAWL_CREDITS_PER_PAGE,
+      usdPerCredit: e.FIRECRAWL_USD_PER_CREDIT,
+    },
+  };
+}
+
+export type AppConfig = ReturnType<typeof load>;
+
+/** Mutable on purpose so tests can flip flags (e.g. allowPrivateNetworks) for local fixture servers. */
+export const config: AppConfig = load();

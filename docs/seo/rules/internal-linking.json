@@ -1,0 +1,198 @@
+{
+  "category": "internal_linking",
+  "lastVerifiedAt": "2026-11-16",
+  "rules": [
+    {
+      "id": "LNK-001",
+      "name": "Page links to other pages on the site",
+      "category": "internal_linking",
+      "description": "Pages should link to related pages so people and Google can find them through the site.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "ai-features",
+      "sourceSection": "SEO best practices",
+      "googleSays": "Make your content easily findable through internal links on your website. Google primarily finds pages through links.",
+      "limitations": "A single-page audit sees outgoing internal links only. It cannot see which other pages link to this one, so inbound internal linking is not assessed.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-002",
+      "name": "Link text is descriptive",
+      "category": "internal_linking",
+      "description": "Anchor text should describe the destination; avoid empty links and generic text such as 'click here'.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has links"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "links-crawlable",
+      "sourceSection": "Write good anchor text",
+      "googleSays": "Good anchor text is descriptive, reasonably concise and relevant. Generic text such as 'click here' is less helpful, and an image link should have descriptive alt text.",
+      "limitations": "Flags empty anchors (no text, no image alt, no title) and a high share of generic anchors. Whether descriptive text is truly relevant is not judged.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-003",
+      "name": "Links are crawlable (<a> with a real href)",
+      "category": "internal_linking",
+      "description": "Google can only reliably crawl links that are <a> elements with an href that resolves to a web address.",
+      "severity": "high",
+      "ruleType": "requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has link elements"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "links-crawlable",
+      "sourceSection": "Make your links crawlable",
+      "googleSays": "Generally, Google can only crawl your link if it's an <a> HTML element with an href attribute. Most links in other formats won't be parsed and extracted.",
+      "limitations": "Detects anchors whose href is empty, '#', javascript:, or malformed. Navigation built from non-anchor elements (for example buttons with click handlers) is not visible as links at all.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-004",
+      "name": "Links on the page work",
+      "category": "internal_linking",
+      "description": "Destinations of the links on the page should not return errors.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "external_data",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "link_check"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "http-status-codes",
+      "sourceSection": "4xx (client errors)",
+      "googleSays": "Google does not use content from URLs that return a 4xx status, so links to such URLs lead nowhere useful for users or crawlers.",
+      "limitations": "Bounded: only the first AUDIT_LINK_CHECK_MAX unique links are requested, each once, through the SSRF-protected fetcher. Sites that block automated requests (403, 429, 999) are reported as unverified, never as broken. Unchecked links are listed.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-005",
+      "name": "nofollow is not applied to every external link",
+      "category": "internal_linking",
+      "description": "nofollow is for links you do not trust or paid links, not for all external links.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has several external links"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "links-crawlable",
+      "sourceSection": "External links: link to other sites",
+      "googleSays": "Use nofollow only when you don't trust the source, and not for every external link on your site. Paid links should be qualified as sponsored or nofollow.",
+      "limitations": "Cannot know which links are paid or user-generated, so it never recommends removing a nofollow from a link that may be paid.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-006",
+      "name": "Internal links do not rely on URL fragments for content",
+      "category": "internal_linking",
+      "description": "Links such as #/route show different content without a real URL Google can index.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "url-structure",
+      "sourceSection": "Don't use URL fragments to change content",
+      "googleSays": "Don't use fragments to change the content of a page, as Google Search generally doesn't support URL fragments.",
+      "limitations": "Looks at the <a href> links of the page that use #/ or #! routes; links wired up with JavaScript click handlers are not visible.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-007",
+      "name": "User-generated links are qualified",
+      "category": "internal_linking",
+      "description": "External links added by users should carry rel=\"ugc\".",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has external links inside comment, forum or review areas"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "qualify-outbound-links",
+      "sourceSection": "rel=\"ugc\"",
+      "googleSays": "We recommend marking user-generated content (UGC) links, such as comments and forum posts, with the ugc value.",
+      "limitations": "Recognises comment/forum/review areas by their class or id names, so unusual markup is missed. A heuristic.",
+      "enabled": true
+    },
+    {
+      "id": "LNK-008",
+      "name": "Paid and affiliate links are marked sponsored",
+      "category": "internal_linking",
+      "description": "Advertisements and paid placements should carry rel=\"sponsored\".",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has links that look like affiliate or paid links"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "qualify-outbound-links",
+      "sourceSection": "rel=\"sponsored\"",
+      "googleSays": "Mark links that are advertisements or paid placements (commonly called paid links) with the sponsored value.",
+      "limitations": "Recognises affiliate links only by well-known network domains and tracking parameters (for example Amazon tag=). It cannot know about private paid arrangements. A heuristic.",
+      "enabled": true
+    }
+  ]
+}

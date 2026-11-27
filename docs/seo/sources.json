@@ -1,0 +1,399 @@
+{
+  "_comment": "Official Google Search Central pages used as the source of truth for the audit rules. 'googleLastUpdated' is the date the page itself shows ('Last updated'). 'lastVerifiedAt' is when RankPilot last confirmed the URL resolves and was read. Re-run `npm run script:verify-sources` to refresh. Pages 'primary' were listed in the project brief; 'supporting' are the more specific Google pages that the primary pages link to and that rules cite for exact behaviour.",
+  "sources": [
+    {
+      "id": "search-docs",
+      "tier": "primary",
+      "title": "Google Search Central documentation",
+      "url": "https://developers.google.com/search/docs",
+      "googleLastUpdated": "2025-02-04",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "search-essentials",
+      "tier": "primary",
+      "title": "Google Search Essentials",
+      "url": "https://developers.google.com/search/docs/essentials",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "seo-starter-guide",
+      "tier": "primary",
+      "title": "SEO Starter Guide: The Basics",
+      "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "helpful-content",
+      "tier": "primary",
+      "title": "Creating Helpful, Reliable, People-First Content",
+      "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+      "googleLastUpdated": "2026-10-05",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "spam-policies",
+      "tier": "primary",
+      "title": "Spam Policies for Google Web Search",
+      "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+      "googleLastUpdated": "2026-08-28",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "javascript-seo",
+      "tier": "primary",
+      "title": "Understand JavaScript SEO Basics",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics",
+      "googleLastUpdated": "2026-03-04",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "structured-data-intro",
+      "tier": "primary",
+      "title": "Intro to How Structured Data Markup Works",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "ai-features",
+      "tier": "primary",
+      "title": "AI Features and Your Website",
+      "url": "https://developers.google.com/search/docs/appearance/ai-features",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "ai-optimization-guide",
+      "tier": "primary",
+      "title": "Google's Guide to Optimizing for Generative AI Features on Google Search",
+      "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide",
+      "googleLastUpdated": "2026-07-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "robots-meta-tag",
+      "tier": "supporting",
+      "title": "Robots meta tag, data-nosnippet, and X-Robots-Tag specifications",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
+      "googleLastUpdated": "2026-03-24",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "robots-txt-intro",
+      "tier": "supporting",
+      "title": "Introduction to robots.txt",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/robots/intro",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "http-status-codes",
+      "tier": "supporting",
+      "title": "How HTTP status codes affect Google's crawlers",
+      "url": "https://developers.google.com/crawling/docs/troubleshooting/http-status-codes",
+      "googleLastUpdated": "2026-02-04",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "canonical",
+      "tier": "supporting",
+      "title": "How to specify a canonical URL with rel=\"canonical\" and other methods",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+      "googleLastUpdated": "2026-07-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "title-links",
+      "tier": "supporting",
+      "title": "Influencing your title links in search results",
+      "url": "https://developers.google.com/search/docs/appearance/title-link",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "snippets",
+      "tier": "supporting",
+      "title": "Control your snippets in search results",
+      "url": "https://developers.google.com/search/docs/appearance/snippet",
+      "googleLastUpdated": "2026-04-20",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "links-crawlable",
+      "tier": "supporting",
+      "title": "Link best practices for Google",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "image-seo",
+      "tier": "supporting",
+      "title": "Google image SEO best practices",
+      "url": "https://developers.google.com/search/docs/appearance/google-images",
+      "googleLastUpdated": "2026-03-02",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "lazy-loading",
+      "tier": "supporting",
+      "title": "Fix lazy-loaded content",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/javascript/lazy-loading",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sitemaps",
+      "tier": "supporting",
+      "title": "Learn about sitemaps",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "core-web-vitals",
+      "tier": "supporting",
+      "title": "Understanding Core Web Vitals and Google search results",
+      "url": "https://developers.google.com/search/docs/appearance/core-web-vitals",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "page-experience",
+      "tier": "supporting",
+      "title": "Understanding page experience in Google Search results",
+      "url": "https://developers.google.com/search/docs/appearance/page-experience",
+      "googleLastUpdated": "2026-09-22",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-general-guidelines",
+      "tier": "supporting",
+      "title": "General structured data guidelines",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+      "googleLastUpdated": "2026-07-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-article",
+      "tier": "supporting",
+      "title": "Article (Article, NewsArticle, BlogPosting) structured data",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/article",
+      "googleLastUpdated": "2026-09-08",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-breadcrumb",
+      "tier": "supporting",
+      "title": "Breadcrumb (BreadcrumbList) structured data",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/breadcrumb",
+      "googleLastUpdated": "2026-09-08",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-organization",
+      "tier": "supporting",
+      "title": "Organization structured data",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/organization",
+      "googleLastUpdated": "2026-09-08",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-local-business",
+      "tier": "supporting",
+      "title": "Local business (LocalBusiness) structured data",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business",
+      "googleLastUpdated": "2026-09-08",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "sd-product",
+      "tier": "supporting",
+      "title": "Product snippet (Product, Review, Offer) structured data",
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/product-snippet",
+      "googleLastUpdated": "2026-09-08",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "search-technical-requirements",
+      "tier": "primary",
+      "title": "Search technical requirements",
+      "url": "https://developers.google.com/search/docs/essentials/technical",
+      "googleLastUpdated": "2025-12-18",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "special-tags",
+      "tier": "supporting",
+      "title": "Meta tags that Google understands",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/special-tags",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "valid-page-metadata",
+      "tier": "supporting",
+      "title": "Valid page metadata (HTML head)",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/valid-page-metadata",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "url-structure",
+      "tier": "supporting",
+      "title": "URL structure best practices for Google Search",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/url-structure",
+      "googleLastUpdated": "2026-10-21",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "redirects",
+      "tier": "supporting",
+      "title": "Redirects and Google Search",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/301-redirects",
+      "googleLastUpdated": "2026-04-14",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "qualify-outbound-links",
+      "tier": "supporting",
+      "title": "Qualify your outbound links to Google",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/qualify-outbound-links",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "localized-versions",
+      "tier": "supporting",
+      "title": "Tell Google about localized versions of your page (hreflang)",
+      "url": "https://developers.google.com/search/docs/specialty/international/localized-versions",
+      "googleLastUpdated": "2026-09-21",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "publication-dates",
+      "tier": "supporting",
+      "title": "Influence your byline date in Google Search",
+      "url": "https://developers.google.com/search/docs/appearance/publication-dates",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "favicon-in-search",
+      "tier": "supporting",
+      "title": "Define a favicon to show in search results",
+      "url": "https://developers.google.com/search/docs/appearance/favicon-in-search",
+      "googleLastUpdated": "2026-10-27",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "site-names",
+      "tier": "supporting",
+      "title": "Provide a site name to Google Search",
+      "url": "https://developers.google.com/search/docs/appearance/site-names",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "block-indexing",
+      "tier": "supporting",
+      "title": "Block Search indexing with noindex",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/block-indexing",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "pagination",
+      "tier": "supporting",
+      "title": "Pagination, incremental page loading, and their impact on Google Search",
+      "url": "https://developers.google.com/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-16"
+    },
+    {
+      "id": "video-seo",
+      "tier": "supporting",
+      "title": "Video SEO best practices",
+      "url": "https://developers.google.com/search/docs/appearance/video",
+      "googleLastUpdated": "2025-12-18",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "amp-search",
+      "tier": "supporting",
+      "title": "About AMP on Google Search",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/amp",
+      "googleLastUpdated": "2026-07-01",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "amp-validate",
+      "tier": "supporting",
+      "title": "Validate your AMP content",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/amp/validate-amp",
+      "googleLastUpdated": "2026-07-01",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "web-stories-enable",
+      "tier": "supporting",
+      "title": "Enable Web Stories on Google",
+      "url": "https://developers.google.com/search/docs/appearance/enable-web-stories",
+      "googleLastUpdated": "2026-07-01",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "discover",
+      "tier": "supporting",
+      "title": "Discover and your website",
+      "url": "https://developers.google.com/search/docs/appearance/google-discover",
+      "googleLastUpdated": "2026-03-09",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "sitemap-build",
+      "tier": "supporting",
+      "title": "Build and submit a sitemap",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap",
+      "googleLastUpdated": "2026-07-08",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "sitemap-video",
+      "tier": "supporting",
+      "title": "Video sitemaps and alternatives",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/video-sitemaps",
+      "googleLastUpdated": "2026-05-20",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "sitemap-image",
+      "tier": "supporting",
+      "title": "Image sitemaps",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/image-sitemaps",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-17"
+    },
+    {
+      "id": "mobile-first-indexing",
+      "tier": "supporting",
+      "title": "Mobile site and mobile-first indexing best practices",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing",
+      "googleLastUpdated": "2025-12-10",
+      "lastVerifiedAt": "2026-11-18"
+    }
+  ],
+  "retired": [
+    {
+      "url": "https://developers.google.com/search/docs/appearance/structured-data/faqpage",
+      "note": "Checked 2026-11-16: no longer a documentation page (redirects to the documentation updates list). No FAQ rule is shipped."
+    },
+    {
+      "url": "https://developers.google.com/search/docs/crawling-indexing/https",
+      "note": "Checked 2026-11-16: returns 404. The HTTPS rule cites the page-experience page instead."
+    }
+  ]
+}

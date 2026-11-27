@@ -1,0 +1,59 @@
+{
+  "version": "1.0.0",
+  "method": "weighted_rule_credit_v1",
+  "_comment": "These are RankPilot's own internal assessment weights. They are NOT Google ranking weights and the scores do not predict ranking positions. Methodology: docs/seo/scoring-methodology.md.",
+  "severityWeights": { "critical": 5, "high": 3, "medium": 2, "low": 1, "informational": 0 },
+  "statusCredit": { "passed": 1, "warning": 0.5, "failed": 0 },
+  "seoCategoryWeights": {
+    "technical_seo": 25,
+    "on_page_seo": 20,
+    "content_quality": 25,
+    "search_intent": 10,
+    "internal_linking": 10,
+    "structured_data": 10
+  },
+  "fullTrustCoverage": 0.7,
+  "minCoverageForOverall": 0.35,
+  "minEvaluatedRulesForScore": 6,
+  "caps": [
+    { "scope": "seo", "ruleId": "TECH-001", "whenStatus": ["failed"], "maxScore": 20, "reason": "The page did not return a usable HTTP success status, so it cannot be indexed as an ordinary page." },
+    { "scope": "seo", "ruleId": "TECH-003", "whenStatus": ["failed"], "maxScore": 40, "reason": "The page carries a noindex directive, so it is excluded from Google Search results." },
+    { "scope": "seo", "ruleId": "TECH-004", "whenStatus": ["failed"], "maxScore": 40, "reason": "robots.txt blocks Googlebot from crawling this URL." },
+    { "scope": "seo", "ruleId": "TECH-010", "whenStatus": ["failed"], "maxScore": 70, "reason": "The page's initial HTML is an empty shell with no title of its own: there is nothing to index until Google renders the JavaScript." },
+    { "scope": "seo", "ruleId": "TECH-002", "whenStatus": ["failed"], "maxScore": 70, "reason": "The URL has no content of its own: it redirects (or JavaScript navigates) elsewhere, so it is unlikely to be indexed as itself." },
+    { "scope": "aio", "ruleId": "TECH-001", "whenStatus": ["failed"], "maxScore": 20, "reason": "A page must be indexed to be eligible as a supporting link in AI features." },
+    { "scope": "aio", "ruleId": "TECH-003", "whenStatus": ["failed"], "maxScore": 30, "reason": "A page must be indexed and snippet-eligible to be shown as a supporting link in AI Overviews or AI Mode." },
+    { "scope": "aio", "ruleId": "TECH-004", "whenStatus": ["failed"], "maxScore": 30, "reason": "Google's AI features use publicly accessible, crawlable content." },
+    { "scope": "aio", "ruleId": "AIO-001", "whenStatus": ["failed"], "maxScore": 30, "reason": "A page must be eligible to be shown in Search with a snippet to appear as a supporting link in AI features." }
+  ],
+  "ratings": [
+    { "min": 90, "label": "excellent" },
+    { "min": 75, "label": "good" },
+    { "min": 60, "label": "needs_improvement" },
+    { "min": 0, "label": "poor" }
+  ],
+  "thresholds": {
+    "titleMinChars": 15,
+    "titleMaxChars": 90,
+    "titleRepeatedTermCount": 3,
+    "metaDescriptionMinChars": 50,
+    "metaDescriptionMaxChars": 320,
+    "emptyMainContentWords": 25,
+    "thinMainContentWords": 150,
+    "wallOfTextWords": 250,
+    "subheadingsExpectedAboveWords": 700,
+    "duplicateParagraphMin": 3,
+    "genericAnchorShareWarn": 0.3,
+    "nofollowAllExternalMin": 5,
+    "keywordStuffingExtremeShare": 0.08,
+    "keywordStuffingWarnShare": 0.05,
+    "keywordStuffingMinOccurrences": 12,
+    "hiddenTextMinWords": 25,
+    "redirectHopsWarn": 3,
+    "redirectHopsFail": 10,
+    "brokenLinkShareWarn": 0.1,
+    "readabilityFleschWarnBelow": 30,
+    "readabilityMinWords": 200,
+    "largeImageWithoutDimensionsMinPx": 0
+  }
+}

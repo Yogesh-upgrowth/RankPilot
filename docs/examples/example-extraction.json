@@ -1,0 +1,127 @@
+{
+  "provider": "fetch",
+  "status": "thin",
+  "providerTrail": [
+    {
+      "provider": "fetch",
+      "attempted": true,
+      "success": true,
+      "reason": "low_text"
+    },
+    {
+      "provider": "playwright",
+      "attempted": false,
+      "success": false,
+      "reason": "not_needed"
+    },
+    {
+      "provider": "firecrawl",
+      "attempted": false,
+      "success": false,
+      "reason": "not_needed"
+    }
+  ],
+  "page": {
+    "schemaVersion": "1.0",
+    "requestedUrl": "https://example.com",
+    "finalUrl": "https://example.com",
+    "statusCode": 200,
+    "fetchedAt": "2026-10-30T05:57:22.209Z",
+    "seo": {
+      "title": "Example Domain",
+      "metaDescription": null,
+      "canonical": null,
+      "lang": "en",
+      "robots": {
+        "raw": null,
+        "noindex": false,
+        "nofollow": false,
+        "headerRaw": null
+      },
+      "viewport": "width=device-width,initial-scale=1",
+      "charset": "utf-8",
+      "isHttps": true,
+      "hreflang": [],
+      "sitemapRefs": []
+    },
+    "headings": {
+      "items": [],
+      "counts": {
+        "h1": 0,
+        "h2": 0,
+        "h3": 0,
+        "h4": 0,
+        "h5": 0,
+        "h6": 0
+      },
+      "emptyCount": 0,
+      "duplicates": [],
+      "skippedLevels": [],
+      "startsWithH1": false
+    },
+    "content": {
+      "article": {
+        "wordCount": 25,
+        "textLength": 156,
+        "paragraphs": [
+          "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+        ],
+        "paragraphCount": 1,
+        "lists": [],
+        "tables": [],
+        "method": "readability",
+        "title": "Example Domain",
+        "byline": null,
+        "excerpt": "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.",
+        "text": "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+      },
+      "page": {
+        "wordCount": 25,
+        "textLength": 156,
+        "paragraphs": [
+          "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+        ],
+        "paragraphCount": 1,
+        "lists": [],
+        "tables": []
+      },
+      "structure": {
+        "headingCount": 0,
+        "sections": [],
+        "wordsPerHeading": null
+      }
+    },
+    "images": [],
+    "links": {
+      "items": [],
+      "internalCount": 0,
+      "externalCount": 0,
+      "nofollowCount": 0,
+      "brokenCandidateCount": 0
+    },
+    "structuredData": {
+      "jsonLd": [],
+      "jsonLdParseErrors": 0,
+      "schemaTypes": [],
+      "openGraph": {},
+      "twitterCard": {}
+    },
+    "technical": {
+      "statusCode": 200,
+      "redirectChain": [],
+      "contentType": "text/html; charset=utf-8",
+      "htmlBytes": 577
+    },
+    "contentHash": "3fa692e23f8e4376d593c91c260575c5e02ac13a151b2cef1aa20e02fac001b0",
+    "textHash": "2f71cf3ad82ee2b5c6442edf068b82413d8405b6b5d27b35eb071a75045324ce",
+    "coverage": {
+      "title": true,
+      "description": false,
+      "headings": false,
+      "images": false,
+      "links": false,
+      "mainContent": true,
+      "structuredData": false
+    }
+  }
+}

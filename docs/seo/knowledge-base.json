@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0",
+  "version": "1.4.0",
+  "updatedAt": "2026-11-18",
+  "description": "RankPilot Agent 1 knowledge base: rules derived from official Google Search Central documentation. Bump 'version' on any rule, source or scoring change; audits record the version they used.",
+  "ruleFiles": [
+    "rules/technical-seo.json",
+    "rules/on-page-seo.json",
+    "rules/content-quality.json",
+    "rules/search-intent.json",
+    "rules/internal-linking.json",
+    "rules/structured-data.json",
+    "rules/aio-readiness.json",
+    "rules/spam-policies.json"
+  ],
+  "scoringConfigFile": "scoring-config.json",
+  "changelog": [
+    {
+      "version": "1.4.0",
+      "date": "2026-11-18",
+      "notes": "Mobile-first indexing: new rule TECH-032 compares the page fetched with a smartphone user agent against the desktop request (title, description, canonical, main heading, noindex, amount of text, internal links, structured data). TECH-010 softened: an empty app shell now fails (and caps the SEO score at 70) only when the initial HTML also has no title of its own; if the title is already in the HTML it is a warning, because Google renders JavaScript."
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-11-18",
+      "notes": "Scores no longer overstate pages Google cannot index as themselves: TECH-010 now fails (and caps the SEO score at 70) when the initial HTML is an empty app shell; TECH-002 now fails (cap 70) when JavaScript navigates the URL to a different page. SD-005 ignores merchant-only Organization properties (return policy, member program, shipping) and no longer warns about optional recommended properties (they are noted in a passing result)."
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-11-17",
+      "notes": "Coverage gaps from Google documentation that can be checked from a page: video findability (TECH-026) and metadata (SD-009), robots.txt access for images and video files (TECH-027), AMP linking (TECH-028), Web Story metadata (TECH-029), Discover large-image previews (ONP-013). 5 new Google sources. Sitemap contents: limits, absolute URLs, UTF-8, video/image tags (TECH-030) and whether the page is listed (TECH-031); 3 more Google sources."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-16",
+      "notes": "Structured-data checks (SD-004/005) now come from Google's own Required/Recommended property tables for 31 feature pages (scripts/ingest-structured-data.ts). 15 new rules from 12 more Google pages: viewport, meta refresh, valid <head>, redirect permanence, JavaScript-changed meta tags, UTF-8, favicon, hreflang validity and return links, pagination canonical, URL structure, fragment links, UGC and paid link qualification, date consistency, site-name markup. coverage-map.md classifies all 163 documentation pages."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-16",
+      "notes": "Initial knowledge base. Sources verified against the live Google pages on this date."
+    }
+  ],
+  "structuredDataFile": "structured-data-types.json"
+}

@@ -1,0 +1,312 @@
+{
+  "category": "on_page_seo",
+  "lastVerifiedAt": "2026-11-17",
+  "rules": [
+    {
+      "id": "ONP-001",
+      "name": "Page has a title element",
+      "category": "on_page_seo",
+      "description": "Every page should have a <title> element with text.",
+      "severity": "high",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "title-links",
+      "sourceSection": "Best practices for influencing title links",
+      "googleSays": "Make sure every page on your site has a title specified in the <title> element.",
+      "limitations": "For JavaScript-set titles the rendered title is used and the rule notes that.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-002",
+      "name": "Title is descriptive and concise",
+      "category": "on_page_seo",
+      "description": "The title should describe the page and avoid vague descriptors (for example just 'Home'), and avoid unnecessarily long or verbose text.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a title exists"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "title-links",
+      "sourceSection": "Best practices for influencing title links",
+      "googleSays": "Write descriptive and concise text for your title elements. Avoid vague descriptors like 'Home', and avoid unnecessarily long or verbose titles. Google does not state a character limit.",
+      "limitations": "Heuristic: flags generic titles, a title that is only a brand name or one or two words, and very long titles. Display truncation depends on pixel width, which is not measured.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-003",
+      "name": "Title is not stuffed with repeated words",
+      "category": "on_page_seo",
+      "description": "The same word or phrase should not be repeated unnaturally in the title.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a title exists"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "title-links",
+      "sourceSection": "Best practices for influencing title links",
+      "googleSays": "Avoid keyword stuffing: there is no reason to have the same words or phrases appear multiple times in the title.",
+      "limitations": "Counts repeated non-trivial words only.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-004",
+      "name": "Title reflects the page content",
+      "category": "on_page_seo",
+      "description": "The title should accurately describe the content: it should share subject terms with the main heading or the main content.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a title and extractable content exist"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "title-links",
+      "sourceSection": "Common issues and how Google manages them (inaccurate title elements)",
+      "googleSays": "A good title is unique to the page, clear and concise, and accurately describes the contents of the page; Google may replace inaccurate titles.",
+      "limitations": "Term-overlap heuristic. It cannot judge nuance and is skipped when there is not enough text to compare.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-005",
+      "name": "Meta description present",
+      "category": "on_page_seo",
+      "description": "A meta description gives Google an optional, accurate summary it may use for the snippet.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "snippets",
+      "sourceSection": "Best practices for creating quality meta descriptions",
+      "googleSays": "Google sometimes uses the meta description if it gives users a more accurate description than the on-page content. Snippets are otherwise generated from page content.",
+      "limitations": "A missing description is a warning: Google generates snippets from content when there is none.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-006",
+      "name": "Meta description is useful",
+      "category": "on_page_seo",
+      "description": "The description should be a real summary: not empty, not a copy of the title, and not far too short or long.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "a meta description exists"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "snippets",
+      "sourceSection": "Best practices for creating quality meta descriptions",
+      "googleSays": "A meta description should generally inform and interest users with a short, relevant summary of what the page is about. Google gives no length limit.",
+      "limitations": "Length thresholds are internal guide values, not Google rules.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-007",
+      "name": "Page has a clear main heading",
+      "category": "on_page_seo",
+      "description": "The page should make clear which text is its main title: a descriptive, non-exaggerated main heading.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "title-links",
+      "sourceSection": "Best practices for influencing title links",
+      "googleSays": "Make it clear which text is the main title for the page. Google also asks, in its helpful-content self-assessment, whether the main heading provides a descriptive, helpful summary.",
+      "limitations": "Multiple H1 elements are NOT treated as a problem: Google does not require exactly one H1.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-008",
+      "name": "Headings are useful for navigating the content",
+      "category": "on_page_seo",
+      "description": "Long content should be organised into sections with headings, and headings should not be empty. Heading order and the number of headings are not scored.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has extractable main content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Make your site interesting and useful; Things we believe you shouldn't focus on",
+      "googleSays": "Break up long content into paragraphs and sections and provide headings. From a Google Search perspective it does not matter if headings are out of order, and there is no ideal number of headings.",
+      "limitations": "Deliberately does not enforce heading hierarchy order or a heading count, because Google states these do not matter for Search (hierarchy still helps screen readers).",
+      "enabled": true
+    },
+    {
+      "id": "ONP-009",
+      "name": "Content images have alt text",
+      "category": "on_page_seo",
+      "description": "Meaningful images should carry a descriptive alt attribute. An empty alt is valid for decorative images and is not flagged.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has content images"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "image-seo",
+      "sourceSection": "Use descriptive filenames, titles, and alt text",
+      "googleSays": "Alt text helps Google understand the image and its relationship to the content. Image links use the alt text as anchor text.",
+      "limitations": "Only the alt attribute being absent is flagged. Whether existing alt text is descriptive is not judged. Tracking pixels and 1-pixel images are ignored.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-010",
+      "name": "URL is descriptive",
+      "category": "on_page_seo",
+      "description": "URLs with readable words are more useful than long random identifiers.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Use descriptive URLs",
+      "googleSays": "Try to include words in the URL that may be useful to users; a URL that only contains random identifiers is less helpful.",
+      "limitations": "Flags path segments that look like long hexadecimal or numeric identifiers. A home page is not applicable.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-011",
+      "name": "Open Graph title and image are provided",
+      "category": "on_page_seo",
+      "description": "og:title and og:image can inform title links and the preferred image. Informational only.",
+      "severity": "informational",
+      "ruleType": "informational_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "sourceId": "image-seo",
+      "sourceSection": "Specify a preferred image with metadata",
+      "googleSays": "You can specify a preferred image with schema.org primaryImageOfPage or the og:image meta tag; og:title is one of the sources Google may use for title links.",
+      "limitations": "Not scored: these tags are optional hints, not requirements.",
+      "enabled": true
+    },
+    {
+      "id": "ONP-012",
+      "name": "URL follows Google's URL-structure guidance",
+      "category": "on_page_seo",
+      "description": "Google asks for crawlable URLs: no fragments for content, a common parameter encoding, hyphens rather than underscores, and few parameters.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "url-structure",
+      "sourceSection": "Requirements for a crawlable URL structure",
+      "googleSays": "Don't use fragments to change the content of a page, as Google Search generally doesn't support URL fragments. We recommend using hyphens (-) instead of underscores (_) to separate words in your URLs.",
+      "limitations": "Judges only the audited page's own URL.",
+      "enabled": true
+    },
+    {
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "ONP-013",
+      "name": "Article pages allow large image previews for Discover",
+      "category": "on_page_seo",
+      "description": "Large images are more likely to generate visits from Discover; they are enabled by max-image-preview:large or AMP.",
+      "severity": "informational",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page looks like an article (Article markup or og:type article)"
+      },
+      "sourceId": "discover",
+      "sourceSection": "How content appears in Discover",
+      "googleSays": "Include compelling, high-quality images in your content that are relevant, especially large images that are more likely to generate visits from Discover. ... Enabled by the max-image-preview:large setting, or by using AMP. Use either schema.org markup or the og:image meta tag to specify a large image.",
+      "limitations": "Informational and not scored: no tag is required for Discover eligibility. Reads the robots meta tag only (not the X-Robots-Tag header). The image size (at least 1200px wide) and subject are not measured."
+    }
+  ]
+}

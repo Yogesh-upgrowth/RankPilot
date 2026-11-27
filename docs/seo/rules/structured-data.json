@@ -1,0 +1,221 @@
+{
+  "category": "structured_data",
+  "lastVerifiedAt": "2026-11-17",
+  "rules": [
+    {
+      "id": "SD-001",
+      "name": "Structured data is present",
+      "category": "structured_data",
+      "description": "Structured data is optional. This reports whether any was found (JSON-LD, Microdata or RDFa) and which types.",
+      "severity": "informational",
+      "ruleType": "informational_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "sourceId": "structured-data-intro",
+      "sourceSection": "Why add structured data to a page?",
+      "googleSays": "Structured data can make a page eligible for rich results. It is not required for appearing in Search, or for generative AI features.",
+      "limitations": "Not scored: a page without structured data is not penalised, and the structured data category is left out of the overall score when there is none.",
+      "enabled": true
+    },
+    {
+      "id": "SD-002",
+      "name": "JSON-LD parses without errors",
+      "category": "structured_data",
+      "description": "Every JSON-LD block must be valid JSON.",
+      "severity": "high",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has JSON-LD blocks"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "structured-data-intro",
+      "sourceSection": "Supported formats",
+      "googleSays": "All three formats are fine as long as the markup is valid and properly implemented per the feature's documentation.",
+      "limitations": "Syntax only: valid JSON does not mean Google recognises the markup or shows a rich result.",
+      "enabled": true
+    },
+    {
+      "id": "SD-003",
+      "name": "Markup declares a vocabulary and types",
+      "category": "structured_data",
+      "description": "Each JSON-LD item should carry @context (schema.org) and a @type.",
+      "severity": "medium",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has JSON-LD items"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "structured-data-intro",
+      "sourceSection": "Structured data vocabulary and format",
+      "googleSays": "Most Search structured data uses the schema.org vocabulary; the Google documentation is definitive for Search behaviour.",
+      "limitations": "Structural check only; a @type Google does not support is not an error (it is simply not used for rich results).",
+      "enabled": true
+    },
+    {
+      "id": "SD-004",
+      "name": "Required properties are present for every structured-data type Google documents",
+      "category": "structured_data",
+      "description": "Items must include the required properties Google lists for their type to be eligible for the corresponding rich result. Checked from Google's own Required-property tables for 31 feature pages.",
+      "severity": "high",
+      "ruleType": "conditional_requirement",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has structured data of a type that has a property table on Google's feature pages"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "structured-data-intro",
+      "sourceSection": "Structured data vocabulary and format",
+      "googleSays": "You must include all the required properties for an object to be eligible for appearance in Google Search with enhanced display. The required properties differ per feature and are listed in each feature page (docs/seo/structured-data-types.json).",
+      "limitations": "The property lists are Google's, read from each feature page (refresh with npm run script:ingest-sd). Types without a table are listed as not checked. Merchant-only and beta variants are ignored. An item passes if it satisfies at least one documented feature of its type. Required-ness inside nested items follows the same tables. This does not predict whether Google shows a rich result.",
+      "enabled": true
+    },
+    {
+      "id": "SD-005",
+      "name": "Recommended properties are present for documented structured-data types",
+      "category": "structured_data",
+      "description": "Providing fewer but complete and accurate recommended properties is better than many incomplete ones.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has top-level structured data of a type with a recommended-property table on Google's feature pages"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "sd-article",
+      "sourceSection": "Recommended properties",
+      "googleSays": "Recommended properties are not required but add information that improves the quality of your structured data. Lists are per feature page.",
+      "limitations": "Recommended properties are optional in Google's documentation, so their absence is reported in the reason of a passing result and is never a warning; only top-level items are checked, and merchant-only Organization properties are ignored.",
+      "enabled": true
+    },
+    {
+      "id": "SD-006",
+      "name": "Structured data matches the visible page content",
+      "category": "structured_data",
+      "description": "Marked-up values must describe content that visitors can actually see.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has JSON-LD with a name or headline"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "sd-general-guidelines",
+      "sourceSection": "Quality guidelines: Content",
+      "googleSays": "Don't mark up content that is not visible to readers of the page, and do not use structured data to mislead. Structured data must be a true representation of the page content.",
+      "limitations": "A partial check: it looks for the marked-up name or headline text on the page. Google notes these quality guidelines are not easily testable by tools, so a passing result does not prove compliance.",
+      "enabled": true
+    },
+    {
+      "id": "SD-007",
+      "name": "Rich result eligibility and appearance",
+      "category": "structured_data",
+      "description": "Whether the markup makes the page eligible for a rich result, and whether Google actually shows one.",
+      "severity": "informational",
+      "ruleType": "search_feature_eligibility",
+      "validationType": "not_reliably_verifiable",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has structured data"
+      },
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "sourceId": "sd-general-guidelines",
+      "sourceSection": "Introduction",
+      "googleSays": "Google does not guarantee that structured data will show up in search results, even if the page is marked up correctly according to the Rich Results Test.",
+      "limitations": "Eligibility needs the Rich Results Test, and appearance needs Search Console. This audit never claims either.",
+      "enabled": true
+    },
+    {
+      "id": "SD-008",
+      "name": "Home page declares a site name (WebSite markup)",
+      "category": "structured_data",
+      "description": "WebSite structured data on the home page states the site name preferred for Search results.",
+      "severity": "informational",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the audited page is the home page of its host"
+      },
+      "scoring": {
+        "seo": false,
+        "aio": false
+      },
+      "sourceId": "site-names",
+      "sourceSection": "Provide a site name",
+      "googleSays": "To indicate your site name preference, add WebSite structured data to your home page.",
+      "limitations": "Optional and informational: not scored. Only applies to the home page of a host.",
+      "enabled": true
+    },
+    {
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "enabled": true,
+      "id": "SD-009",
+      "name": "Embedded videos are described with metadata",
+      "category": "structured_data",
+      "description": "Google recommends giving metadata about each video: structured data, a video sitemap or Open Graph.",
+      "severity": "low",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page embeds a video"
+      },
+      "sourceId": "video-seo",
+      "sourceSection": "Help Google find your videos",
+      "googleSays": "To make it easier for Google to find your videos, we recommend providing metadata about the video. We support structured data, video sitemaps, and the Open Graph protocol (OGP).",
+      "limitations": "A video sitemap is not read, so a page whose videos are described only there is reported as lacking metadata. The VideoObject properties themselves are checked by the structured-data property rules."
+    }
+  ]
+}

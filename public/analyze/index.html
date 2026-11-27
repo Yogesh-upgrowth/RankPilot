@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RankPilot: analyze a website</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>RankPilot</h1>
+    <p class="sub">Enter a URL. Agent 1 audits it against Google's rules, then Agent 2 turns the audit into a prioritized improvement plan. Agents 3 to 6 then draft, re-check and hand off the changes, and can open a pull request. Nothing on your website is changed until you merge it yourself.</p>
+  </header>
+
+  <main>
+    <form id="form" class="card" autocomplete="off">
+      <label for="url">Website or page URL</label>
+      <div class="row">
+        <input id="url" type="text" placeholder="https://example.com/" required>
+        <button id="go" type="submit">Analyze</button>
+      </div>
+      <div class="row opts">
+        <label class="radio"><input type="radio" name="scope" value="page" checked> This page only</label>
+        <label class="radio"><input type="radio" name="scope" value="site"> Website sample</label>
+        <label id="pages-wrap" class="radio" hidden>Pages
+          <select id="pages"><option>3</option><option>5</option><option selected>10</option></select>
+        </label>
+      </div>
+      <details>
+        <summary>API key (only if your server requires one)</summary>
+        <input id="apikey" type="password" placeholder="x-api-key">
+      </details>
+      <p id="form-error" class="error" role="alert"></p>
+    </form>
+
+    <details id="agents" class="card">
+      <summary><strong>How the agents work</strong> (who does what, and where AI is used)</summary>
+      <ol class="agents">
+        <li><strong>Agent 1: auditor.</strong> Fetches the page and checks it against Google's rules with fixed code checks. AI is used only for optional extra checks. Reads only; changes nothing.</li>
+        <li><strong>Agent 2: strategist.</strong> Turns the stored audit (and Search Console data, if connected) into a prioritized plan. No new scan.</li>
+        <li><strong>Agent 3: draft writer.</strong> Drafts the changes you approved. Titles, descriptions and links come from the plan; new sections and headings use AI only if you tick the box. Figures it cannot find on the page are flagged for you to confirm.</li>
+        <li><strong>Agent 4: re-auditor.</strong> Audits the page again with your accepted changes applied, using the same checks, so each change is marked verified, unverified or worse. Nothing is published.</li>
+        <li><strong>Agent 5: hand-off.</strong> Packs the exact text and HTML of each change and lists what still needs a person. No AI.</li>
+        <li><strong>Agent 6: GitHub publisher.</strong> Applies your accepted changes to the code on a new branch and opens one pull request. Titles, descriptions and added text go through a small overrides file and a one-time hook (plain code, no AI); other edits use an AI model with strict checks. It never touches your main branch and never merges.</li>
+      </ol>
+      <p class="muted">Autopilot runs Agents 1 to 5 for the weakest pages. You always decide what is published.</p>
+    </details>
+
+    <section id="gh" class="card">
+      <h2>Your website's code on GitHub</h2>
+      <p id="gh-status" class="muted">Checking GitHub…</p>
+      <div class="row">
+        <a id="gh-login" class="btn" href="/api/v1/github/login" hidden>Connect GitHub</a>
+        <a id="gh-install" class="btn" href="#" target="_blank" rel="noopener" hidden>Choose repositories</a>
+        <select id="gh-repo" hidden aria-label="Repository for the pull request"></select>
+        <button type="button" id="gh-logout" hidden>Sign out</button>
+      </div>
+      <p class="muted">RankPilot can only see the repositories you choose on GitHub. It never changes your main branch: it opens a pull request that you review and merge.</p>
+      <p id="gh-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="gsc" class="card">
+      <h2>Improve pages that already get impressions</h2>
+      <p id="gsc-status" class="muted">Checking Search Console…</p>
+      <div class="row">
+        <button type="button" id="gsc-connect" hidden>Connect Search Console</button>
+        <select id="gsc-site" hidden aria-label="Search Console property"></select>
+        <select id="gsc-days" hidden aria-label="Period"><option value="1">Last 1 day</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="28" selected>Last 28 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option></select>
+        <button type="button" id="gsc-find" hidden>Find pages to improve</button>
+      </div>
+      <p id="gsc-error" class="error" role="alert"></p>
+      <div id="gsc-opps"></div>
+      <button type="button" id="gsc-improve" hidden>Audit and plan these pages</button>
+      <div id="auto-box" class="draftbox" hidden>
+        <h2>Autopilot (runs Agents 1 to 5)</h2>
+        <p class="muted">Finds the weakest pages from Search Console and the audit, then plans, drafts, re-audits and prepares a change pack by itself. In this mode it approves and accepts the changes for you. Nothing is published and nothing on your website is changed.</p>
+        <div class="row opts">
+          <label class="radio"><input type="checkbox" id="auto-ai" checked> Use AI to write text</label>
+          <label class="radio">Pages <select id="auto-top"><option>3</option><option selected>5</option><option>10</option></select></label>
+          <button type="button" id="auto-go">Run autopilot</button>
+          <button type="button" id="auto-resume" hidden>Resume the failed run</button>
+        </div>
+        <details open>
+          <summary>Scan all pages that get impressions for search gaps</summary>
+          <p class="muted">Checks every page that already shows in search (not only the top few): does it answer what people search for, but leave it out of its title or description? Fetches each page once, gently. No full audit, nothing is changed.</p>
+          <div class="row opts"><label class="radio">Pages <select id="scan-max"><option>20</option><option selected>40</option><option>80</option></select></label><button type="button" id="scan-go">Scan for search gaps</button></div>
+          <p id="scan-status" class="muted"></p><p id="scan-error" class="error" role="alert"></p><div id="scan-out"></div>
+        </details>
+        <p id="auto-error" class="error" role="alert"></p>
+        <ol id="auto-steps" class="steps"></ol>
+        <div id="auto-weak"></div>
+      </div>
+    </section>
+
+    <section id="history" class="card" hidden>
+      <h2>Recent runs</h2>
+      <p class="muted">Kept in this browser only. Open one to see its plan, drafts and re-audit again.</p>
+      <div id="history-list"></div>
+    </section>
+
+    <section id="pipeline" class="card" hidden>
+      <h2>What is happening</h2>
+      <ol class="steps">
+        <li id="step1" class="step"><span class="ico">○</span><div><strong>Agent 1: audit</strong><span class="det" id="d1">Waiting</span></div></li>
+        <li id="step2" class="step"><span class="ico">○</span><div><strong>Agent 2: improvement plan</strong><span class="det" id="d2">Waiting</span></div></li>
+      </ol>
+      <div id="pages-box"></div>
+      <h3>Activity</h3>
+      <ul id="log" class="log" aria-live="polite"></ul>
+      <p id="run-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="results" class="card" hidden>
+      <h2>Recommendations</h2>
+      <div id="summary" class="tiles"></div>
+      <div id="filters" class="chips" role="group" aria-label="Filter by priority"></div>
+      <div id="recs"></div>
+      <p id="links" class="muted"></p>
+      <div id="drafts-card" class="draftbox">
+        <h2>Agent 3: drafts from approved recommendations</h2>
+        <p id="approved-count" class="muted">Approve the recommendations you want drafted, then generate drafts.</p>
+        <div class="row">
+          <button type="button" id="make-drafts" disabled>Generate drafts</button>
+          <label class="radio"><input type="checkbox" id="draft-ai"> Use AI to write new sections and headings</label>
+        </div>
+        <p id="draft-ai-note" class="muted">Without AI, only changes the plan already specifies are drafted: titles and descriptions, links, visual specs and developer tickets. AI uses the model configured on the server.</p>
+        <p id="draft-error" class="error" role="alert"></p>
+        <div id="drafts"></div>
+        <div id="reaudit-box" class="draftbox" hidden>
+          <h2>Agent 4: check the drafts</h2>
+          <p class="muted">Accept the changes you want, then re-audit. The page is fetched once and audited twice with the same checks: as it is, and with your accepted changes applied. Nothing is published.</p>
+          <div class="row"><button type="button" id="reaudit">Re-audit accepted changes</button><label class="radio"><input type="checkbox" id="reaudit-ai"> Also run the editorial checks (uses AI, first 2 pages)</label></div>
+          <p id="reaudit-error" class="error" role="alert"></p>
+          <div id="reaudit-out"></div>
+          <div id="handoff-box" hidden>
+            <h2>Agent 5: hand off</h2>
+            <p class="muted">Creates a change pack: exact text and HTML for each applied change, marked verified or unverified by the re-audit, plus what still needs a person. You decide whether and when to publish; RankPilot never publishes.</p>
+            <div class="row"><button type="button" id="handoff-make">Create change pack</button><label class="radio"><input type="checkbox" id="handoff-verified"> Only changes the re-audit verified</label></div>
+            <p id="handoff-error" class="error" role="alert"></p>
+            <div id="handoff-out"></div>
+            <div id="pr-box" hidden>
+              <h2>Agent 6: put the changes on GitHub</h2>
+              <p class="muted">One pull request for every change you accepted, on all pages. Titles, descriptions and added text are applied through a small overrides file plus a one-time hook in your page code; other changes are edited in place by an AI model. Changes that cannot be applied are listed with the reason, and no pull request is opened if none can. Read the diff on GitHub before merging. Nothing is merged for you.</p>
+              <p id="pr-summary" class="muted"></p>
+              <div class="row"><button type="button" id="pr-open" disabled>Open pull request</button><button type="button" id="pr-preview">Preview first (optional)</button></div>
+              <p id="pr-why" class="error" role="status"></p>
+              <p id="pr-error" class="error" role="alert"></p>
+              <div id="pr-out"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="muted">These are proposals. Scores describe markup and content checks; they do not predict rankings or confirm indexing.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

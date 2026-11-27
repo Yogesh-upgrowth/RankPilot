@@ -1,0 +1,342 @@
+{
+  "category": "content_quality",
+  "lastVerifiedAt": "2026-11-16",
+  "rules": [
+    {
+      "id": "CQ-001",
+      "name": "Page has substantial main content",
+      "category": "content_quality",
+      "description": "The page should contain real, readable main content. There is no ideal word count; an essentially empty page cannot satisfy visitors.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Content and quality questions",
+      "googleSays": "Google asks whether content provides a substantial, complete or comprehensive description of the topic. It also states there is no preferred word count.",
+      "limitations": "Only flags near-empty (failed) or very short (warning) main content. It never rewards length for its own sake, and a short page can be appropriate for some page types (for example a contact page).",
+      "enabled": true
+    },
+    {
+      "id": "CQ-002",
+      "name": "Content is organised into readable paragraphs",
+      "category": "content_quality",
+      "description": "Text should be broken into paragraphs and not presented as walls of text.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has extractable main content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Make your site interesting and useful",
+      "googleSays": "The text should be easy to read and well organised; break up long content into paragraphs and sections.",
+      "limitations": "Paragraph boundaries come from the extracted HTML structure. Very short pages are not assessed.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-003",
+      "name": "Main content does not repeat itself",
+      "category": "content_quality",
+      "description": "Identical paragraphs repeated within the main content suggest boilerplate or sloppy production.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page has extractable main content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Content and quality questions",
+      "googleSays": "Google asks whether the content is produced well or appears sloppy or hastily produced.",
+      "limitations": "Detects repeated identical paragraphs on this page only. It does not compare against other pages or the web.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-004",
+      "name": "Authorship is clear where a byline would be expected",
+      "category": "content_quality",
+      "description": "For article-type content, it should be clear who created it (a byline or author markup).",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "contentTypes": [
+          "blog_article",
+          "news_article",
+          "guide",
+          "review"
+        ],
+        "when": "the page is article-type content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Who (created the content)",
+      "googleSays": "Is it self-evident who authored the content? Do pages carry a byline where one might be expected? Google strongly encourages accurate authorship information.",
+      "limitations": "Detects an author in meta tags, structured data, rel=author or a byline in the extracted content. Applies only when the page is (or is declared to be) article-type; other page types are not applicable. It cannot judge whether the author is genuine or qualified.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-005",
+      "name": "Publication or update date is shown for article content",
+      "category": "content_quality",
+      "description": "Article-type content should show when it was published or updated, in visible text or markup.",
+      "severity": "low",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "contentTypes": [
+          "blog_article",
+          "news_article",
+          "guide",
+          "review"
+        ],
+        "when": "the page is article-type content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "sd-article",
+      "sourceSection": "Recommended properties (datePublished, dateModified)",
+      "googleSays": "datePublished and dateModified are recommended Article properties. Google's helpful-content guidance also asks that content be kept up to date and warns against changing dates without substantial changes.",
+      "limitations": "Detects the presence of a date, not whether it is accurate or whether the content was truly updated.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-006",
+      "name": "Content links to supporting sources",
+      "category": "content_quality",
+      "description": "Informational articles are more trustworthy when they cite sources. The absence of outbound links is not itself a problem.",
+      "severity": "low",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "contentTypes": [
+          "blog_article",
+          "news_article",
+          "guide",
+          "review"
+        ],
+        "when": "the page is article-type content"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "links-crawlable",
+      "sourceSection": "External links: link to other sites",
+      "googleSays": "Using external links can help establish trustworthiness, for example by citing your sources.",
+      "limitations": "Passes when the main content links to at least one external site. If none is found the result is not verifiable (it is not claimed to be a failure) because whether sources are needed depends on the claims made.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-007",
+      "name": "Writing is well produced (spelling, grammar, style)",
+      "category": "content_quality",
+      "description": "Content should be free of spelling and grammatical mistakes and read naturally.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "ai_assisted",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "ai_assist"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Make your site interesting and useful",
+      "googleSays": "The text should be easy to read, well organised and free of spelling and grammatical mistakes.",
+      "limitations": "Requires the optional AI review. A language model can miss errors or flag valid usage; findings must quote the page and are capped at a warning.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-008",
+      "name": "Content offers original, non-commodity value",
+      "category": "content_quality",
+      "description": "Content should add unique expertise, experience or analysis rather than restating what is widely available.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "ai_assisted",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "ai_assist"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "ai-optimization-guide",
+      "sourceSection": "Create valuable, non-commodity content for your audience",
+      "googleSays": "Unique, compelling, useful content is likely to influence presence in generative AI search more than any other suggestion; commodity content based on common knowledge adds little unique insight.",
+      "limitations": "Originality cannot be proven from a single page and no plagiarism or web comparison is performed. The AI review can only report visible signals of first-hand experience or unique analysis, and may return not verifiable.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-009",
+      "name": "Content is helpful and reasonably complete for its purpose",
+      "category": "content_quality",
+      "description": "After reading, a visitor should feel they learned enough to achieve their goal.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "ai_assisted",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "ai_assist"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Focus on people-first content",
+      "googleSays": "After reading your content, will someone leave feeling they've learned enough about a topic to help achieve their goal? Will they have had a satisfying experience?",
+      "limitations": "An editorial judgement by a language model; it is an opinion, labelled with its confidence, and never a failure.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-010",
+      "name": "Content suits the stated audience",
+      "category": "content_quality",
+      "description": "Content should be pitched appropriately for the target audience supplied with the audit.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "ai_assisted",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "requires": [
+          "ai_assist",
+          "targetAudience"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Focus on people-first content",
+      "googleSays": "Do you have an existing or intended audience that would find the content useful if they came directly to you?",
+      "limitations": "Only evaluated when a target audience is supplied and the optional AI review is requested.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-011",
+      "name": "Advertising does not distract from the content",
+      "category": "content_quality",
+      "description": "Ads and interstitials should not become overly distracting or prevent visitors from reading the content.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "manual",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Avoid distracting advertisements",
+      "googleSays": "Don't let advertisements become overly distracting or prevent users from reading your content.",
+      "limitations": "Distraction is a visual judgement. The audit reports the ad markers it detects as evidence but always marks this check for manual review.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-012",
+      "name": "Content is factually accurate",
+      "category": "content_quality",
+      "description": "Content should not contain easily verified factual errors, and should be highly accurate on topics that affect people's well-being.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "not_reliably_verifiable",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ]
+      },
+      "scoring": {
+        "seo": true,
+        "aio": true
+      },
+      "sourceId": "helpful-content",
+      "sourceSection": "Expertise questions; Main content (Accuracy)",
+      "googleSays": "Google asks whether the content has any easily-verified factual errors, and says topics that significantly impact people's lives must be highly accurate and consistent with expert consensus.",
+      "limitations": "Facts cannot be verified from the page alone, and a language model is not a reliable fact checker. This check is always reported as needing human review and is never scored.",
+      "enabled": true
+    },
+    {
+      "id": "CQ-013",
+      "name": "Dates are consistent and not in the future",
+      "category": "content_quality",
+      "description": "Visible and structured dates should match, and no date should be in the future.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": {
+        "pageTypes": [
+          "public_html_page"
+        ],
+        "when": "the page declares a publication or update date"
+      },
+      "scoring": {
+        "seo": true,
+        "aio": false
+      },
+      "sourceId": "publication-dates",
+      "sourceSection": "Best practices",
+      "googleSays": "Make your dates and times consistent. Ensure that the date matches between the equivalent user-visible and structured values. Don't specify future dates, or the date of the action described on the page.",
+      "limitations": "Compares labelled visible dates (\"Published\", \"Updated\") with structured and meta dates by calendar day, allowing one day for time zones. Unlabelled dates are not compared.",
+      "enabled": true
+    }
+  ]
+}

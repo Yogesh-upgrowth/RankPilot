@@ -1,0 +1,937 @@
+{
+  "schemaVersion": "1.0",
+  "scoreType": "rankpilot_on_page_v1",
+  "totalScore": 97,
+  "categories": [
+    {
+      "category": "titleMeta",
+      "label": "Title & Meta Description",
+      "maxPoints": 15,
+      "applicable": true,
+      "score": 15,
+      "checks": [
+        {
+          "id": "title-present",
+          "category": "titleMeta",
+          "title": "Title tag present",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "\"A Practical Guide to On-Page SEO Fundamentals\"",
+          "explanation": "A title tag exists.",
+          "recommendation": null
+        },
+        {
+          "id": "title-length",
+          "category": "titleMeta",
+          "title": "Title length",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "45 characters",
+          "explanation": "Within the 30-60 character range that usually displays fully in results.",
+          "recommendation": null
+        },
+        {
+          "id": "description-present",
+          "category": "titleMeta",
+          "title": "Meta description present",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "\"Learn the on-page SEO fundamentals: structure, technical basics, content planning, images and measurement, explained ste…\"",
+          "explanation": "A meta description exists.",
+          "recommendation": null
+        },
+        {
+          "id": "description-length",
+          "category": "titleMeta",
+          "title": "Meta description length",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "152 characters",
+          "explanation": "Within 70-160 characters.",
+          "recommendation": null
+        },
+        {
+          "id": "metadata-unique",
+          "category": "titleMeta",
+          "title": "Metadata unique within project",
+          "status": "not_evaluated",
+          "severity": "info",
+          "pointsPossible": 0,
+          "pointsAwarded": 0,
+          "evidence": "No crawl-wide context supplied",
+          "explanation": "Duplicate detection needs other pages from the same crawl project.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "headings",
+      "label": "Heading Structure",
+      "maxPoints": 15,
+      "applicable": true,
+      "score": 15,
+      "checks": [
+        {
+          "id": "h1-present",
+          "category": "headings",
+          "title": "H1 present",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 6,
+          "pointsAwarded": 6,
+          "evidence": "\"A Practical Guide to On-Page SEO Fundamentals\"",
+          "explanation": "An H1 exists.",
+          "recommendation": null
+        },
+        {
+          "id": "h1-single",
+          "category": "headings",
+          "title": "Single H1",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "Exactly one H1",
+          "explanation": "A single H1 gives an unambiguous main topic.",
+          "recommendation": null
+        },
+        {
+          "id": "heading-hierarchy",
+          "category": "headings",
+          "title": "Heading hierarchy",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "6 headings, no skipped levels",
+          "explanation": "Headings descend logically.",
+          "recommendation": null
+        },
+        {
+          "id": "headings-non-empty",
+          "category": "headings",
+          "title": "No empty headings",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "All headings contain text",
+          "explanation": "Every heading is meaningful.",
+          "recommendation": null
+        },
+        {
+          "id": "headings-unique",
+          "category": "headings",
+          "title": "No duplicate headings",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 2,
+          "pointsAwarded": 2,
+          "evidence": "All headings are unique",
+          "explanation": "Distinct headings describe distinct sections.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "content",
+      "label": "Content Quality & Relevance",
+      "maxPoints": 25,
+      "applicable": true,
+      "score": 25,
+      "checks": [
+        {
+          "id": "main-content-extracted",
+          "category": "content",
+          "title": "Main content identified",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 5,
+          "pointsAwarded": 5,
+          "evidence": "Readability extracted 355 words",
+          "explanation": "A clear main content block was identified.",
+          "recommendation": null
+        },
+        {
+          "id": "content-depth",
+          "category": "content",
+          "title": "Not thin content",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 7,
+          "pointsAwarded": 7,
+          "evidence": "355 words",
+          "explanation": "Above the 300-word thin-content indicator. Length alone is not a quality signal.",
+          "recommendation": null
+        },
+        {
+          "id": "paragraph-structure",
+          "category": "content",
+          "title": "Paragraph structure",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "7 paragraphs, avg 48 words",
+          "explanation": "Content is broken into readable paragraphs.",
+          "recommendation": null
+        },
+        {
+          "id": "heading-coverage",
+          "category": "content",
+          "title": "Heading-to-content coverage",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "~71 words per heading",
+          "explanation": "Headings break the content into scannable sections.",
+          "recommendation": null
+        },
+        {
+          "id": "content-unique",
+          "category": "content",
+          "title": "Content unique within project",
+          "status": "not_evaluated",
+          "severity": "info",
+          "pointsPossible": 0,
+          "pointsAwarded": 0,
+          "evidence": "No crawl-wide context supplied",
+          "explanation": "Duplicate-content detection needs other pages from the same crawl project.",
+          "recommendation": null
+        },
+        {
+          "id": "semantic-relevance",
+          "category": "content",
+          "title": "Semantic relevance & search intent",
+          "status": "not_evaluated",
+          "severity": "info",
+          "pointsPossible": 0,
+          "pointsAwarded": 0,
+          "evidence": "AI analysis not enabled in Module 1",
+          "explanation": "Reserved for a future SemanticAnalyzer integration; deterministic scoring never guesses intent.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "links",
+      "label": "Internal & External Links",
+      "maxPoints": 15,
+      "applicable": true,
+      "score": 15,
+      "checks": [
+        {
+          "id": "internal-links",
+          "category": "links",
+          "title": "Internal links present",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "5 internal link(s)",
+          "explanation": "Internal links pass context and help crawlers discover pages.",
+          "recommendation": null
+        },
+        {
+          "id": "anchor-text",
+          "category": "links",
+          "title": "Descriptive anchor text",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "All links have descriptive anchor text",
+          "explanation": "Descriptive anchors tell users and crawlers what the target is about.",
+          "recommendation": null
+        },
+        {
+          "id": "broken-link-candidates",
+          "category": "links",
+          "title": "No broken-link candidates",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "All hrefs are well-formed",
+          "explanation": "No empty, placeholder or malformed hrefs. (HTTP status of targets is not verified in Module 1.)",
+          "recommendation": null
+        },
+        {
+          "id": "internal-nofollow",
+          "category": "links",
+          "title": "Internal links followable",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 2,
+          "pointsAwarded": 2,
+          "evidence": "0/5 internal links are nofollow",
+          "explanation": "Internal link equity is not being withheld.",
+          "recommendation": null
+        },
+        {
+          "id": "link-volume",
+          "category": "links",
+          "title": "Reasonable link volume",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 2,
+          "pointsAwarded": 2,
+          "evidence": "6 links",
+          "explanation": "At most 300 links.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "images",
+      "label": "Image Optimization",
+      "maxPoints": 10,
+      "applicable": true,
+      "score": 10,
+      "checks": [
+        {
+          "id": "image-alt",
+          "category": "images",
+          "title": "Images have alt attributes",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 5,
+          "pointsAwarded": 5,
+          "evidence": "1 image(s), all with alt (empty alt marks decorative)",
+          "explanation": "Alt text supports accessibility and image search.",
+          "recommendation": null
+        },
+        {
+          "id": "image-lazy",
+          "category": "images",
+          "title": "Below-the-fold images lazy-loaded",
+          "status": "not_evaluated",
+          "severity": "info",
+          "pointsPossible": 0,
+          "pointsAwarded": 0,
+          "evidence": "Too few images to matter",
+          "explanation": "Not applicable.",
+          "recommendation": null
+        },
+        {
+          "id": "image-dimensions",
+          "category": "images",
+          "title": "Images declare width/height",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 2,
+          "pointsAwarded": 2,
+          "evidence": "All images declare dimensions",
+          "explanation": "Reserves layout space and reduces layout shift.",
+          "recommendation": null
+        },
+        {
+          "id": "image-format",
+          "category": "images",
+          "title": "Modern image formats",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "1/1 WebP/AVIF/SVG",
+          "explanation": "Modern formats reduce transfer size.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "technical",
+      "label": "Technical SEO",
+      "maxPoints": 15,
+      "applicable": true,
+      "score": 15,
+      "checks": [
+        {
+          "id": "http-status",
+          "category": "technical",
+          "title": "HTTP 2xx status",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 4,
+          "pointsAwarded": 4,
+          "evidence": "HTTP 200",
+          "explanation": "The page returns a successful response.",
+          "recommendation": null
+        },
+        {
+          "id": "https",
+          "category": "technical",
+          "title": "Served over HTTPS",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "https://example.com/standard",
+          "explanation": "HTTPS is a baseline trust and ranking signal.",
+          "recommendation": null
+        },
+        {
+          "id": "canonical",
+          "category": "technical",
+          "title": "Canonical URL",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 2,
+          "pointsAwarded": 2,
+          "evidence": "Self-referencing: https://example.com/standard",
+          "explanation": "Canonical matches the page URL.",
+          "recommendation": null
+        },
+        {
+          "id": "indexable",
+          "category": "technical",
+          "title": "Indexable",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 3,
+          "pointsAwarded": 3,
+          "evidence": "No robots restrictions",
+          "explanation": "No noindex directive.",
+          "recommendation": null
+        },
+        {
+          "id": "viewport",
+          "category": "technical",
+          "title": "Viewport meta",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "width=device-width, initial-scale=1",
+          "explanation": "Needed for mobile-friendly rendering.",
+          "recommendation": null
+        },
+        {
+          "id": "lang",
+          "category": "technical",
+          "title": "Language declared",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "lang=\"en\"",
+          "explanation": "Declares the content language.",
+          "recommendation": null
+        },
+        {
+          "id": "redirects",
+          "category": "technical",
+          "title": "Short redirect chain",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "0 redirect(s)",
+          "explanation": "Redirect chain is short.",
+          "recommendation": null
+        }
+      ]
+    },
+    {
+      "category": "structuredData",
+      "label": "Structured Data",
+      "maxPoints": 5,
+      "applicable": true,
+      "score": 2,
+      "checks": [
+        {
+          "id": "json-ld",
+          "category": "structuredData",
+          "title": "Valid JSON-LD",
+          "status": "warn",
+          "severity": "low",
+          "pointsPossible": 3,
+          "pointsAwarded": 0,
+          "evidence": "No JSON-LD found",
+          "explanation": "Schema.org markup can enable rich results.",
+          "recommendation": "Add relevant schema.org JSON-LD (Article, Product, Organization…)."
+        },
+        {
+          "id": "open-graph",
+          "category": "structuredData",
+          "title": "Open Graph metadata",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "og:title and og:image present",
+          "explanation": "Controls social sharing previews.",
+          "recommendation": null
+        },
+        {
+          "id": "twitter-card",
+          "category": "structuredData",
+          "title": "Twitter Card metadata",
+          "status": "pass",
+          "severity": "info",
+          "pointsPossible": 1,
+          "pointsAwarded": 1,
+          "evidence": "card=summary_large_image",
+          "explanation": "Controls previews on X/Twitter.",
+          "recommendation": null
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "title-present",
+      "category": "titleMeta",
+      "title": "Title tag present",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "\"A Practical Guide to On-Page SEO Fundamentals\"",
+      "explanation": "A title tag exists.",
+      "recommendation": null
+    },
+    {
+      "id": "title-length",
+      "category": "titleMeta",
+      "title": "Title length",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "45 characters",
+      "explanation": "Within the 30-60 character range that usually displays fully in results.",
+      "recommendation": null
+    },
+    {
+      "id": "description-present",
+      "category": "titleMeta",
+      "title": "Meta description present",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "\"Learn the on-page SEO fundamentals: structure, technical basics, content planning, images and measurement, explained ste…\"",
+      "explanation": "A meta description exists.",
+      "recommendation": null
+    },
+    {
+      "id": "description-length",
+      "category": "titleMeta",
+      "title": "Meta description length",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "152 characters",
+      "explanation": "Within 70-160 characters.",
+      "recommendation": null
+    },
+    {
+      "id": "metadata-unique",
+      "category": "titleMeta",
+      "title": "Metadata unique within project",
+      "status": "not_evaluated",
+      "severity": "info",
+      "pointsPossible": 0,
+      "pointsAwarded": 0,
+      "evidence": "No crawl-wide context supplied",
+      "explanation": "Duplicate detection needs other pages from the same crawl project.",
+      "recommendation": null
+    },
+    {
+      "id": "h1-present",
+      "category": "headings",
+      "title": "H1 present",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 6,
+      "pointsAwarded": 6,
+      "evidence": "\"A Practical Guide to On-Page SEO Fundamentals\"",
+      "explanation": "An H1 exists.",
+      "recommendation": null
+    },
+    {
+      "id": "h1-single",
+      "category": "headings",
+      "title": "Single H1",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "Exactly one H1",
+      "explanation": "A single H1 gives an unambiguous main topic.",
+      "recommendation": null
+    },
+    {
+      "id": "heading-hierarchy",
+      "category": "headings",
+      "title": "Heading hierarchy",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "6 headings, no skipped levels",
+      "explanation": "Headings descend logically.",
+      "recommendation": null
+    },
+    {
+      "id": "headings-non-empty",
+      "category": "headings",
+      "title": "No empty headings",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "All headings contain text",
+      "explanation": "Every heading is meaningful.",
+      "recommendation": null
+    },
+    {
+      "id": "headings-unique",
+      "category": "headings",
+      "title": "No duplicate headings",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 2,
+      "pointsAwarded": 2,
+      "evidence": "All headings are unique",
+      "explanation": "Distinct headings describe distinct sections.",
+      "recommendation": null
+    },
+    {
+      "id": "main-content-extracted",
+      "category": "content",
+      "title": "Main content identified",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 5,
+      "pointsAwarded": 5,
+      "evidence": "Readability extracted 355 words",
+      "explanation": "A clear main content block was identified.",
+      "recommendation": null
+    },
+    {
+      "id": "content-depth",
+      "category": "content",
+      "title": "Not thin content",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 7,
+      "pointsAwarded": 7,
+      "evidence": "355 words",
+      "explanation": "Above the 300-word thin-content indicator. Length alone is not a quality signal.",
+      "recommendation": null
+    },
+    {
+      "id": "paragraph-structure",
+      "category": "content",
+      "title": "Paragraph structure",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "7 paragraphs, avg 48 words",
+      "explanation": "Content is broken into readable paragraphs.",
+      "recommendation": null
+    },
+    {
+      "id": "heading-coverage",
+      "category": "content",
+      "title": "Heading-to-content coverage",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "~71 words per heading",
+      "explanation": "Headings break the content into scannable sections.",
+      "recommendation": null
+    },
+    {
+      "id": "content-unique",
+      "category": "content",
+      "title": "Content unique within project",
+      "status": "not_evaluated",
+      "severity": "info",
+      "pointsPossible": 0,
+      "pointsAwarded": 0,
+      "evidence": "No crawl-wide context supplied",
+      "explanation": "Duplicate-content detection needs other pages from the same crawl project.",
+      "recommendation": null
+    },
+    {
+      "id": "semantic-relevance",
+      "category": "content",
+      "title": "Semantic relevance & search intent",
+      "status": "not_evaluated",
+      "severity": "info",
+      "pointsPossible": 0,
+      "pointsAwarded": 0,
+      "evidence": "AI analysis not enabled in Module 1",
+      "explanation": "Reserved for a future SemanticAnalyzer integration; deterministic scoring never guesses intent.",
+      "recommendation": null
+    },
+    {
+      "id": "internal-links",
+      "category": "links",
+      "title": "Internal links present",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "5 internal link(s)",
+      "explanation": "Internal links pass context and help crawlers discover pages.",
+      "recommendation": null
+    },
+    {
+      "id": "anchor-text",
+      "category": "links",
+      "title": "Descriptive anchor text",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "All links have descriptive anchor text",
+      "explanation": "Descriptive anchors tell users and crawlers what the target is about.",
+      "recommendation": null
+    },
+    {
+      "id": "broken-link-candidates",
+      "category": "links",
+      "title": "No broken-link candidates",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "All hrefs are well-formed",
+      "explanation": "No empty, placeholder or malformed hrefs. (HTTP status of targets is not verified in Module 1.)",
+      "recommendation": null
+    },
+    {
+      "id": "internal-nofollow",
+      "category": "links",
+      "title": "Internal links followable",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 2,
+      "pointsAwarded": 2,
+      "evidence": "0/5 internal links are nofollow",
+      "explanation": "Internal link equity is not being withheld.",
+      "recommendation": null
+    },
+    {
+      "id": "link-volume",
+      "category": "links",
+      "title": "Reasonable link volume",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 2,
+      "pointsAwarded": 2,
+      "evidence": "6 links",
+      "explanation": "At most 300 links.",
+      "recommendation": null
+    },
+    {
+      "id": "image-alt",
+      "category": "images",
+      "title": "Images have alt attributes",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 5,
+      "pointsAwarded": 5,
+      "evidence": "1 image(s), all with alt (empty alt marks decorative)",
+      "explanation": "Alt text supports accessibility and image search.",
+      "recommendation": null
+    },
+    {
+      "id": "image-lazy",
+      "category": "images",
+      "title": "Below-the-fold images lazy-loaded",
+      "status": "not_evaluated",
+      "severity": "info",
+      "pointsPossible": 0,
+      "pointsAwarded": 0,
+      "evidence": "Too few images to matter",
+      "explanation": "Not applicable.",
+      "recommendation": null
+    },
+    {
+      "id": "image-dimensions",
+      "category": "images",
+      "title": "Images declare width/height",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 2,
+      "pointsAwarded": 2,
+      "evidence": "All images declare dimensions",
+      "explanation": "Reserves layout space and reduces layout shift.",
+      "recommendation": null
+    },
+    {
+      "id": "image-format",
+      "category": "images",
+      "title": "Modern image formats",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "1/1 WebP/AVIF/SVG",
+      "explanation": "Modern formats reduce transfer size.",
+      "recommendation": null
+    },
+    {
+      "id": "http-status",
+      "category": "technical",
+      "title": "HTTP 2xx status",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 4,
+      "pointsAwarded": 4,
+      "evidence": "HTTP 200",
+      "explanation": "The page returns a successful response.",
+      "recommendation": null
+    },
+    {
+      "id": "https",
+      "category": "technical",
+      "title": "Served over HTTPS",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "https://example.com/standard",
+      "explanation": "HTTPS is a baseline trust and ranking signal.",
+      "recommendation": null
+    },
+    {
+      "id": "canonical",
+      "category": "technical",
+      "title": "Canonical URL",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 2,
+      "pointsAwarded": 2,
+      "evidence": "Self-referencing: https://example.com/standard",
+      "explanation": "Canonical matches the page URL.",
+      "recommendation": null
+    },
+    {
+      "id": "indexable",
+      "category": "technical",
+      "title": "Indexable",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 3,
+      "pointsAwarded": 3,
+      "evidence": "No robots restrictions",
+      "explanation": "No noindex directive.",
+      "recommendation": null
+    },
+    {
+      "id": "viewport",
+      "category": "technical",
+      "title": "Viewport meta",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "width=device-width, initial-scale=1",
+      "explanation": "Needed for mobile-friendly rendering.",
+      "recommendation": null
+    },
+    {
+      "id": "lang",
+      "category": "technical",
+      "title": "Language declared",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "lang=\"en\"",
+      "explanation": "Declares the content language.",
+      "recommendation": null
+    },
+    {
+      "id": "redirects",
+      "category": "technical",
+      "title": "Short redirect chain",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "0 redirect(s)",
+      "explanation": "Redirect chain is short.",
+      "recommendation": null
+    },
+    {
+      "id": "json-ld",
+      "category": "structuredData",
+      "title": "Valid JSON-LD",
+      "status": "warn",
+      "severity": "low",
+      "pointsPossible": 3,
+      "pointsAwarded": 0,
+      "evidence": "No JSON-LD found",
+      "explanation": "Schema.org markup can enable rich results.",
+      "recommendation": "Add relevant schema.org JSON-LD (Article, Product, Organization…)."
+    },
+    {
+      "id": "open-graph",
+      "category": "structuredData",
+      "title": "Open Graph metadata",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "og:title and og:image present",
+      "explanation": "Controls social sharing previews.",
+      "recommendation": null
+    },
+    {
+      "id": "twitter-card",
+      "category": "structuredData",
+      "title": "Twitter Card metadata",
+      "status": "pass",
+      "severity": "info",
+      "pointsPossible": 1,
+      "pointsAwarded": 1,
+      "evidence": "card=summary_large_image",
+      "explanation": "Controls previews on X/Twitter.",
+      "recommendation": null
+    }
+  ],
+  "issues": [
+    {
+      "checkId": "json-ld",
+      "category": "structuredData",
+      "severity": "low",
+      "message": "Valid JSON-LD",
+      "evidence": "No JSON-LD found"
+    }
+  ],
+  "recommendations": [
+    {
+      "checkId": "json-ld",
+      "severity": "low",
+      "action": "Add relevant schema.org JSON-LD (Article, Product, Organization…)."
+    }
+  ],
+  "offPage": {
+    "available": false,
+    "reason": "No off-page provider configured (Module 1 does not call paid backlink APIs)"
+  },
+  "semanticAnalysis": {
+    "available": false,
+    "reason": "AI semantic relevance analysis is not part of Module 1"
+  },
+  "auditedAt": "2026-10-30T05:57:56.572Z"
+}

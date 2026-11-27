@@ -1,0 +1,105 @@
+# API documentation
+
+Base path `/api/v1`. Interactive docs: `/docs` (Swagger UI), machine-readable: `/openapi.json`.
+Errors: `{ "error": { "code", "message", "details?" } }` - codes: `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `UNSAFE_URL` 400,
+`NOT_FOUND` 404, `ROUTE_NOT_FOUND` 404, `CRAWL_FAILED` 502, `SERVICE_UNAVAILABLE` 503, `INTERNAL_ERROR` 500.
+
+## Crawl options (all optional, every crawl endpoint)
+```json
+{ "maxPages": 1000, "maxDepth": 5, "concurrency": 3, "requestTimeoutMs": 15000, "retryAttempts": 2, "retryBaseDelayMs": 500,
+  "minDelayMs": 250, "respectRobots": true, "includeSubdomains": false, "excludePatterns": ["/tag/", "\\?replytocom="] }
+```
+Values are validated and `maxPages` cannot exceed the server's `CRAWL_MAX_PAGES`.
+
+## Endpoints
+
+### POST /crawl/url  - crawl one URL (synchronous)
+Body `{ "url": "https://example.com/page", "options"?: {...} }` → **201**
+`{ projectId, jobId, pageId, provider, extractionStatus, page: ExtractedPage, audit }`. **502 `CRAWL_FAILED`** (with job failures) when the page cannot be fetched.
+4xx/5xx target responses are *stored* (status 201) and flagged in the audit.
+
+### POST /crawl/domain  - start a domain crawl (async)
+Body `{ "domain": "example.com" | "https://example.com/start", "projectName"?, "options"? }` → **202** `{ projectId, jobId, status, statusUrl }`.
+Seeds: the root URL + the first working sitemap (robots.txt `Sitemap:`, `/sitemap.xml`, `/sitemap_index.xml`), then internal links.
+
+### POST /crawl/sitemap  - sitemap-based crawl (async)
+Body `{ "sitemapUrl", "projectName"?, "followLinks"?: false, "options"? }` → **202**. Sitemap indexes and nested sitemaps are expanded. The job fails with a clear error if no URLs are found.
+
+### POST /crawl/urls  - explicit list (async)
+Body `{ "urls": ["https://…", …] (1-1000), "projectName"?, "options"? }` → **202**.
+
+### GET /crawl/jobs/:jobId
+`{ status: queued|active|completed|failed, progress, totalDiscovered, totalProcessed, successfulUrls, failedUrls, skippedUrls, unchangedUrls, retryCount, providerUsage:{fetch,playwright,firecrawl} (pages fetched, by winning provider, incl. skipped ones), storedByProvider:{fetch,playwright,firecrawl} (pages stored), skippedDetails:[{url,reason: robots_blocked|redirect_to_crawled_page|redirect_off_site,finalUrl?,provider?}] (max 500), estimatedCredits, estimatedCostUsd, failures:[{url,error}] (max 200), error, queuedAt, startedAt, finishedAt }`.
+
+### GET /crawl/projects/:projectId/pages?page=1&limit=20&status=good|thin|failed
+Paginated summaries: `{ items:[{_id, requestedUrl, finalUrl, httpStatus, depth, provider, extractionStatus, contentHash, crawledAt, seo:{title,metaDescription}, mainContent:{wordCount}}], total, page, limit, totalPages }` (`limit` ≤ 100).
+
+### GET /pages/:pageId
+`{ id, projectId, provider, extractionStatus, qualityReasons, providerTrail, crawledAt, page: ExtractedPage }` - the normalized contract, see [future-agents.md](future-agents.md).
+
+### GET /pages/:pageId/audit
+Latest stored audit (`totalScore`, `categoryScores`, `checks`, `issues`, `recommendations`, `offPage`, `semanticAnalysis`, `auditedAt`). 404 if never audited.
+
+### POST /pages/:pageId/audit
+Re-runs scoring on the stored page (no re-crawl), with current crawl-wide duplicate context, replaces the audit and returns it.
+
+### GET /crawl/projects/:projectId/report
+Project roll-up: page/status/provider counts, on-page score average/min/max/distribution, category averages, top issues by affected pages, extraction coverage per element, lowest-scoring pages, job usage/cost. `offPageScore` is `{available:false}`.
+
+## Authentication
+None in Module 1 (no users yet). Put it behind a gateway/VPN before exposing; CORS is open by default.
+
+## Agent 2: SEO Improvement Strategist (`/api/v1/seo-improvement-plans`)
+
+Same API-key protection and rate limit as the audit routes. Full schema: `docs/seo/module-2-recommendation-schema.md`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /seo-improvement-plans` | Body: exactly one of `auditId` / `siteAuditId`; optional `regenerate`, `userContext`, `options: { useAi, research }`. **201** new plan, **200** `{reused: true}` when one exists for the audit. **409** if the audit is not completed |
+| `GET /seo-improvement-plans` | List plans (no reports); `?url=` |
+| `GET /seo-improvement-plans/:id` | The plan; filter recommendations with `?priority=&category=&status=&pageUrl=` |
+| `GET /seo-improvement-plans/:id/report` | `?format=json` or `markdown` (sections A to K) |
+| `GET /seo-improvement-plans/audit/:auditId` | All plans for one audit |
+| `PATCH /seo-improvement-plans/:id/recommendations/:recommendationId` | `{status: pending\|approved\|rejected, note?}`; `implemented` / `verified` are reserved for a future module |
+| `GET /seo-improvement-plans/providers` | AI and research provider status, no secrets |
+
+## Agent 1: Google SEO & AIO Auditor (`/api/v1/seo-audits`)
+
+Audits one public page against Google's documented SEO and AI-feature guidance. Full guide: [seo/google-sources.md](seo/google-sources.md),
+[seo/scoring-methodology.md](seo/scoring-methodology.md), [seo/audit-limitations.md](seo/audit-limitations.md),
+[seo/agent-1-report-contract.md](seo/agent-1-report-contract.md). Swagger: `/docs`. UI: `/audit`. Same API-key and rate-limit middleware as Modules 2-4.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /seo-audits` | Start an audit. Body: `{ url, targetKeyword?, targetAudience?, contentType?, options?: { aiAssist?, linkCheck?, pageSpeed? } }`. Only `url` is required. **202** with the audit id; invalid or unsafe URLs are rejected with 4xx before anything is stored |
+| `GET /seo-audits/:id` | Status, **real stage progress** (8 stages with timestamps), summary scores, counts, error if it failed. `?includeReport=true` embeds the report |
+| `GET /seo-audits/:id/report` | The complete `SeoAuditReport` v1.0 JSON, or `?format=markdown`. **409** while running or when the audit failed |
+| `GET /seo-audits` | History, newest first. `page`, `limit`, `url` (contains), `status` |
+| `GET /seo-audits/knowledge-base` | Knowledge-base version, scoring weights and every rule with its classification, Google source and limitations |
+| `GET /seo-audits/providers` | Which AI provider, PageSpeed and link-check settings audits will use (no secrets) |
+
+Audit lifecycle: `queued → running → completed | failed`. Stages: validating URL, fetching webpage, extracting content, analyzing
+technical SEO, retrieving Google rules, evaluating rules, calculating scores, generating report. A stage is marked done only when it has finished.
+Failure codes: `UNSAFE_URL`, `VALIDATION_ERROR`, `FETCH_TIMEOUT`, `FETCH_NETWORK`, `FETCH_TOO_LARGE`, `FETCH_REDIRECT`, `INTERRUPTED` (server restarted), `AUDIT_FAILED`.
+
+### Site-sample audits (`/api/v1/seo-audits/site`)
+
+| Method and path | Purpose |
+|---|---|
+| `POST /seo-audits/site` | **One `url`**: pages of that site are chosen from its sitemap (default 5, `pages` 1-10), the starting URL always included. **Or `urls`** (at most 10): audited as given. 202 |
+| `GET /seo-audits/site/:id` | Per-page progress (each page is an ordinary audit with its own `auditId`), how the pages were chosen, and the combined `summary` when every page has finished |
+| `GET /seo-audits/sites` | Site audit history |
+
+**Choosing pages.** Sitemaps are read from robots.txt `Sitemap:` lines, then `/sitemap.xml` and `/sitemap_index.xml` (sitemap indexes followed, bounded by
+`AUDIT_SITE_SITEMAP_MAX_URLS`/`_FILES`), through the SSRF-protected fetcher. With no usable sitemap the starting page's own links are used, and with nothing at all
+only the starting page is audited; `selection.note` always says which happened and when fewer pages were found than requested. The sample is deterministic and
+spread across the site's sections (first path segment, shallowest page of each section in turn). Pages from another host, files (pdf, images, xml), and utility
+pages (login, cart, admin, feeds, search) are never chosen.
+
+**Summary.** `averageSeoScore` and `averageAioScore` are plain means of the pages that were scored (a blocked page, a PDF or a failed audit is left out and
+explained, never counted as 0); `lowest`, `highest`, `spread` and `weakest` keep one weak page visible; `repeatedIssues` lists scored rules that fail or warn on two or
+more pages; `crossPage` lists duplicate titles, meta descriptions and main headings, a canonical shared by different pages, and pages whose body text largely repeats (`near_duplicate_content`); `opportunities` is the site-level to-do list (indexing blockers, near-duplicates, shared canonicals, duplicate titles, thin pages, broken links, pages no other audited page links to, optional markup gaps, Search Console), each with its pages, impact and `kind`. Cross-page findings never change a page's
+score. A sample is not the whole site: the summary says so.
+
+Limits: at most `AUDIT_SITE_MAX_PAGES` (10) pages per request, validated before anything is stored; pages run through the shared audit queue (`AUDIT_MAX_CONCURRENT`).
+CLI: `npx tsx scripts/audit-site.ts <url> --pages 5` or `--urls "u1,u2"`.

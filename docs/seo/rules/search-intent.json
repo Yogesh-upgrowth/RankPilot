@@ -1,0 +1,70 @@
+{
+  "category": "search_intent",
+  "lastVerifiedAt": "2026-11-16",
+  "rules": [
+    {
+      "id": "SI-001",
+      "name": "Target keyword appears in the title",
+      "category": "search_intent",
+      "description": "Words people would use to find the content should appear in prominent locations such as the title.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": { "pageTypes": ["public_html_page"], "requires": ["targetKeyword"] },
+      "scoring": { "seo": true, "aio": false },
+      "sourceId": "search-essentials",
+      "sourceSection": "Key best practices",
+      "googleSays": "Use words that people would use to look for your content, and place those words in prominent locations on the page, such as the title and main heading, and other descriptive locations such as alt text and link text.",
+      "limitations": "Only evaluated when a target keyword is supplied. Matching is word-based with simple plural handling. Google also states that its systems understand synonyms and related wording, so a missing exact phrase is a warning, not proof of a problem.",
+      "enabled": true
+    },
+    {
+      "id": "SI-002",
+      "name": "Target keyword appears in the main heading",
+      "category": "search_intent",
+      "description": "The main heading should reflect the topic people are searching for.",
+      "severity": "medium",
+      "ruleType": "recommendation",
+      "validationType": "automated",
+      "applicability": { "pageTypes": ["public_html_page"], "requires": ["targetKeyword"] },
+      "scoring": { "seo": true, "aio": false },
+      "sourceId": "search-essentials",
+      "sourceSection": "Key best practices",
+      "googleSays": "Place the words people would use in prominent locations such as the title and main heading of a page.",
+      "limitations": "Only evaluated when a target keyword is supplied. A page without an H1 is reported as not verifiable here (see ONP-007).",
+      "enabled": true
+    },
+    {
+      "id": "SI-003",
+      "name": "Target topic is covered in the main content",
+      "category": "search_intent",
+      "description": "The main content should actually discuss the target topic, in natural language.",
+      "severity": "medium",
+      "ruleType": "quality_guidance",
+      "validationType": "automated",
+      "applicability": { "pageTypes": ["public_html_page"], "requires": ["targetKeyword"] },
+      "scoring": { "seo": true, "aio": false },
+      "sourceId": "seo-starter-guide",
+      "sourceSection": "Expect your readers' search terms",
+      "googleSays": "Think about the words a user might search for; do not worry about anticipating every variation, because Google's language matching understands how a page relates to many queries.",
+      "limitations": "Checks that the keyword's terms occur in the extracted main content. It does not measure keyword density as a target, and no density is rewarded.",
+      "enabled": true
+    },
+    {
+      "id": "SI-004",
+      "name": "Page satisfies the likely search intent",
+      "category": "search_intent",
+      "description": "The page type and content should match what a searcher for the target keyword is trying to do.",
+      "severity": "high",
+      "ruleType": "quality_guidance",
+      "validationType": "ai_assisted",
+      "applicability": { "pageTypes": ["public_html_page"], "requires": ["targetKeyword", "ai_assist"] },
+      "scoring": { "seo": true, "aio": false },
+      "sourceId": "helpful-content",
+      "sourceSection": "Focus on people-first content",
+      "googleSays": "Google's systems reward content that leaves visitors satisfied after reading it. The page should help someone achieve their goal.",
+      "limitations": "Intent is inferred by a language model from the keyword and the page text, not from live search results, so it is an opinion. Requires a target keyword and the optional AI review.",
+      "enabled": true
+    }
+  ]
+}

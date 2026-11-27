@@ -1,0 +1,108 @@
+[
+  {
+    "id": "T01",
+    "category": "well-optimized website",
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "contentType": "guide"
+  },
+  {
+    "id": "T02",
+    "category": "missing metadata (no title, no description)",
+    "url": "https://httpbin.org/html"
+  },
+  {
+    "id": "T03",
+    "category": "poor heading structure / legacy markup",
+    "url": "https://www.berkshirehathaway.com/"
+  },
+  {
+    "id": "T04",
+    "category": "content-heavy blog article",
+    "url": "https://martinfowler.com/articles/microservices.html",
+    "contentType": "blog_article"
+  },
+  {
+    "id": "T05",
+    "category": "commercial landing page",
+    "url": "https://www.shopify.com/",
+    "contentType": "landing_page"
+  },
+  {
+    "id": "T06",
+    "category": "JavaScript-heavy React website",
+    "url": "https://astrokundli.app/"
+  },
+  {
+    "id": "T07",
+    "category": "structured data + strong content structure",
+    "url": "https://en.wikipedia.org/wiki/Search_engine_optimization",
+    "contentType": "guide"
+  },
+  {
+    "id": "T08",
+    "category": "page with broken links",
+    "url": "https://www.w3.org/History.html"
+  },
+  {
+    "id": "T09",
+    "category": "indexing restrictions (noindex + robots.txt)",
+    "url": "https://en.wikipedia.org/w/index.php?title=Search_engine_optimization&action=history"
+  },
+  {
+    "id": "T10",
+    "category": "thin content",
+    "url": "https://example.com/"
+  },
+  {
+    "id": "T11",
+    "category": "canonical points to another URL",
+    "url": "https://docs.python.org/3.8/library/os.html",
+    "contentType": "guide"
+  },
+  {
+    "id": "T12",
+    "category": "redirect (HTTP to HTTPS)",
+    "url": "http://en.wikipedia.org/wiki/Search_engine_optimization"
+  },
+  {
+    "id": "T13",
+    "category": "missing image alt text",
+    "url": "https://www.espn.com/"
+  },
+  {
+    "id": "T14",
+    "category": "strong content structure; subject-term repetition",
+    "url": "https://web.dev/articles/vitals",
+    "contentType": "guide"
+  },
+  {
+    "id": "T15",
+    "category": "scanner refused even for a browser (HTTP 403): unverifiable",
+    "url": "https://www.ebay.com/"
+  },
+  {
+    "id": "T16",
+    "category": "bot-protection challenge page: unverifiable",
+    "url": "https://www.reddit.com/"
+  },
+  {
+    "id": "T17",
+    "category": "non-HTML resource (PDF)",
+    "url": "https://www.irs.gov/pub/irs-pdf/f1040.pdf"
+  },
+  {
+    "id": "T18",
+    "category": "short page that is not JavaScript-dependent",
+    "url": "https://github.com/login"
+  },
+  {
+    "id": "T19",
+    "category": "cross-domain redirect (site moved)",
+    "url": "https://www.mozilla.org/en-US/firefox/new/"
+  },
+  {
+    "id": "T20",
+    "category": "plain request refused (403) but a browser can read the page",
+    "url": "https://www.glassdoor.com/"
+  }
+]
