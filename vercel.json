@@ -8,7 +8,9 @@
     { "source": "/api/v1/:path*", "destination": "/api/index" },
     { "source": "/health", "destination": "/api/index" },
     { "source": "/openapi.json", "destination": "/api/index" },
-    { "source": "/docs/:path*", "destination": "/api/index" },
-    { "source": "/", "destination": "/analyze/index.html" }
+    { "source": "/docs/:path*", "destination": "/api/index" }
+  ],
+  "redirects": [
+    { "source": "/", "destination": "/analyze/", "permanent": false }
   ]
 }
