@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "echo \"no build step: api/index.ts is compiled by Vercel\"",
+  "outputDirectory": "public",
+  "functions": { "api/index.ts": { "maxDuration": 300, "memory": 1024 } },
+  "rewrites": [
+    { "source": "/api/v1/:path*", "destination": "/api/index" },
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/openapi.json", "destination": "/api/index" },
+    { "source": "/docs/:path*", "destination": "/api/index" },
+    { "source": "/", "destination": "/analyze/index.html" }
+  ]
+}
