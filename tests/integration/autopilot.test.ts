@@ -89,6 +89,8 @@ describe('autopilot', () => {
     expect(main.summary.approvedRecommendationIds.length).toBeGreaterThan(0);
     expect(main.summary.acceptedChangeIds.length).toBeGreaterThan(0);
     expect(main.summary.notes.join(' ')).toMatch(/Nothing was published/);
+    // the run released its lease when it finished
+    expect((await AutopilotRun.findById(main.id).lean())!.lease).toBeNull();
   }, 240_000);
 
   it('lists a page that could not be audited with score null and its error, and ranks audited pages first', () => {
@@ -148,10 +150,12 @@ describe('autopilot', () => {
     config.auth.apiKeys = ['k1'];
     await request(app).post(api()).send({ siteUrl: 'sc-domain:a.com' }).expect(401);
     config.auth.apiKeys = [];
-    const stuck = await AutopilotRun.create({ status: 'running', stage: 'audit_pages', request: {}, steps: [] });
-    expect(await recoverInterruptedRuns()).toBeGreaterThanOrEqual(1);
+    // a run whose worker stopped and that cannot be continued any more (too many hand-offs) is marked interrupted
+    const stuck = await AutopilotRun.create({ status: 'running', stage: 'audit_pages', request: {}, steps: [], continuations: 99, lease: { owner: 'dead', until: new Date(Date.now() - 1000) } });
+    expect(await recoverInterruptedRuns([String(stuck._id)])).toBe(1);
     const after = await request(app).get(api(`/${stuck._id}`)).expect(200);
     expect(after.body.status).toBe('failed');
+    expect(after.body.stage).toBe('interrupted');
     expect(after.body.error.code).toBe('INTERRUPTED');
   });
 });

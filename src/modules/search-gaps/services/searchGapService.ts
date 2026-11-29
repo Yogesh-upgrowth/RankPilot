@@ -10,6 +10,8 @@ import type { PageInput } from '../../seo-improvement-strategist/engine/util';
 import { SearchGapScan, type LeanDoc } from '../models';
 import type { Gap, ScanBody, ScanPage } from '../types';
 import { groupTemplates } from './templates';
+import { runInBackground } from '../../../shared/runtime/background';
+import { createLeased, isUnheld, orphanFilter, releaseLease } from '../../../shared/runtime/lease';
 
 /** Replaceable in tests. `scrape` is the same fetcher Agent 1 uses (read at call time, so a seam on scannerDeps also works). */
 export const gapDeps = {
@@ -30,22 +32,37 @@ const msg = (e: unknown) => (e instanceof AppError ? e.message : e instanceof Er
 const retryable = (e: unknown) => e instanceof FetchError && (e.kind === 'timeout' || e.kind === 'network');
 
 export async function startScan(body: ScanBody, actor = 'anonymous'): Promise<string> {
-  const doc = await SearchGapScan.create({ status: 'queued', request: body, actor });
+  const { doc, lease } = await createLeased<LeanDoc>(SearchGapScan, { status: 'queued', request: body, actor });
   const id = String(doc._id);
-  const p = execute(id, body).catch((err) => logger.error({ err, scanId: id }, 'search gap scan crashed')).finally(() => running.delete(id));
+  const p = runInBackground('search-gap-scan', async () => {
+    try {
+      await execute(id, body);
+    } catch (err) {
+      logger.error({ err, scanId: id }, 'search gap scan crashed');
+    } finally {
+      await releaseLease(SearchGapScan, id, lease);
+    }
+  }).finally(() => running.delete(id));
   running.set(id, p);
   return id;
 }
 
-/** Scans left queued/running by a stopped process cannot continue: mark them failed. */
-export async function recoverInterruptedScans(): Promise<number> {
-  const res = await SearchGapScan.updateMany({ status: { $in: ['queued', 'running'] } }, { $set: { status: 'failed', error: { code: 'INTERRUPTED', message: 'The server restarted while this scan was in progress. Start it again.' }, finishedAt: new Date() } });
+/**
+ * Scans whose worker stopped (lease expired: a restart, or a serverless invocation that was cut off) cannot continue
+ * where they were: mark them failed so a person can start them again. Pass `ids` to look only at those scans.
+ */
+export async function recoverInterruptedScans(ids?: string[]): Promise<number> {
+  const res = await SearchGapScan.updateMany(
+    { ...orphanFilter(['queued', 'running']), ...(ids ? { _id: { $in: ids } } : {}) },
+    { $set: { status: 'failed', lease: null, error: { code: 'INTERRUPTED', message: 'The server stopped while this scan was in progress. Start it again.' }, finishedAt: new Date() } },
+  );
   return res.modifiedCount;
 }
 
 export async function getScan(id: string) {
-  const d = (await SearchGapScan.findById(id).lean().catch(() => null)) as LeanDoc | null;
+  let d = (await SearchGapScan.findById(id).lean().catch(() => null)) as LeanDoc | null;
   if (!d) throw new NotFoundError('Search gap scan');
+  if (['queued', 'running'].includes(d.status) && isUnheld(d) && !running.has(id) && (await recoverInterruptedScans([id]))) d = (await SearchGapScan.findById(id).lean()) as LeanDoc;
   return { id: String(d._id), status: d.status, progress: d.progress, snapshotId: d.snapshotId ?? null, pages: d.pages as ScanPage[], templates: groupTemplates(d.pages as ScanPage[]), summary: d.summary, error: d.error ?? null };
 }
 

@@ -1,0 +1,154 @@
+import mongoose from 'mongoose';
+import type { Request } from 'express';
+import { config } from '../../../config';
+import { selfTarget } from '../../../shared/runtime/continuation';
+import { accessMode, authenticate } from '../../../shared/security/access';
+import { egressSummary } from '../../../shared/security/egress';
+import { providerStatus } from '../../content-generation/providers/factory';
+import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
+import { getStatus as gscStatus } from '../../search-console/services/gscService';
+import { SeoLoop } from '../../seo-loop/models';
+import { SystemState } from '../models';
+
+/**
+ * A self-check of the deployment, for the person running it: every integration, whether it works, and what is left to
+ * do. Read-only, and it never returns a secret. The AI check lists the provider's models (no prompt is sent).
+ */
+
+export interface Action {
+  severity: 'required' | 'recommended';
+  text: string;
+}
+
+interface AiCheck {
+  provider: string;
+  model: string | null;
+  configured: boolean;
+  keyAccepted: boolean | null;
+  modelAvailable: boolean | null;
+  /** a few model ids the key can use, when the configured one is missing */
+  suggestions: string[];
+  note: string | null;
+}
+
+let aiCache: { at: number; key: string; value: AiCheck } | null = null;
+
+/** Replaceable in tests. */
+export const statusDeps = { fetch: (url: string, init: RequestInit) => fetch(url, init) };
+
+async function checkAi(): Promise<AiCheck> {
+  const st = providerStatus();
+  const base: AiCheck = { provider: st.provider, model: st.model, configured: st.configured, keyAccepted: null, modelAvailable: null, suggestions: [], note: st.note };
+  if (st.provider === 'mock') return { ...base, note: 'Mock provider: no AI text is written and nothing is sent anywhere.' };
+  if (!config.privacy.aiEgress) return { ...base, note: 'AI is turned off by the data policy (AI_EGRESS=off).' };
+  if (!st.configured) return base;
+  const cacheKey = `${st.provider}|${st.model}`;
+  if (aiCache && aiCache.key === cacheKey && Date.now() - aiCache.at < 10 * 60_000) return aiCache.value;
+  let url: string;
+  let headers: Record<string, string>;
+  if (st.provider === 'groq') {
+    url = `${config.content.groq.baseUrl.replace(/\/$/, '')}/models`;
+    headers = { authorization: `Bearer ${config.content.groq.apiKey}` };
+  } else if (st.provider === 'openai') {
+    url = `${(config.content.openai.baseUrl ?? 'https://api.openai.com/v1').replace(/\/$/, '')}/models`;
+    headers = { authorization: `Bearer ${config.content.openai.apiKey}` };
+  } else {
+    url = 'https://api.anthropic.com/v1/models?limit=100';
+    headers = { 'x-api-key': config.content.anthropic.apiKey ?? '', 'anthropic-version': '2023-06-01' };
+  }
+  let value: AiCheck;
+  try {
+    const res = await statusDeps.fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+    if (res.status === 401 || res.status === 403) value = { ...base, keyAccepted: false, note: `${st.provider} rejected the API key. Create a new key in your own ${st.provider} account and set it in the hosting settings.` };
+    else if (!res.ok) value = { ...base, note: `${st.provider} answered ${res.status} to the model list; try again later.` };
+    else {
+      const ids = (((await res.json().catch(() => ({}))) as { data?: { id?: string }[] }).data ?? []).map((m) => String(m.id ?? '')).filter(Boolean);
+      const available = st.model ? ids.includes(st.model) : false;
+      value = { ...base, keyAccepted: true, modelAvailable: available, suggestions: available ? [] : ids.slice(0, 8), note: available ? null : `The model "${st.model}" is not offered to this key. Pick one of the suggestions.` };
+    }
+  } catch {
+    value = { ...base, note: `${st.provider} could not be reached to check the key.` };
+  }
+  aiCache = { at: Date.now(), key: cacheKey, value };
+  return value;
+}
+
+async function checkGithub() {
+  if (!githubConfigured()) return { configured: false as const, note: 'Set the GITHUB_APP_* settings and SESSION_SECRET.' };
+  try {
+    const jwt = appJwt();
+    const app = await ghRequest<{ slug: string; permissions?: Record<string, string> }>(jwt, 'GET', '/app');
+    const inst = await ghRequest<{ id: number; account?: { login?: string }; repository_selection?: string }[]>(jwt, 'GET', '/app/installations?per_page=20');
+    const p = app.permissions ?? {};
+    return {
+      configured: true as const,
+      slug: app.slug,
+      installUrl: `https://github.com/apps/${app.slug}/installations/new`,
+      permissions: { contents: p.contents ?? null, pullRequests: p.pull_requests ?? null, statuses: p.statuses ?? null, checks: p.checks ?? null },
+      installations: inst.map((i) => ({ id: i.id, account: i.account?.login ?? '', repositorySelection: i.repository_selection ?? 'selected' })),
+    };
+  } catch (e) {
+    return { configured: true as const, error: (e as Error).message.slice(0, 200) };
+  }
+}
+
+export async function buildStatus(req: Request) {
+  const a = authenticate(req);
+  const dbStart = Date.now();
+  const dbOk = await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false);
+  const [gsc, github, ai, tick, egress, loops] = await Promise.all([
+    gscStatus().catch((e) => ({ error: (e as Error).message })),
+    checkGithub(),
+    checkAi(),
+    SystemState.findOne({ key: 'tick' }).lean().then((d) => d as { value?: Record<string, unknown>; updatedAt?: Date } | null).catch(() => null),
+    egressSummary(7).catch(() => null),
+    SeoLoop.find({}, { siteUrl: 1, enabled: 1, nextRunAt: 1, github: 1, autoMerge: 1 }).lean().catch(() => []),
+  ]);
+  const actions: Action[] = [];
+  const mode = accessMode();
+  if (mode === 'unconfigured') actions.push({ severity: 'required', text: 'Access control is not configured, so the server refuses every request. Set API_KEYS and/or ADMIN_GITHUB_LOGINS.' });
+  if (mode === 'open') actions.push({ severity: 'recommended', text: 'The API is open (developer mode). Set ADMIN_GITHUB_LOGINS and API_KEYS before exposing this server.' });
+  const g = gsc as { configured?: boolean; connected?: boolean; needsReconnect?: boolean; redirectUri?: string | null };
+  if (!g.configured) actions.push({ severity: 'required', text: 'Search Console is not configured: set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and PUBLIC_BASE_URL (or GOOGLE_REDIRECT_URI).' });
+  else if (g.needsReconnect) actions.push({ severity: 'required', text: 'The Search Console sign-in expired: press "Reconnect Search Console". To stop this every 7 days, publish the OAuth app in Google Cloud (OAuth consent screen > Publish app).' });
+  else if (!g.connected) actions.push({ severity: 'required', text: `Connect Search Console. The Google OAuth client must list exactly this redirect URI: ${g.redirectUri}` });
+  else actions.push({ severity: 'recommended', text: 'If the Google OAuth app is still in "Testing", publish it (Google Cloud > OAuth consent screen > Publish app); otherwise Google ends the Search Console sign-in every 7 days and the loop stops.' });
+  if (!github.configured) actions.push({ severity: 'required', text: 'GitHub is not configured, so the loop cannot open pull requests.' });
+  else if ('permissions' in github && github.permissions) {
+    if (!github.permissions.statuses || !github.permissions.checks) actions.push({ severity: 'recommended', text: 'For automatic merging, give the GitHub App read access to "Commit statuses" and "Checks" (GitHub > Settings > Developer settings > GitHub Apps > Permissions), then accept the new permissions on the installation.' });
+    if (!github.installations?.length) actions.push({ severity: 'required', text: `Install the GitHub App on your website's repository: ${github.installUrl}` });
+  }
+  if (ai.provider !== 'mock' && (!ai.configured || ai.keyAccepted === false || ai.modelAvailable === false)) actions.push({ severity: 'recommended', text: `AI writing is not ready: ${ai.note ?? 'set the API key and model'}. Rules-only drafting still works.` });
+  if (!config.auth.cronSecret) actions.push({ severity: 'required', text: 'Set CRON_SECRET so the daily schedule and long runs can continue on their own.' });
+  if (config.deployed && config.github.publicBaseSource !== 'PUBLIC_BASE_URL') actions.push({ severity: 'recommended', text: `PUBLIC_BASE_URL is ${config.github.publicBaseSource === 'vercel' ? "missing or points at localhost, so Vercel's own address is used" : 'not set'}: set it to ${config.github.publicBaseUrl}.` });
+  if (github.configured) actions.push({ severity: 'recommended', text: `The GitHub App's callback URL list must include ${config.github.publicBaseUrl}/api/v1/github/callback (GitHub > Settings > Developer settings > GitHub Apps > your app > General).` });
+  if (!(loops as unknown[]).length) actions.push({ severity: 'recommended', text: 'Set up the closed loop (below) so RankPilot improves the site every week on its own.' });
+  const target = selfTarget();
+  return {
+    generatedAt: new Date().toISOString(),
+    access: { mode, apiKeys: config.auth.apiKeys.length, adminLogins: config.auth.adminLogins, you: { via: a.via, login: a.login } },
+    database: { ok: Boolean(dbOk), latencyMs: Date.now() - dbStart },
+    searchConsole: gsc,
+    github,
+    ai,
+    schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
+    loops: (loops as { siteUrl: string; enabled: boolean; nextRunAt: Date | null; github: unknown; autoMerge: boolean }[]).map((l) => ({ siteUrl: l.siteUrl, enabled: l.enabled, nextRunAt: l.nextRunAt, repository: (l.github as { repo?: string } | null)?.repo ?? null, autoMerge: l.autoMerge })),
+    dataPolicy: {
+      aiEgress: config.privacy.aiEgress,
+      aiCodeEdits: config.privacy.aiCodeEdits,
+      removedFromPrompts: ['credentials and tokens', 'e-mail addresses', 'phone numbers', 'Search Console figures (impressions, clicks, position, CTR)'],
+      ledger: egress,
+      outbound: [
+        { name: 'Your website', when: 'audits and re-audits fetch your public pages', enabled: true },
+        { name: 'Google Search Console', when: 'read-only (webmasters.readonly) syncs and impact checks', enabled: Boolean(g.configured) },
+        { name: 'GitHub', when: 'pull requests on the repository you chose', enabled: Boolean(github.configured) },
+        { name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress },
+        { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
+        { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
+        { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
+      ],
+    },
+    runtime: { vercel: config.runtime.onVercel, environment: config.runtime.vercelEnv ?? config.env },
+    actions,
+  };
+}

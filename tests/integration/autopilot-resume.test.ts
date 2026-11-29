@@ -11,7 +11,11 @@ if (fs.existsSync(MONGOD)) process.env.MONGOMS_SYSTEM_BINARY = MONGOD;
 import { config } from '../../src/config';
 import { AutopilotRun } from '../../src/modules/autopilot/models';
 import { autopilotRouter } from '../../src/modules/autopilot/routes';
-import { autopilotDeps, autopilotIdle, recoverInterruptedRuns } from '../../src/modules/autopilot/services/autopilotService';
+import { autopilotDeps, autopilotIdle, continueAutopilot, recoverInterruptedRuns } from '../../src/modules/autopilot/services/autopilotService';
+import { PageDraftDoc } from '../../src/modules/page-draft-generator/models';
+import { ImprovementPlan } from '../../src/modules/seo-improvement-strategist/models';
+import { backgroundIdle, runtimeTest } from '../../src/shared/runtime/background';
+import { continuationDeps } from '../../src/shared/runtime/continuation';
 import { STEP_LABELS, STEP_NAMES } from '../../src/modules/autopilot/types';
 import { reauditDeps } from '../../src/modules/draft-reauditor/services/reauditService';
 import { GoogleSearchConsoleClient, gscRuntime, type GscRow } from '../../src/modules/search-console/client/googleClient';
@@ -29,6 +33,7 @@ const prev = { allowPrivateNetworks: config.security.allowPrivateNetworks, refre
 const realReaudit = reauditDeps.scrape;
 const realScan = scannerDeps.scrape;
 const realStart = autopilotDeps.startSiteAudit;
+const realSend = continuationDeps.send;
 let rows: { url: string; clicks: number; impressions: number; position: number }[] = [];
 let failSync = false;
 let siteAuditStarts = 0;
@@ -158,16 +163,71 @@ describe('autopilot resume', () => {
     expect(r.summary.auditRetry.recovered).toHaveLength(1);
   }, 240_000);
 
-  it('resumes a run interrupted by a restart from its first step, and refuses unknown ids', async () => {
+  it('continues a run whose worker stopped (expired lease) by itself, from its first step, and refuses unknown ids', async () => {
     const steps = STEP_NAMES.map((name) => ({ name, label: STEP_LABELS[name], status: 'pending', detail: null, startedAt: null, finishedAt: null }));
     const body = { siteUrl: 'sc-domain:127.0.0.1', days: 90, top: 5, useAi: false, autoApprove: true, minImpressions: 15 };
-    const stuck = await AutopilotRun.create({ status: 'running', stage: 'sync_gsc', request: body, steps });
-    expect(await recoverInterruptedRuns()).toBeGreaterThanOrEqual(1);
-    expect((await get(String(stuck._id))).stage).toBe('interrupted');
-    const done = await resume(String(stuck._id));
+    const stuck = await AutopilotRun.create({ status: 'running', stage: 'sync_gsc', request: body, steps, lease: { owner: 'frozen-invocation', until: new Date(Date.now() - 1000) } });
+    expect(await recoverInterruptedRuns([String(stuck._id)])).toBe(1);
+    await autopilotIdle();
+    const done = await get(String(stuck._id));
     expect(done.status).toBe('completed');
     expect(done.steps.every((s: any) => s.status === 'done')).toBe(true);
+    expect(done.continuations).toBe(1);
+    expect(done.summary.notes.join(' ')).toMatch(/Continued at .* in a fresh invocation/);
     await request(app).post(api(`/${'a'.repeat(24)}/resume`)).expect(404);
     await request(app).post(api('/nope/resume')).expect(400);
+  }, 240_000);
+
+  it('a reader of a run nobody is working on carries it on (no cron needed)', async () => {
+    const steps = STEP_NAMES.map((name) => ({ name, label: STEP_LABELS[name], status: 'pending', detail: null, startedAt: null, finishedAt: null }));
+    const body = { siteUrl: 'sc-domain:127.0.0.1', days: 90, top: 2, useAi: false, autoApprove: false, minImpressions: 15 };
+    const stuck = await AutopilotRun.create({ status: 'queued', stage: 'queued', request: body, steps, lease: null });
+    expect((await get(String(stuck._id))).status).toBe('queued');
+    await backgroundIdle();
+    await autopilotIdle();
+    const after = await get(String(stuck._id));
+    expect(after.status).toBe('completed');
+    expect(after.stage).toBe('awaiting_approval');
+  }, 240_000);
+
+  it('hands off before the invocation deadline and finishes in a fresh invocation, repeating nothing', async () => {
+    // first invocation: 100 s left, enough for the quick steps but not for drafting (150 s reserve); later ones: unlimited
+    let invocation = 0;
+    runtimeTest.deadline = () => (invocation++ === 0 ? Date.now() + 100_000 : Number.POSITIVE_INFINITY);
+    const sent: string[] = [];
+    continuationDeps.send = async (kind, id) => {
+      sent.push(`${kind}:${id}`);
+      return continueAutopilot(id); // what POST /internal/continue does, in-process
+    };
+    siteAuditStarts = 0;
+    try {
+      const id = await start();
+      await autopilotIdle();
+      const r = await get(id);
+      expect(r.status).toBe('completed');
+      expect(r.steps.every((s: any) => s.status === 'done')).toBe(true);
+      expect(sent).toEqual([`autopilot:${id}`]);
+      expect(r.continuations).toBe(1);
+      expect(siteAuditStarts).toBe(1); // the audit step ran once, before the hand-off
+      // one plan and one draft: the fresh invocation reused what the first one made
+      expect(await ImprovementPlan.countDocuments({ siteAuditId: r.siteAuditId })).toBe(1);
+      expect(await PageDraftDoc.countDocuments({ planId: r.planId })).toBe(1);
+      expect((await AutopilotRun.findById(id).lean())!.lease).toBeNull();
+    } finally {
+      runtimeTest.deadline = null;
+      continuationDeps.send = realSend;
+    }
+  }, 240_000);
+
+  it('does not claim a run that a live worker holds, so it is never run twice at once', async () => {
+    const id = await start({ autoApprove: false, top: 2 });
+    const before = await get(id);
+    await AutopilotRun.updateOne({ _id: id }, { $set: { status: 'running', lease: { owner: 'live-worker', until: new Date(Date.now() + 60_000) } } });
+    expect(await continueAutopilot(id)).toBe(false);
+    expect(await recoverInterruptedRuns([id])).toBe(0);
+    await request(app).post(api(`/${id}/resume`)).expect(409);
+    await autopilotIdle();
+    expect((await get(id)).steps).toEqual(before.steps);
+    await AutopilotRun.updateOne({ _id: id }, { $set: { status: 'completed', lease: null } });
   }, 240_000);
 });

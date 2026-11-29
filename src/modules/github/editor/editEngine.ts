@@ -39,6 +39,8 @@ Rules:
 const BUDGET_PER_FILE = 6000;
 const BUDGET_TOTAL = 15000;
 
+export const CODE_EDITS_OFF = 'Not applied automatically: editing code in place would send your source files to the AI provider, and this server keeps them private (AI_CODE_EDITS is off). Apply it by hand, or set AI_CODE_EDITS=true to allow it.';
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n/* … file continues … */` : s);
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 const wordsOf = (s: string) => norm(s.replace(/[*_`#>|-]+/g, ' ')).split(' ').filter((w) => w.length > 1);
@@ -120,6 +122,8 @@ export async function editPage(input: EditPageInput): Promise<PageEdit> {
 
   out.candidates = locatePages(input.paths, input.pageUrl);
   if (!out.candidates.length) return skipAll('No page file in the repository matches this URL (looked in app/ and pages/).');
+  // Data policy: literal code edits need the model to read your source files, so they stay off unless explicitly allowed.
+  if (!config.privacy.aiCodeEdits) return skipAll(CODE_EDITS_OFF);
   const top = out.candidates[0]!;
 
   const contents = new Map<string, string>();
@@ -145,7 +149,7 @@ export async function editPage(input: EditPageInput): Promise<PageEdit> {
   const provider = input.provider ?? getDraftProvider();
   if (provider.synthetic) return skipAll('The configured AI provider is the mock one, so no code edits were made.');
   try {
-    const res = await provider.generateStructuredOutput({ task: 'page_draft', system: EDIT_SYSTEM, prompt, schema: editSchema, shape: EDIT_SHAPE, maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens), temperature: 0, context: { url: input.pageUrl }, cacheable: false });
+    const res = await provider.generateStructuredOutput({ task: 'code_edit', system: EDIT_SYSTEM, prompt, schema: editSchema, shape: EDIT_SHAPE, maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens), temperature: 0, context: { url: input.pageUrl }, cacheable: false });
     out.ai = { provider: res.provider, model: res.model, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens };
     const byId = new Map(input.changes.map((c) => [c.changeId, c]));
     const seen = new Set<string>();

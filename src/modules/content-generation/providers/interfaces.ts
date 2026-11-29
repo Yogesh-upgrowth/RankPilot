@@ -18,7 +18,9 @@ export type LLMTask =
   // Agent 2 (SEO improvement strategist) reuses it for its optional content-gap analysis.
   | 'seo_strategy'
   // Module 3 (page draft generator) drafts approved recommendations as traceable changes.
-  | 'page_draft';
+  | 'page_draft'
+  // The GitHub publisher's literal code edits: sends repository source, so it is off unless AI_CODE_EDITS=true.
+  | 'code_edit';
 
 export interface LLMGenerationRequest {
   task: LLMTask;

@@ -43,6 +43,10 @@ const auditSchema = new Schema(
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null },
+    /** who is working on this job and until when (src/shared/runtime/lease.ts) */
+    lease: { type: Schema.Types.Mixed, default: null },
+    /** executions started (a re-run after an interruption counts again) */
+    attempts: { type: Number, default: 1 },
   },
   opts,
 );
@@ -70,6 +74,9 @@ const siteAuditSchema = new Schema(
     actor: { type: String, default: 'anonymous' },
     finishedAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null },
+    /** who is working on this job and until when (src/shared/runtime/lease.ts) */
+    lease: { type: Schema.Types.Mixed, default: null },
+    attempts: { type: Number, default: 1 },
   },
   opts,
 );

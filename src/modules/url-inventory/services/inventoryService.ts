@@ -9,6 +9,8 @@ import { classify } from '../engine/classify';
 import { inProperty, normalizeUrl, parseSitemap } from '../engine/sitemap';
 import { UrlInventory, type LeanDoc } from '../models';
 import type { Bucket, DiscoverBody, InventoryUrl, UrlSource } from '../types';
+import { runInBackground } from '../../../shared/runtime/background';
+import { createLeased, isUnheld, orphanFilter, releaseLease } from '../../../shared/runtime/lease';
 
 /** Replaceable in tests so nothing contacts the network. */
 export const inventoryDeps = {
@@ -46,21 +48,34 @@ export async function inventoryIdle(): Promise<void> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function startDiscovery(body: DiscoverBody, actor = 'anonymous'): Promise<string> {
-  const doc = await UrlInventory.create({ status: 'queued', request: body, actor });
+  const { doc, lease } = await createLeased<LeanDoc>(UrlInventory, { status: 'queued', request: body, actor });
   const id = String(doc._id);
-  const p = execute(id, body).catch((err) => logger.error({ err, inventoryId: id }, 'url inventory crashed')).finally(() => running.delete(id));
+  const p = runInBackground('url-inventory', async () => {
+    try {
+      await execute(id, body);
+    } catch (err) {
+      logger.error({ err, inventoryId: id }, 'url inventory crashed');
+    } finally {
+      await releaseLease(UrlInventory, id, lease);
+    }
+  }).finally(() => running.delete(id));
   running.set(id, p);
   return id;
 }
 
-export async function recoverInterruptedInventories(): Promise<number> {
-  const r = await UrlInventory.updateMany({ status: { $in: ['queued', 'running'] } }, { $set: { status: 'failed', error: { code: 'INTERRUPTED', message: 'The server restarted while this run was in progress. Start it again.' }, finishedAt: new Date() } });
+/** Runs whose worker stopped (lease expired) are marked failed so a person can start them again. */
+export async function recoverInterruptedInventories(ids?: string[]): Promise<number> {
+  const r = await UrlInventory.updateMany(
+    { ...orphanFilter(['queued', 'running']), ...(ids ? { _id: { $in: ids } } : {}) },
+    { $set: { status: 'failed', lease: null, error: { code: 'INTERRUPTED', message: 'The server stopped while this run was in progress. Start it again.' }, finishedAt: new Date() } },
+  );
   return r.modifiedCount;
 }
 
 export async function getInventory(id: string, bucket?: Bucket) {
-  const d = (await UrlInventory.findById(id).lean().catch(() => null)) as LeanDoc | null;
+  let d = (await UrlInventory.findById(id).lean().catch(() => null)) as LeanDoc | null;
   if (!d) throw new NotFoundError('URL inventory');
+  if (['queued', 'running'].includes(d.status) && isUnheld(d) && !running.has(id) && (await recoverInterruptedInventories([id]))) d = (await UrlInventory.findById(id).lean()) as LeanDoc;
   const urls = (d.urls as InventoryUrl[]).filter((u) => !bucket || u.bucket === bucket);
   return { id: String(d._id), status: d.status, progress: d.progress, summary: d.summary, notes: d.notes, urls, error: d.error ?? null };
 }

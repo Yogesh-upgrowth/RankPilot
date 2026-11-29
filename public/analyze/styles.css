@@ -66,3 +66,24 @@ details { margin-top:.75rem; color:var(--muted); } details input { display:block
 #agents summary { cursor: pointer; }
 .agents { padding-left: 1.2rem; margin: .6rem 0; }
 .agents li { margin: .45rem 0; line-height: 1.45; }
+
+/* access gate: nothing private is shown before sign-in */
+body.signed-out main > :not(#signin) { display:none !important; }
+.checks { display:grid; gap:6px; }
+.check { display:grid; grid-template-columns:22px 1fr; gap:8px; align-items:start; padding:6px 0; border-bottom:1px solid var(--line); }
+.check:last-child { border:0; }
+.check .ico { font-weight:700; text-align:center; }
+.check.ok .ico { color:var(--ok); } .check.bad .ico { color:var(--bad); } .check.warn .ico { color:var(--run); }
+.check .det { display:block; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
+.actionlist { margin:.25rem 0 0; padding-left:1.2rem; } .actionlist li { margin:.35rem 0; }
+.actionlist li.required::marker { color:var(--bad); } .actionlist li.recommended::marker { color:var(--run); }
+.pill { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); margin-right:6px; }
+.pill.ok { color:var(--ok); border-color:var(--ok); } .pill.bad { color:var(--bad); border-color:var(--bad); } .pill.run { color:var(--run); border-color:var(--run); }
+.stagebar { display:flex; flex-wrap:wrap; gap:4px; margin:.5rem 0; }
+.stagebar span { font-size:12px; padding:2px 8px; border-radius:6px; background:var(--bg); border:1px solid var(--line); color:var(--muted); }
+.stagebar span.done { color:var(--ok); border-color:var(--ok); } .stagebar span.current { color:var(--run); border-color:var(--run); font-weight:600; }
+.cycle { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:.6rem 0; }
+.cycle h4 { margin:0 0 .25rem; font-size:15px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px 16px; margin:.5rem 0; }
+.grid2 label { display:flex; flex-direction:column; gap:4px; font-size:14px; }
+@media (max-width: 520px) { .row { flex-wrap:wrap; } .row > * { max-width:100%; } }

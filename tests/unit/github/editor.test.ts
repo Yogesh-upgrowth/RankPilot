@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { config } from '../../../src/config';
 import type { LLMProvider } from '../../../src/modules/content-generation/providers/interfaces';
-import { applyOps, editPage, refuseEdit, type ChangeInput, type EditOp } from '../../../src/modules/github/editor/editEngine';
+import { applyOps, CODE_EDITS_OFF, editPage, refuseEdit, type ChangeInput, type EditOp } from '../../../src/modules/github/editor/editEngine';
 import { locatePages, matchRoute, relatedFiles, routeSegments } from '../../../src/modules/github/editor/locate';
 
 describe('finding the file that renders a URL', () => {
@@ -100,6 +101,24 @@ const fakeProvider = (data: unknown, synthetic = false): LLMProvider =>
 describe('editPage', () => {
   const paths = ['app/page.tsx', 'app/other/page.tsx'];
   const readFile = async () => FILE;
+  // these cases exercise the AI editor, which the data policy keeps off by default (it reads your source files)
+  const savedPolicy = config.privacy.aiCodeEdits;
+  beforeAll(() => { config.privacy.aiCodeEdits = true; });
+  afterAll(() => { config.privacy.aiCodeEdits = savedPolicy; });
+  it('never shows source code to the AI provider while AI_CODE_EDITS is off', async () => {
+    config.privacy.aiCodeEdits = false;
+    let called = false, read = 0;
+    const spy = { name: 'groq', model: 'm', synthetic: false, generateStructuredOutput: async () => { called = true; return {}; } } as unknown as LLMProvider;
+    try {
+      const r = await editPage({ pageUrl: 'https://x.com/', changes: [TITLE], paths, readFile: async () => { read++; return FILE; }, provider: spy });
+      expect(called).toBe(false);
+      expect(read).toBe(0);
+      expect(r.files).toEqual([]);
+      expect(r.results[0]).toMatchObject({ status: 'skipped', reason: CODE_EDITS_OFF });
+    } finally {
+      config.privacy.aiCodeEdits = true;
+    }
+  });
   it('skips every change when no file matches the URL', async () => {
     const r = await editPage({ pageUrl: 'https://x.com/missing', changes: [TITLE], paths, readFile, provider: fakeProvider({ edits: [], skipped: [] }) });
     expect(r.results[0]).toMatchObject({ status: 'skipped' });

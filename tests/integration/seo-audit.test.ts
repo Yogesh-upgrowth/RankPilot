@@ -13,7 +13,7 @@ import type { LLMProvider, LLMStructuredRequest } from '../../src/modules/conten
 import { auditAiRuntime } from '../../src/modules/seo-auditor/ai/aiAssist';
 import { GoogleSeoAudit } from '../../src/modules/seo-auditor/models';
 import { scannerDeps } from '../../src/modules/seo-auditor/scanner/pageScanner';
-import { auditQueue, recoverInterruptedAudits, runAuditToCompletion } from '../../src/modules/seo-auditor/services/auditService';
+import { auditQueue, MAX_AUDIT_ATTEMPTS, normalizeInput, recoverInterruptedAudits, runAuditToCompletion } from '../../src/modules/seo-auditor/services/auditService';
 import type { SeoAuditReport } from '../../src/modules/seo-auditor/types';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 import { startTestSite, type TestSite } from '../test-sites/server';
@@ -208,12 +208,38 @@ describe('input validation and security', () => {
     expect((await request(app).get(api(`/${queued._id}/report`))).status).toBe(409);
   });
 
-  it('marks audits interrupted by a restart as failed', async () => {
-    const stuck: any = await GoogleSeoAudit.create({ status: 'running', input: {}, submittedUrl: 'https://stuck.test/', stages: [] });
-    expect(await recoverInterruptedAudits()).toBeGreaterThanOrEqual(1);
+  it('marks an interrupted audit failed once it has used up its attempts', async () => {
+    const stuck: any = await GoogleSeoAudit.create({ status: 'running', input: {}, submittedUrl: 'https://stuck.test/', stages: [], attempts: MAX_AUDIT_ATTEMPTS, lease: { owner: 'dead-worker', until: new Date(Date.now() - 1000) } });
+    expect(await recoverInterruptedAudits([String(stuck._id)])).toBe(1);
     const after: any = await GoogleSeoAudit.findById(stuck._id).lean();
     expect(after.status).toBe('failed');
     expect(after.error.code).toBe('INTERRUPTED');
+    expect(after.lease).toBeNull();
+  });
+
+  it('runs an audit again when its worker stopped (serverless cut-off), and leaves live ones alone', async () => {
+    const url = `${site.baseUrl}/standard`;
+    const input = normalizeInput({ url }, url);
+    const orphan: any = await GoogleSeoAudit.create({ status: 'running', input, submittedUrl: url, stages: [], attempts: 1, lease: { owner: 'frozen-invocation', until: new Date(Date.now() - 1000) } });
+    const live: any = await GoogleSeoAudit.create({ status: 'running', input, submittedUrl: url, stages: [], attempts: 1, lease: { owner: 'busy-worker', until: new Date(Date.now() + 60_000) } });
+    expect(await recoverInterruptedAudits([String(orphan._id), String(live._id)])).toBe(1);
+    await auditQueue.idle();
+    const done: any = await GoogleSeoAudit.findById(orphan._id).lean();
+    expect(done.status).toBe('completed');
+    expect(done.attempts).toBe(2);
+    expect(done.lease).toBeNull();
+    expect(done.overallSeoScore).toBeGreaterThan(0);
+    const untouched: any = await GoogleSeoAudit.findById(live._id).lean();
+    expect(untouched.status).toBe('running');
+    expect(untouched.lease.owner).toBe('busy-worker');
+    await GoogleSeoAudit.deleteOne({ _id: live._id });
+  });
+
+  it('creates every audit already leased, and clears the lease when it finishes', async () => {
+    const doc = await runAuditToCompletion({ url: `${site.baseUrl}/standard` });
+    expect(doc.status).toBe('completed');
+    expect(doc.lease).toBeNull();
+    expect(doc.attempts).toBe(1);
   });
 });
 

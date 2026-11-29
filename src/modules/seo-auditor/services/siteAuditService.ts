@@ -7,7 +7,9 @@ import { GoogleSeoAudit, GoogleSeoSiteAudit, type LeanDoc } from '../models';
 import { validateAuditUrl } from '../scanner/urlValidation';
 import type { SeoAuditReport } from '../types';
 import type { PageSource, SitePage } from '../types/site';
-import { auditQueue, startAudit, type AuditRequest } from './auditService';
+import { runInBackground } from '../../../shared/runtime/background';
+import { claim, createLeased, isUnheld, leaseKeeper, orphanFilter } from '../../../shared/runtime/lease';
+import { auditQueue, recoverInterruptedAudits, startAudit, type AuditRequest } from './auditService';
 import { chooseSiteSample } from './pageSelection';
 import { summarizeSite, type PageOutcome } from './siteSummary';
 
@@ -43,10 +45,7 @@ export async function startSiteAudit(req: SiteAuditRequest, actor = 'anonymous')
   let provided: string[] = [];
   let pagesRequested: number;
   if (req.urls?.length) {
-    const checked = await Promise.all(req.urls.map((u) => validateAuditUrl(u)));
-    const unique = new Map<string, string>();
-    for (const c of checked) unique.set(normKey(c.url), c.url);
-    provided = [...unique.values()];
+    provided = await normalizeList(req.urls);
     startUrl = provided[0]!;
     mode = 'list';
     pagesRequested = provided.length;
@@ -59,24 +58,43 @@ export async function startSiteAudit(req: SiteAuditRequest, actor = 'anonymous')
   void _u;
   void _l;
   void _p;
-  const doc = await GoogleSeoSiteAudit.create({
+  const { doc } = await createLeased<LeanDoc>(GoogleSeoSiteAudit, {
     status: 'queued',
     input: { ...shared, url: req.url ?? null, urls: req.urls ?? null, pages: pagesRequested },
     startUrl,
     mode,
     pagesRequested,
     actor,
+    attempts: 1,
     expiresAt: config.audit.retentionDays > 0 ? new Date(Date.now() + config.audit.retentionDays * 86_400_000) : null,
   });
-  const id = String(doc._id);
-  const run = executeSite(id, startUrl, mode, provided, pagesRequested, shared, actor)
-    .catch(async (err) => {
+  launch(String(doc._id), () => executeSite(String(doc._id), startUrl, mode, provided, pagesRequested, shared, actor));
+  return doc;
+}
+
+/** Runs the selection-and-queue phase in the background, holding the lease until the pages are queued. */
+function launch(id: string, work: () => Promise<void>) {
+  const run = runInBackground('site-audit', async () => {
+    try {
+      await work();
+    } catch (err) {
       logger.error({ err, siteAuditId: id }, 'site audit failed');
-      await GoogleSeoSiteAudit.updateOne({ _id: id }, { $set: { status: 'failed', error: { code: 'SITE_AUDIT_FAILED', message: 'The site audit failed unexpectedly.' }, finishedAt: new Date() } });
-    })
-    .finally(() => runs.delete(id));
+      await GoogleSeoSiteAudit.updateOne({ _id: id }, { $set: { status: 'failed', lease: null, error: { code: 'SITE_AUDIT_FAILED', message: 'The site audit failed unexpectedly.' }, finishedAt: new Date() } });
+    } finally {
+      leaseKeeper.drop(GoogleSeoSiteAudit, id);
+    }
+  }).finally(() => {
+    if (runs.get(id) === run) runs.delete(id);
+  });
   runs.set(id, run);
-  return doc.toObject() as LeanDoc;
+}
+
+/** Validates every URL (SSRF rules) and removes duplicates, keeping the first spelling of each. */
+async function normalizeList(urls: string[]): Promise<string[]> {
+  const checked = await Promise.all(urls.map((u) => validateAuditUrl(u)));
+  const unique = new Map<string, string>();
+  for (const c of checked) unique.set(normKey(c.url), c.url);
+  return [...unique.values()];
 }
 
 async function executeSite(id: string, startUrl: string, mode: 'single' | 'site' | 'list', provided: string[], n: number, shared: Omit<AuditRequest, 'url'>, actor: string): Promise<void> {
@@ -108,7 +126,9 @@ async function executeSite(id: string, startUrl: string, mode: 'single' | 'site'
       pages.push({ url, source: sources[i]!, auditId: null, error: (err as Error).message });
     }
   }
-  await GoogleSeoSiteAudit.updateOne({ _id: id }, { $set: { status: 'auditing', selection, pages } });
+  // From here progress is carried by the page audits (each leased and recoverable on its own), so the site audit's
+  // own lease is released: finishing it is the idempotent refreshSite, which any reader, tick or this process may run.
+  await GoogleSeoSiteAudit.updateOne({ _id: id }, { $set: { status: 'auditing', selection, pages, lease: null } });
   await auditQueue.idle();
   await refreshSite(id);
 }
@@ -140,10 +160,63 @@ export async function refreshSite(id: string): Promise<LeanDoc> {
   return (await GoogleSeoSiteAudit.findById(id).lean()) as LeanDoc;
 }
 
-/** Site audits left mid-way by a stopped process: only the ones that never got as far as queuing pages are lost. */
-export async function recoverInterruptedSites(): Promise<number> {
-  const res = await GoogleSeoSiteAudit.updateMany({ status: { $in: ['queued', 'selecting'] } }, { $set: { status: 'failed', error: { code: 'INTERRUPTED', message: 'The server restarted before the pages were chosen. Submit it again.' }, finishedAt: new Date() } });
-  return res.modifiedCount;
+const SELECTING = ['queued', 'selecting'];
+const RERUN_WITHIN_MS = 60 * 60_000;
+const MAX_SITE_ATTEMPTS = 3;
+
+/**
+ * Site audits whose worker stopped before the pages were queued are started again (fresh ones, at most
+ * MAX_SITE_ATTEMPTS times), otherwise marked failed. Site audits already auditing need no worker of their own: their
+ * page audits recover individually and the summary is computed by refreshSite. Pass `ids` to look only at those.
+ */
+export async function recoverInterruptedSites(ids?: string[]): Promise<number> {
+  const filter = { ...orphanFilter(SELECTING), ...(ids ? { _id: { $in: ids.filter((i) => mongoose.isValidObjectId(i)) } } : {}) };
+  const orphans = (await GoogleSeoSiteAudit.find(filter, { _id: 1, attempts: 1, createdAt: 1 }).limit(50).lean()) as LeanDoc[];
+  let n = 0;
+  for (const o of orphans) {
+    const fresh = Date.now() - new Date(o.createdAt).getTime() < RERUN_WITHIN_MS;
+    if (fresh && (o.attempts ?? 1) < MAX_SITE_ATTEMPTS) {
+      const c = await claim<LeanDoc>(GoogleSeoSiteAudit, o._id, { status: { $in: SELECTING } }, { set: { status: 'queued' }, inc: { attempts: 1 } });
+      if (!c) continue;
+      const d = c.doc;
+      const { url: _u, urls, pages: _p, ...shared } = (d.input ?? {}) as SiteAuditRequest & { urls?: string[] | null };
+      void _u;
+      void _p;
+      launch(String(d._id), async () => executeSite(String(d._id), d.startUrl, d.mode, d.mode === 'list' ? await normalizeList(urls ?? []) : [], d.pagesRequested, shared, d.actor ?? 'anonymous'));
+      n++;
+      continue;
+    }
+    const r = await GoogleSeoSiteAudit.updateOne(
+      { _id: o._id, ...orphanFilter(SELECTING) },
+      { $set: { status: 'failed', lease: null, error: { code: 'INTERRUPTED', message: 'The server stopped before the pages were chosen. Submit it again.' }, finishedAt: new Date() } },
+    );
+    n += r.modifiedCount;
+  }
+  return n;
+}
+
+/**
+ * Moves a site audit forward from any instance: recovers its page audits whose worker stopped, restarts a stopped
+ * selection, and computes the summary once every page has finished. Idempotent; used by readers, autopilot and ticks.
+ */
+export async function ensureSiteProgress(id: string): Promise<LeanDoc | null> {
+  const doc = (await GoogleSeoSiteAudit.findById(id).lean()) as LeanDoc | null;
+  if (!doc) return null;
+  if (SELECTING.includes(doc.status)) {
+    if (isUnheld(doc)) await recoverInterruptedSites([id]);
+    return doc;
+  }
+  if (doc.status !== 'auditing') return doc;
+  const childIds = ((doc.pages as SitePage[]) ?? []).map((p) => p.auditId).filter(Boolean) as string[];
+  if (childIds.length) await recoverInterruptedAudits(childIds);
+  return refreshSite(id);
+}
+
+/** Site audits still auditing (tick backstop): computes summaries and recovers stopped pages. */
+export async function progressOpenSites(limit = 25): Promise<number> {
+  const open = (await GoogleSeoSiteAudit.find({ status: { $in: ['auditing', ...SELECTING] } }, { _id: 1 }).sort({ updatedAt: 1 }).limit(limit).lean()) as LeanDoc[];
+  for (const o of open) await ensureSiteProgress(String(o._id)).catch((err) => logger.warn({ err: (err as Error).message }, 'site audit progress failed'));
+  return open.length;
 }
 
 // ---------------------------------------------------------------- reads
@@ -191,7 +264,8 @@ async function serialize(doc: LeanDoc) {
 
 export async function getSiteAudit(id: string) {
   toId(id);
-  const doc = await refreshSite(id);
+  const doc = await ensureSiteProgress(id);
+  if (!doc) throw new NotFoundError('Site audit not found');
   return serialize(doc);
 }
 

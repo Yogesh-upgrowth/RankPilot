@@ -1,0 +1,51 @@
+import { logger } from '../../../shared/logger';
+import { workDeadline } from '../../../shared/runtime/background';
+import { recoverInterruptedRuns } from '../../autopilot/services/autopilotService';
+import { recoverInterruptedScans } from '../../search-gaps/services/searchGapService';
+import { recoverInterruptedAudits } from '../../seo-auditor/services/auditService';
+import { progressOpenSites, recoverInterruptedSites } from '../../seo-auditor/services/siteAuditService';
+import { advanceDueCycles, startDueCycles } from '../../seo-loop/services/loopService';
+import { recoverInterruptedInventories } from '../../url-inventory/services/inventoryService';
+import { SystemState } from '../models';
+
+export interface TickResult {
+  source: string;
+  at: string;
+  tookMs: number;
+  recovered: { audits: number; siteAudits: number; runs: number; scans: number; inventories: number };
+  siteAuditsProgressed: number;
+  cyclesStarted: number;
+  cyclesAdvanced: number;
+  errors: string[];
+}
+
+/**
+ * One pass of housekeeping, safe to run from any instance at any time (every action claims its job atomically):
+ * recover work whose worker stopped, finish site audits, start due loop cycles and advance waiting ones.
+ * Vercel Cron calls it daily; a long-running server calls it every minute; it is also cheap to call by hand.
+ */
+export async function runTick(source: string): Promise<TickResult> {
+  const started = Date.now();
+  const deadline = workDeadline();
+  const r: TickResult = { source, at: new Date().toISOString(), tookMs: 0, recovered: { audits: 0, siteAudits: 0, runs: 0, scans: 0, inventories: 0 }, siteAuditsProgressed: 0, cyclesStarted: 0, cyclesAdvanced: 0, errors: [] };
+  const step = async (name: string, f: () => Promise<void>) => {
+    try {
+      await f();
+    } catch (err) {
+      r.errors.push(`${name}: ${(err as Error).message}`.slice(0, 300));
+      logger.warn({ err: (err as Error).message, step: name }, 'tick step failed');
+    }
+  };
+  await step('audits', async () => void (r.recovered.audits = await recoverInterruptedAudits()));
+  await step('site audits', async () => void (r.recovered.siteAudits = await recoverInterruptedSites()));
+  await step('site progress', async () => void (r.siteAuditsProgressed = await progressOpenSites()));
+  await step('autopilot', async () => void (r.recovered.runs = await recoverInterruptedRuns()));
+  await step('scans', async () => void (r.recovered.scans = await recoverInterruptedScans()));
+  await step('inventories', async () => void (r.recovered.inventories = await recoverInterruptedInventories()));
+  await step('loop schedule', async () => void (r.cyclesStarted = (await startDueCycles(deadline)).length));
+  await step('loop cycles', async () => void (r.cyclesAdvanced = await advanceDueCycles(deadline)));
+  r.tookMs = Date.now() - started;
+  // record ticks that matter (cron, manual), not the every-minute housekeeping of a long-running server
+  if (source !== 'interval') await SystemState.updateOne({ key: 'tick' }, { $set: { value: r } }, { upsert: true }).catch(() => undefined);
+  return r;
+}

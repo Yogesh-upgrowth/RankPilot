@@ -11,6 +11,8 @@ import { scanPage } from '../scanner/pageScanner';
 import { validateAuditUrl } from '../scanner/urlValidation';
 import { computeScores } from '../scoring/engine';
 import { STAGES, type AiUsageSummary, type AuditInput, type AuditOptions, type ContentType, type SeoAuditReport, type StageName, type StageState } from '../types';
+import { keepAlive, runInBackground } from '../../../shared/runtime/background';
+import { claim, createLeased, isUnheld, leaseKeeper, orphanFilter, releaseLease, type Lease } from '../../../shared/runtime/lease';
 
 const STAGE_LABELS: Record<StageName, string> = {
   validating_url: 'Validating URL',
@@ -41,17 +43,23 @@ class AuditQueue {
 
   push(job: () => Promise<void>): void {
     if (this.load >= MAX_WAITING) throw new AppError(429, 'AUDIT_QUEUE_FULL', 'Too many audits are in progress. Try again shortly.');
+    let finished!: () => void;
+    const done = new Promise<void>((r) => (finished = r));
     const start = () => {
       this.running++;
       job()
         .catch((err) => logger.error({ err }, 'audit job crashed'))
         .finally(() => {
           this.running--;
+          finished();
           const next = this.waiting.shift();
           if (next) next();
           else if (this.running === 0) this.idleWaiters.splice(0).forEach((r) => r());
         });
     };
+    // On a serverless host the invocation that queued the audit stays alive until it has run (or the deadline hits;
+    // then its lease expires and recoverInterruptedAudits re-runs it elsewhere).
+    keepAlive(done);
     if (this.running < config.audit.maxConcurrent) start();
     else this.waiting.push(start);
   }
@@ -110,16 +118,23 @@ export async function startAudit(req: AuditRequest, actor = 'anonymous'): Promis
   const now = new Date();
   const stages = initialStages();
   stages[0] = { ...stages[0]!, status: 'done', startedAt: now, finishedAt: now, detail: validated.schemeAssumed ? 'Scheme omitted; https assumed' : 'URL is a public http(s) address' };
-  const doc = await GoogleSeoAudit.create({
+  const { doc, lease } = await createLeased<LeanDoc>(GoogleSeoAudit, {
     status: 'queued',
     input,
     submittedUrl: input.url,
     stages,
     actor,
+    attempts: 1,
     expiresAt: config.audit.retentionDays > 0 ? new Date(now.getTime() + config.audit.retentionDays * 86_400_000) : null,
   });
-  auditQueue.push(() => executeAudit(doc._id));
-  return doc.toObject() as LeanDoc;
+  try {
+    auditQueue.push(() => executeAudit(doc._id, lease));
+  } catch (err) {
+    await GoogleSeoAudit.deleteOne({ _id: doc._id });
+    leaseKeeper.drop(GoogleSeoAudit, doc._id);
+    throw err;
+  }
+  return doc;
 }
 
 /** Convenience for tests and scripts: start an audit and wait for it to finish. */
@@ -139,9 +154,18 @@ const safeMessage = (err: unknown): { code: string; message: string } => {
   return { code: 'AUDIT_FAILED', message: 'The audit failed unexpectedly. Check the server logs.' };
 };
 
-async function executeAudit(id: mongoose.Types.ObjectId): Promise<void> {
+async function executeAudit(id: mongoose.Types.ObjectId, lease: Lease): Promise<void> {
+  try {
+    await runAudit(id, lease);
+  } finally {
+    leaseKeeper.drop(GoogleSeoAudit, id);
+  }
+}
+
+async function runAudit(id: mongoose.Types.ObjectId, lease: Lease): Promise<void> {
   const doc = (await GoogleSeoAudit.findById(id).lean()) as LeanDoc | null;
-  if (!doc) return;
+  // gone, or another worker took it over (this one was frozen past its lease): leave it to them
+  if (!doc || doc.lease?.owner !== lease.owner) return;
   const input = doc.input as AuditInput;
   await GoogleSeoAudit.updateOne({ _id: id }, { $set: { status: 'running', startedAt: new Date() } });
   let current: StageName = 'fetching_page';
@@ -190,6 +214,7 @@ async function executeAudit(id: mongoose.Types.ObjectId): Promise<void> {
       {
         $set: {
           status: 'completed',
+          lease: null,
           finalUrl: scan.finalUrl,
           pageTitle: scan.page.seo.title,
           httpStatus: scan.statusCode,
@@ -209,14 +234,45 @@ async function executeAudit(id: mongoose.Types.ObjectId): Promise<void> {
     logger.warn({ err: (err as Error).message, auditId: String(id), stage: current }, 'audit failed');
     const e = safeMessage(err);
     await setStage(id, current, 'failed', e.message).catch(() => undefined);
-    await GoogleSeoAudit.updateOne({ _id: id }, { $set: { status: 'failed', error: e, finishedAt: new Date() } });
+    await GoogleSeoAudit.updateOne({ _id: id }, { $set: { status: 'failed', lease: null, error: e, finishedAt: new Date() } });
   }
 }
 
-/** Audits left 'queued'/'running' by a process that stopped are marked failed so they do not look stuck forever. */
-export async function recoverInterruptedAudits(): Promise<number> {
-  const res = await GoogleSeoAudit.updateMany({ status: { $in: ['queued', 'running'] } }, { $set: { status: 'failed', error: { code: 'INTERRUPTED', message: 'The server restarted while this audit was running. Submit it again.' }, finishedAt: new Date() } });
-  return res.modifiedCount;
+const ACTIVE = ['queued', 'running'];
+/** An interrupted audit is run again only while the request is fresh, and at most this many times in all. */
+const RERUN_WITHIN_MS = 60 * 60_000;
+export const MAX_AUDIT_ATTEMPTS = 3;
+
+/**
+ * Audits nobody is working on any more (their worker's lease expired: a stopped server, or a serverless invocation
+ * that hit its time limit) are run again here, at most MAX_AUDIT_ATTEMPTS times in all and only while still fresh;
+ * otherwise they are marked failed so they do not look stuck forever. Safe to call from any instance at any time:
+ * each audit is claimed atomically. Pass `ids` to look only at those audits.
+ */
+export async function recoverInterruptedAudits(ids?: string[]): Promise<number> {
+  const filter = { ...orphanFilter(ACTIVE), ...(ids ? { _id: { $in: ids.filter((i) => mongoose.isValidObjectId(i)) } } : {}) };
+  const orphans = (await GoogleSeoAudit.find(filter, { _id: 1, attempts: 1, createdAt: 1 }).limit(100).lean()) as LeanDoc[];
+  let n = 0;
+  for (const o of orphans) {
+    const fresh = Date.now() - new Date(o.createdAt).getTime() < RERUN_WITHIN_MS;
+    if (fresh && (o.attempts ?? 1) < MAX_AUDIT_ATTEMPTS) {
+      const c = await claim(GoogleSeoAudit, o._id, { status: { $in: ACTIVE } }, { set: { status: 'queued' }, inc: { attempts: 1 } });
+      if (!c) continue;
+      try {
+        auditQueue.push(() => executeAudit(o._id, c.lease));
+        n++;
+      } catch {
+        await releaseLease(GoogleSeoAudit, o._id, c.lease, true); // queue full: a later reader or tick retries
+      }
+      continue;
+    }
+    const r = await GoogleSeoAudit.updateOne(
+      { _id: o._id, ...orphanFilter(ACTIVE) },
+      { $set: { status: 'failed', lease: null, error: { code: 'INTERRUPTED', message: 'The server stopped while this audit was running and it could not be finished. Submit it again.' }, finishedAt: new Date() } },
+    );
+    n += r.modifiedCount;
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------- reads
@@ -256,6 +312,8 @@ export function serializeAudit(doc: LeanDoc, includeReport = false) {
 export async function getAudit(id: string, includeReport = false) {
   const doc = (await GoogleSeoAudit.findById(toId(id)).lean()) as LeanDoc | null;
   if (!doc) throw new NotFoundError('Audit not found');
+  // someone is watching an audit whose worker is gone: take it over now rather than at the next cron tick
+  if (ACTIVE.includes(doc.status) && isUnheld(doc)) void runInBackground('recover-audit', () => recoverInterruptedAudits([id]));
   return serializeAudit(doc, includeReport);
 }
 
