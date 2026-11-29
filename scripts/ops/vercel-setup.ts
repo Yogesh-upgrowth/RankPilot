@@ -8,7 +8,8 @@
  *      and records the day in GROQ_KEY_SET_AT (not a secret) so the status page can tell the key was replaced.
  *   3. Creates the website project's "Protection Bypass for Automation" (or reuses one) and saves it in RankPilot as
  *      SITE_PREVIEW_BYPASS_SECRET (Sensitive), so the closed loop can open protected previews before it merges.
- *   4. If the project does not expose Vercel's system variables, saves its repository id and production branch
+ *   4. Optionally adds GitHub logins to ADMIN_GITHUB_LOGINS (the people allowed to sign in to RankPilot; not a secret).
+ *      If the project does not expose Vercel's system variables, saves its repository id and production branch
  *      (TICK_OIDC_REPOSITORY_ID, TICK_OIDC_BRANCH; not secrets) so RankPilot can recognise its own heartbeat.
  *   5. Finds every other Vercel project that deploys this same repository, in every Vercel account and team the token
  *      can see, and offers to delete each one that has no custom domain (you type its name to confirm each).
@@ -44,6 +45,8 @@ export interface PlanInput {
   /** other projects that deploy the same repository and have no custom domain, in any scope the token can see */
   duplicates: Duplicate[];
   replaceGroqKey: boolean;
+  /** GitHub logins to add to ADMIN_GITHUB_LOGINS (the people allowed to sign in) */
+  allowLogins?: string[];
   /** RankPilot's own repository, for the heartbeat check; it only needs saving when Vercel does not expose it */
   heartbeat?: { exposesSystemEnvs: boolean; repoId: string | null; branch: string } | null;
 }
@@ -61,6 +64,7 @@ export type Step =
   | { kind: 'replace_groq' }
   | { kind: 'preview_bypass'; website: string; reuse: boolean }
   | { kind: 'heartbeat_repo'; repoId: string; branch: string }
+  | { kind: 'allow_logins'; logins: string[] }
   | { kind: 'delete_duplicate'; project: Duplicate };
 
 /** The changes to make, from what the projects look like now. Pure: unit-tested. */
@@ -77,6 +81,7 @@ export function planSetup(i: PlanInput): Step[] {
   if (i.replaceGroqKey) steps.push({ kind: 'replace_groq' });
   const hasBypass = i.envs.some((e) => e.key === 'SITE_PREVIEW_BYPASS_SECRET');
   if (i.website?.protectedPreviews && !hasBypass) steps.push({ kind: 'preview_bypass', website: i.website.name, reuse: i.website.bypassCount > 0 });
+  if (i.allowLogins?.length) steps.push({ kind: 'allow_logins', logins: i.allowLogins });
   const h = i.heartbeat;
   if (h && !h.exposesSystemEnvs && h.repoId && !i.envs.some((e) => e.key === 'TICK_OIDC_REPOSITORY_ID')) steps.push({ kind: 'heartbeat_repo', repoId: h.repoId, branch: h.branch });
   for (const d of i.duplicates) steps.push({ kind: 'delete_duplicate', project: d });
@@ -91,6 +96,8 @@ export function describeStep(s: Step): string {
       return 'Replace GROQ_API_KEY with your new Groq key (Sensitive), and record today in GROQ_KEY_SET_AT';
     case 'preview_bypass':
       return `${s.reuse ? 'Use the existing' : 'Create a'} Protection Bypass for Automation on "${s.website}" and save it as SITE_PREVIEW_BYPASS_SECRET (Sensitive)`;
+    case 'allow_logins':
+      return `Allow ${s.logins.join(', ')} to sign in to RankPilot (added to ADMIN_GITHUB_LOGINS)`;
     case 'heartbeat_repo':
       return `Save the repository id (${s.repoId}) and production branch (${s.branch}) so the heartbeat is recognised`;
     case 'delete_duplicate':
@@ -153,10 +160,25 @@ async function upsertSensitive(api: Api, projectId: string, key: string, value: 
   await api.post(`/v10/projects/${enc(projectId)}/env?upsert=true`, { key, value, type: 'sensitive', target });
 }
 
-/** An ordinary setting (not a secret). */
-async function upsertSetting(api: Api, projectId: string, key: string, value: string, target: string[]): Promise<void> {
-  await api.post(`/v10/projects/${enc(projectId)}/env?upsert=true`, { key, value, type: 'encrypted', target });
+/**
+ * Saves a variable: an existing one is edited in place (value, type and targets; Vercel allows changing the type),
+ * a new one is created. If the edit is refused, it is overwritten instead. Nothing is ever deleted first.
+ */
+async function saveVar(api: Api, projectId: string, envs: EnvVar[], key: string, value: string, type: 'sensitive' | 'encrypted', target: string[]): Promise<void> {
+  const cur = envs.find((e) => e.key === key && !e.gitBranch);
+  if (cur) {
+    try {
+      await api.patch(`/v9/projects/${enc(projectId)}/env/${enc(cur.id)}`, { key, type, value, target });
+      return;
+    } catch {
+      // fall through to the overwrite
+    }
+  }
+  await api.post(`/v10/projects/${enc(projectId)}/env?upsert=true`, { key, value, type, target });
 }
+
+/** An ordinary setting (not a secret). */
+const upsertSetting = (api: Api, projectId: string, key: string, value: string, target: string[], envs: EnvVar[] = []) => saveVar(api, projectId, envs, key, value, 'encrypted', target);
 
 async function makeSensitive(api: Api, projectId: string, s: Extract<Step, { kind: 'make_sensitive' }>): Promise<void> {
   const cur = await api.get<{ value?: string }>(`/v1/projects/${enc(projectId)}/env/${enc(s.id)}`);
@@ -169,6 +191,23 @@ async function makeSensitive(api: Api, projectId: string, s: Extract<Step, { kin
     // leave production without the variable. If both fail, the variable stays exactly as it was.
     await upsertSensitive(api, projectId, s.key, value, s.target);
   }
+}
+
+/** A GitHub login: letters, digits and single hyphens, at most 39 characters. */
+export const isGithubLogin = (s: string) => /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(s);
+
+/** Adds logins to ADMIN_GITHUB_LOGINS, keeping everyone already on it (compared without case). */
+export function mergeLogins(current: string, add: string[]): string {
+  const list = current.split(',').map((x) => x.trim()).filter(Boolean);
+  for (const l of add) if (!list.some((x) => x.toLowerCase() === l.toLowerCase())) list.push(l);
+  return list.join(',');
+}
+
+async function allowLogins(api: Api, projectId: string, envs: EnvVar[], logins: string[]): Promise<void> {
+  const cur = envs.find((e) => e.key === 'ADMIN_GITHUB_LOGINS');
+  if (!cur) return upsertSetting(api, projectId, 'ADMIN_GITHUB_LOGINS', mergeLogins('', logins), ['production', 'preview'], envs);
+  const value = (await api.get<{ value?: string }>(`/v1/projects/${enc(projectId)}/env/${enc(cur.id)}`)).value ?? '';
+  await api.patch(`/v9/projects/${enc(projectId)}/env/${enc(cur.id)}`, { key: cur.key, type: cur.type === 'sensitive' ? 'sensitive' : 'encrypted', value: mergeLogins(value, logins), target: cur.target });
 }
 
 /** The website's automation bypass: an existing one, or a new one. Never printed. */
@@ -225,17 +264,44 @@ async function checkGroqKey(key: string, fetchImpl: typeof fetch = fetch): Promi
 
 // ------------------------------------------------------------------------------------------------------ prompts
 
+// One reader for the whole run, with a queue: answers typed, pasted or piped ahead wait for their question instead of
+// being dropped. When the input ends, every remaining question gets an empty answer (which changes nothing).
+let rl: readline.Interface | null = null;
+let muted = false;
+let ended = false;
+const ahead: string[] = [];
+const waiting: ((line: string) => void)[] = [];
+
+function reader(): readline.Interface {
+  if (rl) return rl;
+  rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) });
+  rl.setPrompt('');
+  rl.on('line', (line) => (waiting.length ? waiting.shift()!(line) : ahead.push(line)));
+  rl.on('close', () => {
+    ended = true;
+    while (waiting.length) waiting.shift()!('');
+  });
+  const r = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WritableStream };
+  const write = r._writeToOutput.bind(rl);
+  // while a hidden answer is typed, echo a star per keystroke instead of the characters
+  r._writeToOutput = (s: string) => (muted ? (s === '\r\n' || s === '\n' ? undefined : r.output.write('*')) : write(s));
+  return rl;
+}
+
 function ask(question: string, hidden = false): Promise<string> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  if (hidden) {
-    const r = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WritableStream };
-    r._writeToOutput = (s: string) => {
-      if (s.includes(question)) r.output.write(s);
-      else if (s === '\r\n' || s === '\n') r.output.write(s);
-      else r.output.write('*');
-    };
-  }
-  return new Promise((resolve) => rl.question(question, (a) => { rl.close(); if (hidden) process.stdout.write('\n'); resolve(a.trim()); }));
+  reader();
+  process.stdout.write(question);
+  muted = hidden;
+  const answer = (line: string) => {
+    if (hidden) {
+      muted = false;
+      process.stdout.write('\n');
+    }
+    return line.trim();
+  };
+  if (ahead.length) return Promise.resolve(answer(ahead.shift()!));
+  if (ended) return Promise.resolve(answer(''));
+  return new Promise((resolve) => waiting.push((line) => resolve(answer(line))));
 }
 
 // ------------------------------------------------------------------------------------------------------ main
@@ -269,16 +335,20 @@ async function main(): Promise<void> {
     if (ok === false) throw new Error('Groq rejected that key. Nothing was changed.');
     console.log(ok ? 'Groq accepted the key.' : 'Groq could not be reached to check the key; it will be saved anyway.');
   }
+  const loginsIn = (await ask('GitHub logins to allow into RankPilot, comma separated (e.g. a new teammate), or press Enter to skip: ')).split(',').map((x) => x.trim()).filter(Boolean);
+  const badLogin = loginsIn.find((l) => !isGithubLogin(l));
+  if (badLogin) throw new Error(`"${badLogin}" is not a GitHub login. Nothing was changed.`);
   const steps = planSetup({
     envs,
     website: web ? { name: web.name, protectedPreviews: Boolean(web.ssoProtection || web.passwordProtection), bypassCount: Object.values(web.protectionBypass ?? {}).filter((v) => v.scope === 'automation-bypass').length } : null,
     duplicates: dups.deletable,
     replaceGroqKey: Boolean(groq),
+    allowLogins: loginsIn,
     heartbeat: rp.link?.type === 'github' ? { exposesSystemEnvs: rp.autoExposeSystemEnvs !== false, repoId: rp.link.repoId != null ? String(rp.link.repoId) : null, branch: rp.link.productionBranch || 'main' } : null,
   });
   if (!web) console.log(`(The website project "${process.env.WEBSITE_PROJECT ?? 'homz-realtor'}" was not found, so the preview bypass is skipped.)`);
   for (const k of dups.kept) console.log(`(Also deploys this repository, kept because it has a custom domain: ${k}.)`);
-  console.log(`(Checked ${dups.scopes} Vercel account${dups.scopes === 1 ? '' : 's'}/teams for other projects that deploy this repository. Projects in accounts this token cannot see are not checked: the Vercel comment on each pull request lists every project that builds it.)`);
+  console.log(`(Looked for other projects that deploy this repository in ${dups.scopes} Vercel account${dups.scopes === 1 ? '' : 's'} or team${dups.scopes === 1 ? '' : 's'} this token can read. Accounts it cannot read are not checked: the Vercel comment on each pull request lists every project that builds it.)`);
   if (!steps.length) {
     console.log('Nothing to do: every secret is already Sensitive, the preview bypass is set and the heartbeat is recognised.');
     return;
@@ -298,13 +368,15 @@ async function main(): Promise<void> {
     try {
       if (s.kind === 'make_sensitive') await makeSensitive(api, rp.id, s);
       else if (s.kind === 'replace_groq') {
-        await upsertSensitive(api, rp.id, 'GROQ_API_KEY', groq, ['production', 'preview']);
-        await upsertSetting(api, rp.id, 'GROQ_KEY_SET_AT', new Date().toISOString().slice(0, 10), ['production', 'preview']);
+        await saveVar(api, rp.id, envs, 'GROQ_API_KEY', groq, 'sensitive', ['production', 'preview']);
+        await upsertSetting(api, rp.id, 'GROQ_KEY_SET_AT', new Date().toISOString().slice(0, 10), ['production', 'preview'], envs);
+      } else if (s.kind === 'allow_logins') {
+        await allowLogins(api, rp.id, envs, s.logins);
       } else if (s.kind === 'heartbeat_repo') {
-        await upsertSetting(api, rp.id, 'TICK_OIDC_REPOSITORY_ID', s.repoId, ['production', 'preview']);
-        await upsertSetting(api, rp.id, 'TICK_OIDC_BRANCH', s.branch, ['production', 'preview']);
+        await upsertSetting(api, rp.id, 'TICK_OIDC_REPOSITORY_ID', s.repoId, ['production', 'preview'], envs);
+        await upsertSetting(api, rp.id, 'TICK_OIDC_BRANCH', s.branch, ['production', 'preview'], envs);
       }
-      else if (s.kind === 'preview_bypass') await upsertSensitive(api, rp.id, 'SITE_PREVIEW_BYPASS_SECRET', await previewBypass(api, web!), ['production']);
+      else if (s.kind === 'preview_bypass') await saveVar(api, rp.id, envs, 'SITE_PREVIEW_BYPASS_SECRET', await previewBypass(api, web!), 'sensitive', ['production']);
       else if (s.kind === 'delete_duplicate') {
         if ((await ask(`Type ${s.project.name} to delete that project in ${s.project.scope} (Enter to keep it): `)) !== s.project.name) {
           console.log(`  kept "${s.project.name}"`);
@@ -332,8 +404,10 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[1] && /vercel-setup\.[cm]?[jt]s$/.test(process.argv[1])) {
-  main().catch((e) => {
-    console.error(`Stopped: ${(e as Error).message}`);
-    process.exitCode = 1;
-  });
+  main()
+    .catch((e) => {
+      console.error(`Stopped: ${(e as Error).message}`);
+      process.exitCode = 1;
+    })
+    .finally(() => rl?.close());
 }

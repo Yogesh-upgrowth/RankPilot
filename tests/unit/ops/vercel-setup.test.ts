@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStep, findDuplicates, planSetup, vercelApi, type EnvVar, type Project } from '../../../scripts/ops/vercel-setup';
+import { describeStep, findDuplicates, isGithubLogin, mergeLogins, planSetup, vercelApi, type EnvVar, type Project } from '../../../scripts/ops/vercel-setup';
 
 const env = (key: string, type: string, target = ['production', 'preview']): EnvVar => ({ id: `id-${key}`, key, type, target });
 
@@ -42,6 +42,13 @@ describe('Vercel setup plan', () => {
     expect(planSetup({ envs: [flagged, env('PUBLIC_BASE_URL', 'encrypted')], website: null, duplicates: [], replaceGroqKey: false })).toEqual([
       { kind: 'make_sensitive', key: 'THIRD_PARTY_TOKEN', id: 'id-THIRD_PARTY_TOKEN', target: ['production', 'preview'] },
     ]);
+  });
+  it('adds sign-in logins without dropping anyone already allowed', () => {
+    expect(planSetup({ envs: [], website: null, duplicates: [], replaceGroqKey: false, allowLogins: ['New-Mate'] })).toEqual([{ kind: 'allow_logins', logins: ['New-Mate'] }]);
+    expect(mergeLogins('Owner, other', ['new-mate', 'OWNER'])).toBe('Owner,other,new-mate');
+    expect(mergeLogins('', ['a'])).toBe('a');
+    expect(['MD-INTEKHAB-ALAM', 'a', 'a-b-c'].every(isGithubLogin)).toBe(true);
+    expect(['-a', 'a-', 'a--b', 'a b', 'a,b', 'x'.repeat(40), ''].some(isGithubLogin)).toBe(false);
   });
   it('drops the development target (Sensitive variables cannot have it) and skips what is already done', () => {
     const steps = planSetup({ envs: [env('MONGODB_URI', 'encrypted', ['production', 'preview', 'development']), env('SITE_PREVIEW_BYPASS_SECRET', 'sensitive', ['production'])], website: { name: 'w', protectedPreviews: true, bypassCount: 1 }, duplicates: [], replaceGroqKey: false });

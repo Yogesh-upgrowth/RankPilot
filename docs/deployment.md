@@ -15,6 +15,7 @@ letter (A to E, as in the pull request that added it), each checked by the serve
   first), and records the day in `GROQ_KEY_SET_AT`;
 * creates the website project's **Protection Bypass for Automation** (or reuses one) and saves it as
   `SITE_PREVIEW_BYPASS_SECRET` (Sensitive);
+* adds GitHub logins you type to `ADMIN_GITHUB_LOGINS`, so a new teammate can sign in (everyone already on it stays);
 * if the project does not expose Vercel's system variables, saves its repository id and production branch for the
   heartbeat (`TICK_OIDC_REPOSITORY_ID`, `TICK_OIDC_BRANCH`);
 * finds every other Vercel project that deploys this same repository, in every Vercel account and team the token can
