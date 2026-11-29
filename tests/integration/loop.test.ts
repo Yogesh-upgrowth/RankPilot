@@ -73,6 +73,13 @@ vi.mock('../../src/modules/github/services/prService', async (orig) => ({
   },
 }));
 
+// the preview deployment of every pull request shows the change (preview failures are covered in approvals.test.ts)
+vi.mock('../../src/modules/github/services/previewService', async (orig) => ({
+  ...(await orig<any>()),
+  findPreview: async () => ({ state: 'ready', url: 'https://site-git-x.vercel.app', environment: 'Preview' }),
+  verifyPreview: async () => ({ status: 'passed', url: 'https://site-git-x.vercel.app', pages: [], note: 'All changed pages show the new title and description on the preview.' }),
+}));
+
 import { createApp } from '../../src/app';
 import { config } from '../../src/config';
 import { autopilotIdle } from '../../src/modules/autopilot/services/autopilotService';

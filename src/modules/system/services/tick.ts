@@ -1,5 +1,6 @@
+import { drainJobs, type DrainResult } from '../../../shared/jobs/queue';
 import { logger } from '../../../shared/logger';
-import { workDeadline } from '../../../shared/runtime/background';
+import { hasTime, workDeadline } from '../../../shared/runtime/background';
 import { recoverInterruptedRuns } from '../../autopilot/services/autopilotService';
 import { recoverInterruptedScans } from '../../search-gaps/services/searchGapService';
 import { recoverInterruptedAudits } from '../../seo-auditor/services/auditService';
@@ -7,6 +8,7 @@ import { progressOpenSites, recoverInterruptedSites } from '../../seo-auditor/se
 import { advanceDueCycles, startDueCycles } from '../../seo-loop/services/loopService';
 import { recoverInterruptedInventories } from '../../url-inventory/services/inventoryService';
 import { SystemState } from '../models';
+import { enqueueSchedules } from './schedules';
 
 export interface TickResult {
   source: string;
@@ -16,18 +18,24 @@ export interface TickResult {
   siteAuditsProgressed: number;
   cyclesStarted: number;
   cyclesAdvanced: number;
+  /** scheduled jobs added to the queue by this tick */
+  scheduled: number;
+  /** what the job queue ran in this tick */
+  jobs: DrainResult | null;
   errors: string[];
 }
 
 /**
  * One pass of housekeeping, safe to run from any instance at any time (every action claims its job atomically):
- * recover work whose worker stopped, finish site audits, start due loop cycles and advance waiting ones.
- * Vercel Cron calls it daily; a long-running server calls it every minute; it is also cheap to call by hand.
+ * recover work whose worker stopped, finish site audits, start due loop cycles and advance waiting ones, add the
+ * scheduled jobs that are due, and run queued jobs until the time budget is spent.
+ * Vercel Cron calls it daily, the GitHub Actions heartbeat every 15 minutes, the always-on worker and a long-running
+ * server every minute; it is also cheap to call by hand.
  */
 export async function runTick(source: string): Promise<TickResult> {
   const started = Date.now();
   const deadline = workDeadline();
-  const r: TickResult = { source, at: new Date().toISOString(), tookMs: 0, recovered: { audits: 0, siteAudits: 0, runs: 0, scans: 0, inventories: 0 }, siteAuditsProgressed: 0, cyclesStarted: 0, cyclesAdvanced: 0, errors: [] };
+  const r: TickResult = { source, at: new Date().toISOString(), tookMs: 0, recovered: { audits: 0, siteAudits: 0, runs: 0, scans: 0, inventories: 0 }, siteAuditsProgressed: 0, cyclesStarted: 0, cyclesAdvanced: 0, scheduled: 0, jobs: null, errors: [] };
   const step = async (name: string, f: () => Promise<void>) => {
     try {
       await f();
@@ -44,6 +52,9 @@ export async function runTick(source: string): Promise<TickResult> {
   await step('inventories', async () => void (r.recovered.inventories = await recoverInterruptedInventories()));
   await step('loop schedule', async () => void (r.cyclesStarted = (await startDueCycles(deadline)).length));
   await step('loop cycles', async () => void (r.cyclesAdvanced = await advanceDueCycles(deadline)));
+  // scheduled work goes through the durable job queue; the loop above always comes first
+  await step('schedules', async () => void (r.scheduled = await enqueueSchedules()));
+  if (hasTime(deadline, 30_000)) await step('jobs', async () => void (r.jobs = await drainJobs({ deadline })));
   r.tookMs = Date.now() - started;
   // record ticks that matter (cron, manual), not the every-minute housekeeping of a long-running server
   if (source !== 'interval') await SystemState.updateOne({ key: 'tick' }, { $set: { value: r } }, { upsert: true }).catch(() => undefined);

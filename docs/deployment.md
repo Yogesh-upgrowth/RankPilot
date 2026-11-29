@@ -30,7 +30,16 @@ can call the API from a browser, and cookie-authenticated writes from another si
 client. The sign-in state is stored in MongoDB (one-time, 10 minutes), so it works on any number of instances.
 
 **GitHub App.** See `docs/github-app-setup.md`. Its callback URL list must include `PUBLIC_BASE_URL/api/v1/github/callback`.
-For the loop's automatic merge, also grant read access to **Commit statuses** and **Checks**.
+For the loop's automatic merge, also grant read access to **Commit statuses**, **Checks** and **Deployments** (the
+preview check), then accept the new permissions on the installation.
+
+**Preview check.** If the website's Vercel previews are protected (Vercel's default), set `SITE_PREVIEW_BYPASS_SECRET` to
+the website project's "Protection Bypass for Automation" secret (Vercel, the website project, Settings, Deployment
+Protection), as a Sensitive variable. It is sent only to https hosts on `SITE_PREVIEW_HOSTS` (default `vercel.app`).
+Without it, automatic merges wait for a person whenever the preview refuses access.
+
+**Discovery.** `INVENTORY_DAILY_INSPECTIONS` (default 1500, at most Google's 2000 per property per day),
+`OPPORTUNITY_MAX_NEW_PAGES` (default 5 per weekly refresh), `HOMZ_FEED_BASE` (the website's public listings feed).
 
 **AI (Groq).** `CONTENT_AI_PROVIDER=groq`, `GROQ_API_KEY` from **your own** Groq account (console.groq.com, API Keys), and
 `GROQ_MODEL`. The status page checks the key and lists the models it can use (by reading the model list; no prompt is sent).
@@ -49,8 +58,12 @@ What can leave the server is decided in one place (`src/shared/security/egress.t
 * Logs keep only method, path and status: no headers, cookies, query strings (OAuth codes) or keys.
 * API responses are `Cache-Control: no-store`.
 
-The other outbound connections are your own site (audits), Google Search Console (read-only scope), GitHub (the
-repository you chose) and, only if you configure them, Firecrawl, DataForSEO and PageSpeed Insights.
+* Text RankPilot proposes that states a price, a listing count, a RERA number or status, a distance, a return or a possession date is
+  never published until a person approves it (`docs/content-quality.md`).
+
+The other outbound connections are your own site (audits; its public listings feed for new-page supply, read only; its
+preview deployments before an automatic merge), Google Search Console (read-only scope), GitHub (the repository you
+chose) and, only if you configure them, Firecrawl, DataForSEO and PageSpeed Insights.
 
 ## 4. Durable background work
 
@@ -66,20 +79,39 @@ RankPilot is built for that:
 * A stopped audit is re-run (at most 3 times, within an hour); a stopped autopilot run is continued (within 24 hours,
   at most 20 hand-offs); older ones are marked interrupted and can be resumed by hand.
 
-## 5. Search Console token expiry (Google Cloud)
+## 5. Scheduled work: the job queue, the heartbeat and the always-on worker
+
+Scheduled and long work runs through a durable job queue in MongoDB (`src/shared/jobs/queue.ts`): idempotent per key,
+claimed with a lease, retried with backoff, rescheduled when not ready, and kept 30 days for the status page. Redis is not
+needed. Every tick adds the jobs that are due (`src/modules/system/services/schedules.ts`) and runs queued jobs until its
+time budget is spent. Something has to call the tick:
+
+| Option | How often | Set up |
+|---|---|---|
+| Vercel Cron (`vercel.json`) | daily (Hobby plan) | nothing: `CRON_SECRET` is enough |
+| **GitHub Actions heartbeat** (`.github/workflows/heartbeat.yml`) | every 15 minutes | repository secrets `RANKPILOT_URL` (e.g. `https://rankpilot-inky.vercel.app`) and `RANKPILOT_CRON_SECRET` (the same value as `CRON_SECRET`). Only the HTTP status is logged. |
+| **Always-on worker** (`npm run worker`, `node dist/worker.js` in the Docker image) | every minute (`WORKER_TICK_SECONDS`) | any host that keeps a process alive: Render (`render.yaml`, a background worker), Railway or Fly.io (the `Dockerfile` with the command `node dist/worker.js`), a VM. Same `MONGODB_URI` and secrets as the web app; it opens no port. |
+| Long-running server (`npm start`) | every minute | instead of Vercel |
+
+All of them can run at once: every action claims its work atomically, so nothing runs twice.
+
+## 6. Search Console token expiry (Google Cloud)
 
 While the Google OAuth app is in **Testing**, Google ends the sign-in after 7 days, and the loop stops until someone
 reconnects. To avoid that: Google Cloud console, APIs and Services, OAuth consent screen, **Publish app**. The scope is
 read-only (`webmasters.readonly`).
 
-## 6. Your site and the scanner
+## 7. Your site and the scanner
 
 If your site's firewall or CDN blocks bot-style requests, allowlist `RankPilotBot` there, or rely on the verified-site
 browser fallback (`CRAWL_BROWSER_UA_FALLBACK=verified`).
 
-## 7. Before you rely on it
+## 8. Before you rely on it
 
 * MongoDB backups.
 * The System status card shows no "Required" item.
 * The Google OAuth app is published, and the GitHub App is installed on your website's repository.
 * You merged the loop's first pull request yourself (it installs the hook), after previewing the pages.
+* For new pages: you merged the first hubs pull request yourself (it installs the hub hook), after opening each hub on
+  the preview.
+* The heartbeat or the worker runs, so the queue moves more often than once a day.

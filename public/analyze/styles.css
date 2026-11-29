@@ -87,3 +87,17 @@ body.signed-out main > :not(#signin) { display:none !important; }
 .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px 16px; margin:.5rem 0; }
 .grid2 label { display:flex; flex-direction:column; gap:4px; font-size:14px; }
 @media (max-width: 520px) { .row { flex-wrap:wrap; } .row > * { max-width:100%; } }
+
+/* approvals, opportunities, inventory, quality */
+.claim { background:color-mix(in srgb, var(--run) 22%, transparent); border-radius:4px; padding:0 3px; font-weight:600; }
+.item { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:.6rem 0; }
+.item h4 { margin:0 0 .25rem; font-size:15px; overflow-wrap:anywhere; }
+.item p { margin:.3rem 0; }
+.ground { font-size:13px; margin:.2rem 0; } .ground.grounded { color:var(--ok); } .ground.not_found, .ground.qualifier_dropped { color:var(--bad); } .ground.vague { color:var(--run); }
+table.mini { width:100%; border-collapse:collapse; font-size:14px; margin:.4rem 0; }
+table.mini th, table.mini td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+table.mini td.n { text-align:right; font-variant-numeric:tabular-nums; }
+.scorebar { display:inline-block; width:90px; height:8px; background:var(--line); border-radius:4px; overflow:hidden; vertical-align:middle; margin-right:6px; }
+.scorebar span { display:block; height:100%; background:var(--accent); }
+.dim { display:grid; grid-template-columns:minmax(120px, 1fr) 100px 40px; gap:6px; align-items:center; font-size:13px; }
+@media (max-width:520px) { table.mini { font-size:12px; } .dim { grid-template-columns:1fr 70px 34px; } }

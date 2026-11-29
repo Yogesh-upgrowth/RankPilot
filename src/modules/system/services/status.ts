@@ -7,7 +7,11 @@ import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
 import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
 import { getStatus as gscStatus } from '../../search-console/services/gscService';
+import { queueStats } from '../../../shared/jobs/queue';
+import { Approval } from '../../approvals/models';
+import { Opportunity } from '../../opportunities/models';
 import { SeoLoop } from '../../seo-loop/models';
+import { InventorySite } from '../../url-inventory/models';
 import { SystemState } from '../models';
 
 /**
@@ -84,7 +88,7 @@ async function checkGithub() {
       configured: true as const,
       slug: app.slug,
       installUrl: `https://github.com/apps/${app.slug}/installations/new`,
-      permissions: { contents: p.contents ?? null, pullRequests: p.pull_requests ?? null, statuses: p.statuses ?? null, checks: p.checks ?? null },
+      permissions: { contents: p.contents ?? null, pullRequests: p.pull_requests ?? null, statuses: p.statuses ?? null, checks: p.checks ?? null, deployments: p.deployments ?? null },
       installations: inst.map((i) => ({ id: i.id, account: i.account?.login ?? '', repositorySelection: i.repository_selection ?? 'selected' })),
     };
   } catch (e) {
@@ -96,13 +100,17 @@ export async function buildStatus(req: Request) {
   const a = authenticate(req);
   const dbStart = Date.now();
   const dbOk = await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false);
-  const [gsc, github, ai, tick, egress, loops] = await Promise.all([
+  const [gsc, github, ai, tick, egress, loops, jobs, approvals, inventories, opportunities] = await Promise.all([
     gscStatus().catch((e) => ({ error: (e as Error).message })),
     checkGithub(),
     checkAi(),
     SystemState.findOne({ key: 'tick' }).lean().then((d) => d as { value?: Record<string, unknown>; updatedAt?: Date } | null).catch(() => null),
     egressSummary(7).catch(() => null),
-    SeoLoop.find({}, { siteUrl: 1, enabled: 1, nextRunAt: 1, github: 1, autoMerge: 1 }).lean().catch(() => []),
+    SeoLoop.find({}, { siteUrl: 1, enabled: 1, nextRunAt: 1, github: 1, autoMerge: 1, previewCheck: 1, discovery: 1 }).lean().catch(() => []),
+    queueStats().catch(() => null),
+    Approval.countDocuments({ status: 'pending' }).catch(() => 0),
+    InventorySite.find({}, { siteUrl: 1, lastRunAt: 1, summary: 1, quota: 1 }).lean().catch(() => []),
+    Opportunity.aggregate([{ $match: { status: { $in: ['open', 'accepted', 'in_review'] } } }, { $group: { _id: '$kind', n: { $sum: 1 } } }]).catch(() => []),
   ]);
   const actions: Action[] = [];
   const mode = accessMode();
@@ -116,6 +124,7 @@ export async function buildStatus(req: Request) {
   if (!github.configured) actions.push({ severity: 'required', text: 'GitHub is not configured, so the loop cannot open pull requests.' });
   else if ('permissions' in github && github.permissions) {
     if (!github.permissions.statuses || !github.permissions.checks) actions.push({ severity: 'recommended', text: 'For automatic merging, give the GitHub App read access to "Commit statuses" and "Checks" (GitHub > Settings > Developer settings > GitHub Apps > Permissions), then accept the new permissions on the installation.' });
+    if (!github.permissions.deployments) actions.push({ severity: 'recommended', text: 'For the preview check before an automatic merge, give the GitHub App read access to "Deployments" (same Permissions page), then accept it on the installation.' });
     if (!github.installations?.length) actions.push({ severity: 'required', text: `Install the GitHub App on your website's repository: ${github.installUrl}` });
   }
   if (ai.provider !== 'mock' && (!ai.configured || ai.keyAccepted === false || ai.modelAvailable === false)) actions.push({ severity: 'recommended', text: `AI writing is not ready: ${ai.note ?? 'set the API key and model'}. Rules-only drafting still works.` });
@@ -123,6 +132,11 @@ export async function buildStatus(req: Request) {
   if (config.deployed && config.github.publicBaseSource !== 'PUBLIC_BASE_URL') actions.push({ severity: 'recommended', text: `PUBLIC_BASE_URL is ${config.github.publicBaseSource === 'vercel' ? "missing or points at localhost, so Vercel's own address is used" : 'not set'}: set it to ${config.github.publicBaseUrl}.` });
   if (github.configured) actions.push({ severity: 'recommended', text: `The GitHub App's callback URL list must include ${config.github.publicBaseUrl}/api/v1/github/callback (GitHub > Settings > Developer settings > GitHub Apps > your app > General).` });
   if (!(loops as unknown[]).length) actions.push({ severity: 'recommended', text: 'Set up the closed loop (below) so RankPilot improves the site every week on its own.' });
+  const autoMergeLoops = (loops as { autoMerge?: boolean; previewCheck?: boolean }[]).filter((l) => l.autoMerge && l.previewCheck !== false);
+  if (autoMergeLoops.length && !config.preview.bypassSecret) actions.push({ severity: 'recommended', text: 'Automatic merging opens each pull request\'s preview first. If your website\'s Vercel previews are protected (the default), set SITE_PREVIEW_BYPASS_SECRET to that project\'s "Protection Bypass for Automation" secret (Vercel > website project > Settings > Deployment Protection), as a Sensitive variable.' });
+  if ((approvals as number) > 0) actions.push({ severity: 'recommended', text: `${approvals} change${approvals === 1 ? '' : 's'} with a price, RERA number or distance wait${approvals === 1 ? 's' : ''} for your approval (Approvals, below).` });
+  const lastTickAt = tick?.updatedAt ? new Date(tick.updatedAt).getTime() : 0;
+  if (config.runtime.onVercel && Date.now() - lastTickAt > 3 * 3600_000) actions.push({ severity: 'recommended', text: 'Vercel Cron runs the schedule once a day. For the job queue, the loop and the URL inventory to move every 15 minutes, enable the GitHub Actions heartbeat (.github/workflows/heartbeat.yml: set the RANKPILOT_URL and RANKPILOT_CRON_SECRET repository secrets) or run the always-on worker (docs/deployment.md).' });
   const target = selfTarget();
   return {
     generatedAt: new Date().toISOString(),
@@ -132,11 +146,19 @@ export async function buildStatus(req: Request) {
     github,
     ai,
     schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
-    loops: (loops as { siteUrl: string; enabled: boolean; nextRunAt: Date | null; github: unknown; autoMerge: boolean }[]).map((l) => ({ siteUrl: l.siteUrl, enabled: l.enabled, nextRunAt: l.nextRunAt, repository: (l.github as { repo?: string } | null)?.repo ?? null, autoMerge: l.autoMerge })),
+    jobs,
+    approvals: { pending: approvals },
+    discovery: {
+      inventories: (inventories as { siteUrl: string; lastRunAt?: Date; summary?: Record<string, number>; quota?: { day: string; used: number } }[]).map((i) => ({ siteUrl: i.siteUrl, lastRunAt: i.lastRunAt ?? null, total: i.summary?.total ?? 0, inspected: i.summary?.inspected ?? 0, quotaToday: i.quota?.day === new Date().toISOString().slice(0, 10) ? i.quota.used : 0 })),
+      opportunities: Object.fromEntries((opportunities as { _id: string; n: number }[]).map((o) => [o._id, o.n])),
+      previewBypassConfigured: Boolean(config.preview.bypassSecret),
+    },
+    loops: (loops as { siteUrl: string; enabled: boolean; nextRunAt: Date | null; github: unknown; autoMerge: boolean; previewCheck?: boolean; discovery?: boolean }[]).map((l) => ({ siteUrl: l.siteUrl, enabled: l.enabled, nextRunAt: l.nextRunAt, repository: (l.github as { repo?: string } | null)?.repo ?? null, autoMerge: l.autoMerge, previewCheck: l.previewCheck !== false, discovery: l.discovery !== false })),
     dataPolicy: {
       aiEgress: config.privacy.aiEgress,
       aiCodeEdits: config.privacy.aiCodeEdits,
       removedFromPrompts: ['credentials and tokens', 'e-mail addresses', 'phone numbers', 'Search Console figures (impressions, clicks, position, CTR)'],
+      humanApproval: 'Proposed text with a price, a listing count, a RERA number or status, a distance, a return or a possession date is never published until a person approves it.',
       ledger: egress,
       outbound: [
         { name: 'Your website', when: 'audits and re-audits fetch your public pages', enabled: true },
@@ -146,6 +168,8 @@ export async function buildStatus(req: Request) {
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
         { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
+        { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },
+        { name: "Your website's preview deployments", when: 'before an automatic merge, reads the changed pages on the preview (the bypass secret is sent only to allowed preview hosts)', enabled: (loops as { autoMerge?: boolean }[]).some((l) => l.autoMerge) },
       ],
     },
     runtime: { vercel: config.runtime.onVercel, environment: config.runtime.vercelEnv ?? config.env },

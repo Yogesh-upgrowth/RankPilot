@@ -8,7 +8,11 @@ import type { ChangeInput } from './editEngine';
  */
 
 export interface OverrideEntry {
+  /** the route's title replaced; the site's title template (e.g. "%s | Brand") still applies */
   title?: string;
+  /** the complete title as it should appear in search results; no template is applied */
+  titleAbsolute?: string;
+  /** words added after the route's own (live) title, before the site's template suffix */
   titleAppend?: string;
   description?: string;
   descriptionAppend?: string;
@@ -26,8 +30,22 @@ export function pathKey(url: string): string {
   return p || '/';
 }
 
+/**
+ * The suffix of the site's root title template ("%s | HomzRealtor" -> " | HomzRealtor"), read from the root layout. Titles
+ * RankPilot sees are rendered (template applied), so this is what turns them back into what a route returns.
+ */
+export function titleTemplateSuffix(layoutSource: string): string | null {
+  const m = layoutSource.match(/\btemplate\s*:\s*(["'`])%s([^"'`$]{1,60})\1/);
+  return m ? m[2]! : null;
+}
+
+export interface AddChangeOptions {
+  /** the site's title template suffix, when known (see titleTemplateSuffix) */
+  titleSuffix?: string | null;
+}
+
 /** Records one change in the data. Returns null when it is stored, or the reason it cannot be. */
-export function addChange(data: OverrideData, key: string, c: ChangeInput): string | null {
+export function addChange(data: OverrideData, key: string, c: ChangeInput, opts: AddChangeOptions = {}): string | null {
   const after = c.after.trim();
   if (!after) return 'The new text is empty.';
   const e = (data[key] ??= {});
@@ -36,10 +54,32 @@ export function addChange(data: OverrideData, key: string, c: ChangeInput): stri
     if (/[\r\n]/.test(after)) return 'A title or description must be one line.';
     if (after.length > (isTitle ? 200 : 400)) return 'The new text is too long for a title or description.';
     const before = (c.before ?? '').trim();
-    // when the new text only adds to the current text, keep the generated part live and add just the extra words
-    const append = before && after.startsWith(before) && after.length > before.length ? after.slice(before.length).trim() : null;
-    if (isTitle) { delete e.title; delete e.titleAppend; if (append) e.titleAppend = append; else e.title = after; }
-    else { delete e.description; delete e.descriptionAppend; if (append) e.descriptionAppend = append; else e.description = after; }
+    if (!isTitle) {
+      // when the new text only adds to the current text, keep the generated part live and add just the extra words
+      const append = before && after.startsWith(before) && after.length > before.length ? after.slice(before.length).trim() : null;
+      delete e.description; delete e.descriptionAppend;
+      if (append) e.descriptionAppend = append; else e.description = after;
+      return null;
+    }
+    delete e.title; delete e.titleAbsolute; delete e.titleAppend;
+    // Titles are seen rendered, with the site's template applied ("X | Brand"). Strip the suffix from both sides so the
+    // override reproduces exactly `after`: an addition goes after the route's live title and before the suffix.
+    const suffix = opts.titleSuffix ?? null;
+    const strip = (t: string) => (suffix && t.endsWith(suffix) ? t.slice(0, -suffix.length).trimEnd() : t);
+    if (suffix && after.endsWith(suffix)) {
+      const a = strip(after);
+      const b = strip(before);
+      if (!a) return 'The new title is only the site name.';
+      if (b && a.startsWith(b) && a.length > b.length) e.titleAppend = a.slice(b.length).trim();
+      else e.title = a;
+      return null;
+    }
+    if (!suffix && before && after.startsWith(before) && after.length > before.length) {
+      e.titleAppend = after.slice(before.length).trim();
+      return null;
+    }
+    // a complete title (no template, or one that deliberately drops it): shown exactly as written
+    e.titleAbsolute = after;
     return null;
   }
   if (c.type === 'insert_section') {
@@ -53,7 +93,10 @@ export function addChange(data: OverrideData, key: string, c: ChangeInput): stri
 // ---------------------------------------------------------------------------------------------------------- runtime helper
 
 /** The helper file added to the site (once). It reads overrides.json and is the only code that decides what is shown. */
-export const RUNTIME_SOURCE = `// Added by RankPilot. Applies reviewed title, description and text changes listed in ./overrides.json.
+/** Marker of the current helper: an older helper in the site is replaced (in a pull request a person reviews). */
+export const RUNTIME_VERSION_MARK = 'RankPilot overrides helper v2';
+
+export const RUNTIME_SOURCE = `// Added by RankPilot (${RUNTIME_VERSION_MARK}). Applies reviewed title, description and text changes listed in ./overrides.json.
 // Pages are matched by URL path (for metadata, the page's canonical URL). A page with no entry is returned unchanged.
 // To undo a change, delete its entry from overrides.json.
 import type { ReactNode } from "react";
@@ -61,6 +104,7 @@ import overrides from "./overrides.json";
 
 interface Entry {
   title?: string;
+  titleAbsolute?: string;
   titleAppend?: string;
   description?: string;
   descriptionAppend?: string;
@@ -79,6 +123,18 @@ function pathOf(u: unknown): string | null {
   }
 }
 
+/** Adds words to a route's title in whichever form the route returned it (a string, or { absolute } / { default }). */
+function appendTitle(t: unknown, extra: string): any {
+  if (typeof t === "string") return \`\${t} \${extra}\`;
+  const o = t as Record<string, unknown> | null;
+  if (o && typeof o.absolute === "string") return { ...o, absolute: \`\${o.absolute} \${extra}\` };
+  if (o && typeof o.default === "string") return { ...o, default: \`\${o.default} \${extra}\` };
+  return undefined;
+}
+
+const plainTitle = (t: unknown): string | undefined =>
+  typeof t === "string" ? t : typeof (t as any)?.absolute === "string" ? (t as any).absolute : typeof (t as any)?.default === "string" ? (t as any).default : undefined;
+
 /** The metadata a route generated, with this page's title and description changes applied. */
 export function applyRankpilotMetadata<T extends object>(meta: T): T {
   const m = meta as Record<string, any>;
@@ -86,11 +142,12 @@ export function applyRankpilotMetadata<T extends object>(meta: T): T {
   const e = path ? DATA[keyOf(path)] : undefined;
   if (!e) return meta;
   const next: Record<string, any> = { ...m };
-  const title = e.title ?? (e.titleAppend && typeof m.title === "string" ? \`\${m.title} \${e.titleAppend}\` : undefined);
+  const title = e.titleAbsolute ? { absolute: e.titleAbsolute } : e.title ?? (e.titleAppend ? appendTitle(m.title, e.titleAppend) : undefined);
   const description = e.description ?? (e.descriptionAppend && typeof m.description === "string" ? \`\${m.description} \${e.descriptionAppend}\` : undefined);
   if (title) {
     next.title = title;
-    if (m.openGraph) next.openGraph = { ...m.openGraph, title };
+    const og = plainTitle(title);
+    if (m.openGraph && og) next.openGraph = { ...m.openGraph, title: og };
   }
   if (description) {
     next.description = description;

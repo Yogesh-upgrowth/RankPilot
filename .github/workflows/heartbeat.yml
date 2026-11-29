@@ -1,0 +1,39 @@
+# A heartbeat for RankPilot on Vercel: calls the housekeeping tick every 15 minutes, so the job queue, the closed loop
+# and the URL inventory move on promptly even on a plan whose own cron runs once a day. Safe to run beside Vercel Cron
+# and an always-on worker: every action inside the tick claims its work atomically.
+#
+# Set two repository secrets (Settings > Secrets and variables > Actions):
+#   RANKPILOT_URL          e.g. https://rankpilot-inky.vercel.app (no trailing slash)
+#   RANKPILOT_CRON_SECRET  the same value as CRON_SECRET in the Vercel project
+# Without them the job does nothing. Only the HTTP status is printed: the response is never written to the log.
+name: Heartbeat
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: rankpilot-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Call the tick
+        env:
+          RANKPILOT_URL: ${{ secrets.RANKPILOT_URL }}
+          CRON_SECRET: ${{ secrets.RANKPILOT_CRON_SECRET }}
+        run: |
+          if [ -z "$RANKPILOT_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "RANKPILOT_URL and RANKPILOT_CRON_SECRET are not set; nothing to do."
+            exit 0
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 330 -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" "${RANKPILOT_URL%/}/api/v1/cron/tick" || echo 000)
+          echo "tick answered HTTP ${code}"
+          [ "${code}" -ge 200 ] && [ "${code}" -lt 300 ]

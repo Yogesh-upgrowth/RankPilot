@@ -21,7 +21,21 @@ describe('overrides data', () => {
     addChange(d, '/p', change({ type: 'replace_title', before: null, after: 'New title' }));
     addChange(d, '/p', change({ type: 'insert_section', changeId: 'CHG-5', after: 'one' }));
     addChange(d, '/p', change({ type: 'insert_section', changeId: 'CHG-5', after: 'two' }));
-    expect(d['/p']).toEqual({ title: 'New title', content: [{ id: 'CHG-5', text: 'two' }] });
+    // with no title template known, a complete title is shown exactly as written
+    expect(d['/p']).toEqual({ titleAbsolute: 'New title', content: [{ id: 'CHG-5', text: 'two' }] });
+  });
+  it('turns rendered titles back into route titles with the site template ("%s | Brand")', () => {
+    const t = (before: string | null, after: string) => {
+      const d: OverrideData = {};
+      expect(addChange(d, '/p', change({ type: 'replace_title', before, after }), { titleSuffix: ' | HomzRealtor' })).toBeNull();
+      return d['/p'];
+    };
+    // an addition lands after the live route title and before the brand
+    expect(t('Sector 21 Gurgaon projects | HomzRealtor', 'Sector 21 Gurgaon projects | Pin Code | HomzRealtor')).toEqual({ titleAppend: '| Pin Code' });
+    // a rewrite keeps the brand through the template
+    expect(t('Sector 21 Gurgaon projects | HomzRealtor', 'Projects in Sector 21, Gurgaon | HomzRealtor')).toEqual({ title: 'Projects in Sector 21, Gurgaon' });
+    // a title without the brand is absolute (the template would add it again)
+    expect(t('Sector 21 Gurgaon projects | HomzRealtor', 'Projects in Sector 21, Gurgaon')).toEqual({ titleAbsolute: 'Projects in Sector 21, Gurgaon' });
   });
   it('refuses multi-line or oversized titles and unknown kinds', () => {
     expect(addChange({}, '/p', change({ type: 'replace_title', before: null, after: 'a\nb' }))).toMatch(/one line/);

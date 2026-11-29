@@ -19,9 +19,21 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
 * **Closed loop.** On a schedule: autopilot on the weakest pages, one title/description pull request, a guarded
   auto-merge after the preview build passes, impact tracking from the merge date, and an automatic revert of pages that
   got worse. See [docs/closed-loop.md](docs/closed-loop.md).
+* **A person approves the risky words.** A title or description that states a price, a RERA number or status, a
+  distance, a return or a possession date waits in the Approvals card until a person approves those exact words, with
+  each figure checked against the page. The automatic merge also opens the pull request's preview and checks every
+  changed page shows the new title and description.
+* **Beyond Search Console.** A continuous URL inventory (every sitemap URL, URL Inspection inside the daily quota,
+  buckets by template), a general query-term check (searchers' words missing from titles and H1s, weighed by how
+  specific they are on the site), and an opportunity backlog with **new listing pages** found from demand × supply ×
+  coverage and published as data the site renders itself. See [docs/new-pages.md](docs/new-pages.md).
+* **Content intelligence.** Every audited page is scored on originality, specific data, search intent, images, links,
+  trust and structure, with the fix for every point lost. See [docs/content-quality.md](docs/content-quality.md).
+* **A real job queue.** Scheduled work runs through a durable MongoDB job queue, driven by Vercel Cron, a GitHub Actions
+  heartbeat every 15 minutes, or an always-on worker (`npm run worker`, Dockerfile, `render.yaml`).
 * **Self-check.** `/analyze` shows a System status card (`GET /api/v1/system/status`) listing what is still to configure.
 
-Setup: [docs/deployment.md](docs/deployment.md).
+Map of the system: [docs/system-overview.md](docs/system-overview.md). Setup: [docs/deployment.md](docs/deployment.md).
 
 ## Quick start
 

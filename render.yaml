@@ -1,0 +1,50 @@
+# Render Blueprint (optional): RankPilot's always-on worker beside the Vercel web app.
+# The worker runs the housekeeping tick and the job queue every minute; it opens no port.
+# Set the environment variables marked sync: false in the Render dashboard (same values as in Vercel).
+services:
+  - type: worker
+    name: rankpilot-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node dist/worker.js
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: QUEUE_MODE
+        value: inline
+      - key: WORKER_TICK_SECONDS
+        value: "60"
+      - key: MONGODB_URI
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: ADMIN_GITHUB_LOGINS
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GITHUB_APP_CLIENT_ID
+        sync: false
+      - key: GITHUB_APP_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: CONTENT_AI_PROVIDER
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: SITE_PREVIEW_BYPASS_SECRET
+        sync: false

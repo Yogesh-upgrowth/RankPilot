@@ -82,6 +82,22 @@ const schema = z.object({
   VERCEL_URL: z.string().optional(),
   VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
   VERCEL_AUTOMATION_BYPASS_SECRET: z.string().optional(),
+  /** Seconds between ticks of the always-on worker (npm run worker). */
+  WORKER_TICK_SECONDS: int(60),
+
+  // --- Preview verification (the closed loop's automatic merge) ---
+  /** Your WEBSITE's Vercel "Protection Bypass for Automation" secret, so RankPilot can open protected previews. */
+  SITE_PREVIEW_BYPASS_SECRET: z.string().optional(),
+  /** Hosts a preview may be on (comma separated suffixes). The bypass secret is only ever sent to these, over https. */
+  SITE_PREVIEW_HOSTS: z.string().default('vercel.app'),
+
+  // --- Discovery (URL inventory, opportunities, new pages) ---
+  /** URL Inspection calls per property per day (Google allows 2,000; the rest is left for people). */
+  INVENTORY_DAILY_INSPECTIONS: int(1500),
+  /** New listing hubs proposed per refresh at most (never combinatorial). */
+  OPPORTUNITY_MAX_NEW_PAGES: int(5),
+  /** Listings feed of the HomzRealtor site (supply for new pages). */
+  HOMZ_FEED_BASE: z.string().default('https://homz-scrape.vercel.app/feed'),
 
   // --- Module 2: SEO research ---
   SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
@@ -266,6 +282,16 @@ function load() {
       productionHost: e.VERCEL_PROJECT_PRODUCTION_URL || undefined,
       bypassSecret: e.VERCEL_AUTOMATION_BYPASS_SECRET || undefined,
       deadlineMarginMs: e.RUN_DEADLINE_MARGIN_MS,
+    },
+    worker: { tickMs: Math.max(15, e.WORKER_TICK_SECONDS) * 1000 },
+    preview: {
+      bypassSecret: e.SITE_PREVIEW_BYPASS_SECRET || undefined,
+      hostSuffixes: list(e.SITE_PREVIEW_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '')),
+    },
+    discovery: {
+      dailyInspections: Math.min(2000, Math.max(0, e.INVENTORY_DAILY_INSPECTIONS)),
+      maxNewPages: Math.min(25, Math.max(0, e.OPPORTUNITY_MAX_NEW_PAGES)),
+      homzFeedBase: e.HOMZ_FEED_BASE.replace(/\/$/, ''),
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,

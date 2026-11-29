@@ -88,6 +88,11 @@
       var sc = s.schedule || {};
       box.appendChild(check(sc.cronSecretConfigured ? 'ok' : 'bad', 'Schedule',
         (sc.cronSecretConfigured ? 'Daily check configured.' : 'CRON_SECRET is missing.') + ' Long runs continue in fresh invocations: ' + (sc.continuations === 'available' ? 'yes' : 'no') + '.' + (sc.lastTick ? ' Last check: ' + when(sc.lastTick.at) + ' (' + sc.lastTick.source + ').' : ' No check has run yet.')));
+      var jb = s.jobs;
+      if (jb) box.appendChild(check(jb.dead ? 'warn' : 'ok', 'Job queue', jb.queued + ' queued (' + jb.due + ' due), ' + jb.running + ' running' + (jb.dead ? ', ' + jb.dead + ' gave up (see the server logs)' : '') + '.'));
+      var dv = s.discovery || {};
+      box.appendChild(check((s.approvals || {}).pending ? 'warn' : 'ok', 'Approvals', (s.approvals || {}).pending ? plural(s.approvals.pending, 'change') + ' with a price, RERA number or distance wait for you.' : 'Nothing waits for your approval.'));
+      if ((dv.inventories || []).length) box.appendChild(check('ok', 'URL inventory', dv.inventories.map(function (i) { return i.siteUrl + ': ' + i.inspected + ' of ' + i.total + ' URLs inspected, ' + i.quotaToday + ' inspections today'; }).join('; ') + '.'));
       var dp = s.dataPolicy || {};
       box.appendChild(check('ok', 'Data policy',
         (dp.aiEgress ? 'AI is used only when a run asks for it.' : 'AI is off: nothing is sent to an AI provider.') + ' Source code sent to AI: ' + (dp.aiCodeEdits ? 'allowed' : 'never') + '. Removed from every AI prompt: ' + (dp.removedFromPrompts || []).join(', ') + '.' + (dp.ledger ? ' AI calls in the last 7 days: ' + dp.ledger.calls + '.' : '')));
@@ -109,7 +114,7 @@
   }
   function loadLoops() {
     $('loop').hidden = false;
-    return api('/api/v1/loops').then(function (d) { loops = d.loops || []; render(); }).catch(showError);
+    return api('/api/v1/loops').then(function (d) { loops = d.loops || []; render(); window.dispatchEvent(new CustomEvent('rp:loops', { detail: loops.map(function (l) { return l.siteUrl; }) })); }).catch(showError);
   }
   function render() {
     var box = $('loop-body'); clear(box);
@@ -117,7 +122,7 @@
     loops.forEach(function (l) { box.appendChild(editing === l.id ? form(l) : loopView(l)); });
   }
   function option(value, text, selected) { var o = h('option', { value: value, text: text }); if (selected) o.selected = true; return o; }
-  function toBody(l) { return { siteUrl: l.siteUrl, enabled: l.enabled, cadenceDays: l.cadenceDays, autopilot: l.autopilot, github: l.github, autoMerge: l.autoMerge, autoRevert: l.autoRevert, impactWindowDays: l.impactWindowDays, requiredCheck: l.requiredCheck }; }
+  function toBody(l) { return { siteUrl: l.siteUrl, enabled: l.enabled, cadenceDays: l.cadenceDays, autopilot: l.autopilot, github: l.github, autoMerge: l.autoMerge, autoRevert: l.autoRevert, impactWindowDays: l.impactWindowDays, requiredCheck: l.requiredCheck, previewCheck: l.previewCheck !== false, discovery: l.discovery !== false }; }
 
   function form(l) {
     var f = h('form', { class: 'draftbox' });
@@ -138,10 +143,15 @@
     var ai = h('input', { type: 'checkbox' }); ai.checked = l ? !!(l.autopilot && l.autopilot.useAi) : false;
     var merge = h('input', { type: 'checkbox' }); merge.checked = l ? !!l.autoMerge : true;
     var revert = h('input', { type: 'checkbox' }); revert.checked = l ? !!l.autoRevert : true;
+    var preview = h('input', { type: 'checkbox' }); preview.checked = l ? l.previewCheck !== false : true;
+    var discovery = h('input', { type: 'checkbox' }); discovery.checked = l ? l.discovery !== false : true;
     f.appendChild(h('div', { class: 'grid2' }, h('label', null, 'Search Console property', site), h('label', null, 'Website repository on GitHub', repo), h('label', null, 'How often', cadence), h('label', null, 'Pages', top)));
     f.appendChild(h('p', null, h('label', { class: 'radio' }, ai, ' Use AI to write the titles and descriptions (page text only, never your code)')));
     f.appendChild(h('p', null, h('label', { class: 'radio' }, merge, ' Merge title and description pull requests by themselves once the Vercel preview build passes')));
+    f.appendChild(h('p', null, h('label', { class: 'radio' }, preview, ' Before merging, open the preview of the pull request and check every changed page shows the new title and description')));
     f.appendChild(h('p', null, h('label', { class: 'radio' }, revert, ' Revert a page automatically if Search Console shows it got worse 4 weeks later')));
+    f.appendChild(h('p', null, h('label', { class: 'radio' }, discovery, ' Keep the URL inventory, the opportunity backlog (including new pages) and page quality scores up to date')));
+    f.appendChild(h('p', { class: 'muted', text: 'Text with a price, a RERA number or status, a distance, a return or a possession date is never merged by itself: it waits for your approval in the Approvals card, and is then published in its own pull request.' }));
     if (!ghRepos.length) f.appendChild(h('p', { class: 'muted', text: 'To let the loop open pull requests, sign in with GitHub in "Your website\'s code on GitHub" below and install the RankPilot app on your website repository, then reload this page.' }));
     var save = h('button', { type: 'submit', text: l ? 'Save settings' : 'Start the loop' });
     var cancel = null;
@@ -155,7 +165,7 @@
       var gh = null;
       if (repo.value === 'keep') gh = l.github;
       else if (repo.value !== '') { var r = ghRepos[Number(repo.value)]; gh = { installationId: r.installationId, repo: r.fullName }; }
-      var body = { siteUrl: siteUrl, enabled: l ? l.enabled : true, cadenceDays: Number(cadence.value), autopilot: { days: 28, top: Number(top.value), minImpressions: (l && l.autopilot && l.autopilot.minImpressions) || 15, useAi: ai.checked }, github: gh, autoMerge: merge.checked, autoRevert: revert.checked, impactWindowDays: 28 };
+      var body = { siteUrl: siteUrl, enabled: l ? l.enabled : true, cadenceDays: Number(cadence.value), autopilot: { days: 28, top: Number(top.value), minImpressions: (l && l.autopilot && l.autopilot.minImpressions) || 15, useAi: ai.checked }, github: gh, autoMerge: merge.checked, autoRevert: revert.checked, impactWindowDays: 28, previewCheck: preview.checked, discovery: discovery.checked };
       save.disabled = true; $('loop-error').textContent = '';
       api('/api/v1/loops', 'PUT', body).then(function () { editing = null; return loadLoops(); }).catch(showError).then(function () { save.disabled = false; });
     });
@@ -165,7 +175,7 @@
   function loopView(l) {
     var box = h('div');
     box.appendChild(h('p', null, h('span', { class: 'pill ' + (l.enabled ? 'ok' : ''), text: l.enabled ? 'On' : 'Paused' }), h('strong', { text: l.siteUrl }),
-      document.createTextNode(' · every ' + l.cadenceDays + ' days · ' + (l.github ? 'pull requests to ' + l.github.repo : 'no repository') + ' · auto-merge ' + (l.autoMerge ? 'on' : 'off') + ' · auto-revert ' + (l.autoRevert ? 'on' : 'off'))));
+      document.createTextNode(' · every ' + l.cadenceDays + ' days · ' + (l.github ? 'pull requests to ' + l.github.repo : 'no repository') + ' · auto-merge ' + (l.autoMerge ? 'on' + (l.previewCheck !== false ? ' (after the preview check)' : '') : 'off') + ' · auto-revert ' + (l.autoRevert ? 'on' : 'off') + ' · discovery ' + (l.discovery !== false ? 'on' : 'off'))));
     box.appendChild(h('p', { class: 'muted', text: (l.enabled ? 'Next cycle: ' + when(l.nextRunAt) + '.' : 'Paused: no new cycle starts.') + (l.note ? ' ' + l.note : '') }));
     var run = h('button', { type: 'button', text: 'Run a cycle now' }), pause = h('button', { type: 'button', text: l.enabled ? 'Pause' : 'Resume' }), edit = h('button', { type: 'button', text: 'Settings' });
     run.addEventListener('click', function () { run.disabled = true; $('loop-error').textContent = ''; api('/api/v1/loops/' + l.id + '/run', 'POST', {}).then(loadLoops).catch(showError).then(function () { run.disabled = false; }); });
@@ -182,13 +192,15 @@
   function cycleView(c) {
     var st = STATUS[c.status] || ['', c.status];
     var el = h('div', { class: 'cycle' });
-    el.appendChild(h('h4', null, h('span', { class: 'pill ' + st[0], text: st[1] }), document.createTextNode('Started ' + when(c.createdAt) + (c.status === 'active' ? ' · now: ' + c.stageLabel + (c.working ? ' (working)' : c.nextCheckAt ? ' · next check ' + when(c.nextCheckAt) : '') : ''))));
+    el.appendChild(h('h4', null, h('span', { class: 'pill ' + st[0], text: st[1] }), c.kind === 'approved' ? h('span', { class: 'pill ok', text: 'Approved changes' }) : null, document.createTextNode('Started ' + when(c.createdAt) + (c.status === 'active' ? ' · now: ' + c.stageLabel + (c.working ? ' (working)' : c.nextCheckAt ? ' · next check ' + when(c.nextCheckAt) : '') : ''))));
     var bar = h('div', { class: 'stagebar' });
     (c.stages || []).forEach(function (s) { bar.appendChild(h('span', { class: s.state, text: s.label })); });
     el.appendChild(bar);
     if (c.outcome) el.appendChild(h('p', { text: c.outcome }));
     if (c.pullRequest) el.appendChild(h('p', null, document.createTextNode('Pull request '), h('a', { href: c.pullRequest.url, target: '_blank', rel: 'noopener', text: '#' + c.pullRequest.number }), document.createTextNode(c.pullRequest.mergedAt ? ' merged ' + when(c.pullRequest.mergedAt) + '.' : ' is open.')));
     if ((c.applied || []).length) el.appendChild(h('p', { class: 'muted', text: plural(c.applied.length, 'change') + ' on ' + unique(c.applied.map(function (a) { return path(a.pageUrl); })).join(', ') }));
+    if ((c.held || []).length) el.appendChild(h('p', { class: 'muted', text: plural(c.held.length, 'change') + ' with a price, RERA number or distance wait' + (c.held.length === 1 ? 's' : '') + ' for approval (Approvals card).' }));
+    if (c.preview) el.appendChild(h('p', { class: c.preview.status === 'passed' ? 'muted' : 'error', text: 'Preview check (' + c.preview.status + '): ' + c.preview.note }));
     if (c.measureAfter && !(c.verdicts || []).length) el.appendChild(h('p', { class: 'muted', text: 'Search Console numbers are compared on ' + c.measureAfter + '.' }));
     (c.verdicts || []).forEach(function (v) { el.appendChild(h('p', { class: 'muted', text: path(v.pageUrl) + ': ' + v.verdict + (v.explanation ? ' (' + v.explanation + ')' : '') })); });
     if (c.revert && c.revert.pullRequest) el.appendChild(h('p', null, document.createTextNode('Revert pull request '), h('a', { href: c.revert.pullRequest.url, target: '_blank', rel: 'noopener', text: '#' + c.revert.pullRequest.number })));

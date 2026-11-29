@@ -1,4 +1,5 @@
 import { AppError, NotFoundError } from '../../../shared/errors';
+import { detectClaims } from '../../content-intel/engine/claims';
 import { DraftReaudit } from '../../draft-reauditor/models';
 import { PageDraftDoc } from '../../page-draft-generator/models';
 import { HandoffDoc, type LeanDoc } from '../models';
@@ -45,6 +46,9 @@ export function buildPack(reaudit: { id: string; draftId: string; planId: string
         changeId: a.changeId, recommendationId: a.recommendationId, type: a.type, ...c,
         placement: dc.placement ?? (a.placement === 'approximate' ? 'near the end of the main content (the named section was not found)' : null),
         verdict, instructions: buildInstructions(a.type, c), html: buildHtml(a.type, c.after), decision: 'pending', note: null, decidedAt: null,
+        origin: dc.origin === 'ai' ? 'ai' : 'deterministic',
+        basis: typeof dc.basis === 'string' ? dc.basis : null,
+        claims: detectClaims(c.after).map((x) => ({ kind: x.kind, text: x.text, vague: x.vague })),
       });
     }
     const needsAPerson: NeedsAPersonItem[] = draftChanges
