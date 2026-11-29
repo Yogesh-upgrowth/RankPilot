@@ -16,6 +16,10 @@ const loopSchema = new Schema(
     autoRevert: { type: Boolean, default: true },
     impactWindowDays: { type: Number, default: 28 },
     requiredCheck: { type: String, default: 'vercel' },
+    /** open the preview deployment and check the changed pages before an automatic merge */
+    previewCheck: { type: Boolean, default: true },
+    /** keep the URL inventory, the opportunity backlog and page quality scores up to date on a schedule */
+    discovery: { type: Boolean, default: true },
     nextRunAt: { type: Date, default: null, index: true },
     lastCycleAt: { type: Date, default: null },
     note: { type: String, default: null },
@@ -32,6 +36,16 @@ const cycleSchema = new Schema(
   {
     loopId: { type: String, required: true, index: true },
     siteUrl: { type: String, required: true },
+    /** "scheduled": the full cycle; "approved": publishes changes a person approved in the inbox, from their change pack */
+    kind: { type: String, enum: ['scheduled', 'approved'], default: 'scheduled' },
+    /** approved cycles: the changes to publish */
+    changeIds: { type: [String], default: undefined },
+    /** changes that state a sensitive claim and wait for a person (never published by this cycle) */
+    held: { type: [String], default: [] },
+    /** the site's title template suffix used when the pull request was written (for the preview check) */
+    titleSuffix: { type: String, default: null },
+    /** the last preview check: { status, url, note, pages, checkedAt } */
+    preview: { type: Schema.Types.Mixed, default: null },
     status: { type: String, enum: ['active', 'completed', 'failed', 'cancelled'], default: 'active', index: true },
     stage: { type: String, default: 'autopilot' },
     /** when the cycle should be looked at next (null once finished) */

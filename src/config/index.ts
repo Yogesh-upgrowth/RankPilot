@@ -82,6 +82,35 @@ const schema = z.object({
   VERCEL_URL: z.string().optional(),
   VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
   VERCEL_AUTOMATION_BYPASS_SECRET: z.string().optional(),
+  /** Set by Vercel for Git deployments: the repository this deployment was built from (used to trust its heartbeat). */
+  VERCEL_GIT_REPO_OWNER: z.string().optional(),
+  VERCEL_GIT_REPO_SLUG: z.string().optional(),
+  VERCEL_GIT_REPO_ID: z.string().optional(),
+  VERCEL_GIT_COMMIT_REF: z.string().optional(),
+
+  // --- Heartbeat (GitHub Actions, authenticated with GitHub's OIDC token: no stored secret) ---
+  /** owner/name of the repository whose .github/workflows/heartbeat.yml may run the tick. On Vercel: this deployment's own repository. */
+  TICK_OIDC_REPOSITORY: z.string().optional(),
+  TICK_OIDC_REPOSITORY_ID: z.string().optional(),
+  /** the branch the heartbeat runs on (default: the production branch on Vercel, else main) */
+  TICK_OIDC_BRANCH: z.string().optional(),
+  TICK_OIDC_AUDIENCE: z.string().default('rankpilot'),
+  /** Seconds between ticks of the always-on worker (npm run worker). */
+  WORKER_TICK_SECONDS: int(60),
+
+  // --- Preview verification (the closed loop's automatic merge) ---
+  /** Your WEBSITE's Vercel "Protection Bypass for Automation" secret, so RankPilot can open protected previews. */
+  SITE_PREVIEW_BYPASS_SECRET: z.string().optional(),
+  /** Hosts a preview may be on (comma separated suffixes). The bypass secret is only ever sent to these, over https. */
+  SITE_PREVIEW_HOSTS: z.string().default('vercel.app'),
+
+  // --- Discovery (URL inventory, opportunities, new pages) ---
+  /** URL Inspection calls per property per day (Google allows 2,000; the rest is left for people). */
+  INVENTORY_DAILY_INSPECTIONS: int(1500),
+  /** New listing hubs proposed per refresh at most (never combinatorial). */
+  OPPORTUNITY_MAX_NEW_PAGES: int(5),
+  /** Listings feed of the HomzRealtor site (supply for new pages). */
+  HOMZ_FEED_BASE: z.string().default('https://homz-scrape.vercel.app/feed'),
 
   // --- Module 2: SEO research ---
   SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
@@ -119,6 +148,8 @@ const schema = z.object({
   /** Groq (OpenAI-compatible API). The model is never hard-coded: set GROQ_MODEL to a model id listed at console.groq.com/docs/models. */
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().optional(),
+  /** The day GROQ_API_KEY was last replaced (YYYY-MM-DD). Written by npm run setup:vercel; not a secret. */
+  GROQ_KEY_SET_AT: z.string().optional(),
   GROQ_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().optional(),
@@ -267,6 +298,22 @@ function load() {
       bypassSecret: e.VERCEL_AUTOMATION_BYPASS_SECRET || undefined,
       deadlineMarginMs: e.RUN_DEADLINE_MARGIN_MS,
     },
+    worker: { tickMs: Math.max(15, e.WORKER_TICK_SECONDS) * 1000 },
+    heartbeat: {
+      repository: e.TICK_OIDC_REPOSITORY || (e.VERCEL_GIT_REPO_OWNER && e.VERCEL_GIT_REPO_SLUG ? `${e.VERCEL_GIT_REPO_OWNER}/${e.VERCEL_GIT_REPO_SLUG}` : null),
+      repositoryId: e.TICK_OIDC_REPOSITORY_ID || e.VERCEL_GIT_REPO_ID || null,
+      branch: e.TICK_OIDC_BRANCH || (e.VERCEL_ENV === 'production' && e.VERCEL_GIT_COMMIT_REF ? e.VERCEL_GIT_COMMIT_REF : 'main'),
+      audience: e.TICK_OIDC_AUDIENCE,
+    },
+    preview: {
+      bypassSecret: e.SITE_PREVIEW_BYPASS_SECRET || undefined,
+      hostSuffixes: list(e.SITE_PREVIEW_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '')),
+    },
+    discovery: {
+      dailyInspections: Math.min(2000, Math.max(0, e.INVENTORY_DAILY_INSPECTIONS)),
+      maxNewPages: Math.min(25, Math.max(0, e.OPPORTUNITY_MAX_NEW_PAGES)),
+      homzFeedBase: e.HOMZ_FEED_BASE.replace(/\/$/, ''),
+    },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,
       maxKeywords: e.RESEARCH_MAX_KEYWORDS,
@@ -296,7 +343,7 @@ function load() {
       provider: e.CONTENT_AI_PROVIDER,
       openai: { apiKey: e.OPENAI_API_KEY || undefined, model: e.OPENAI_MODEL || undefined, baseUrl: e.OPENAI_BASE_URL || undefined },
       anthropic: { apiKey: e.ANTHROPIC_API_KEY || undefined, model: e.ANTHROPIC_MODEL || undefined },
-      groq: { apiKey: e.GROQ_API_KEY || undefined, model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL },
+      groq: { apiKey: e.GROQ_API_KEY || undefined, model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL, keySetAt: e.GROQ_KEY_SET_AT || null },
       maxTokens: Math.max(500, e.CONTENT_MAX_TOKENS),
       temperature: e.CONTENT_TEMPERATURE ? Number.parseFloat(e.CONTENT_TEMPERATURE) : undefined,
       providerTimeoutMs: e.CONTENT_PROVIDER_TIMEOUT_MS,

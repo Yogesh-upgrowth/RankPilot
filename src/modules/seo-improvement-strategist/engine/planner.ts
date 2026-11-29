@@ -11,7 +11,8 @@ import { internalLinkRecommendations } from './internalLinks';
 import { metadataRecommendations } from './metadata';
 import { buildRoadmap, countBy, finalize, priorityCounts } from './quality';
 import { gscIndex, normUrl, type GscContext } from './searchConsole';
-import { searchAwareRecommendations } from './searchAware';
+import { qualityRecommendations } from '../../content-intel/engine/recommendations';
+import { queryGapRecommendations, searchAwareRecommendations, siteTermStats } from './searchAware';
 import { siteWideRecommendations } from './siteWide';
 import type { Draft, PageInput } from './util';
 import { altProblemImages, imageKey, visualRecommendations } from './visuals';
@@ -58,13 +59,19 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   const covered = site.coveredRules;
 
   const drafts: Draft[] = [...site.drafts];
+  // how specific each query word is on this site (every page's queries are one document): the general query-term check
+  const siteTerms = a.searchConsole ? siteTermStats(a.searchConsole.pages) : null;
   for (const p of pages) {
-    const per = [...interpretAudit(p, covered), ...metadataRecommendations(p), ...contentRecommendations(p), ...visualRecommendations(p), ...freshnessRecommendations(p, a.now), ...internalLinkRecommendations(p, pages)];
+    const gscPage = a.searchConsole ? (gscIndex(a.searchConsole).get(normUrl(p.url)) ?? null) : null;
+    const per = [...interpretAudit(p, covered), ...metadataRecommendations(p), ...contentRecommendations(p), ...visualRecommendations(p), ...freshnessRecommendations(p, a.now), ...internalLinkRecommendations(p, pages), ...qualityRecommendations(p, pages, gscPage, siteTerms ?? undefined)];
     // a rule that repeats across the site is reported once, site-wide, so its per-page copies are dropped
     // search-aware items only with a Search Console snapshot, and never next to an existing meta description recommendation
     if (a.searchConsole) {
       const m = gscIndex(a.searchConsole).get(normUrl(p.url));
-      if (m) per.push(...searchAwareRecommendations(p, m, [...per]));
+      if (m) {
+        per.push(...searchAwareRecommendations(p, m, [...per], siteTerms ?? undefined));
+        per.push(...queryGapRecommendations(p, m, [...per], siteTerms ?? undefined));
+      }
     }
     const kept = per.filter((d) => !(d.evidence.sourceRuleIds.length > 0 && d.evidence.sourceRuleIds.every((id) => covered.has(id))));
     // in a site plan, say which page a page-level item belongs to (the titles of different pages would otherwise be identical)

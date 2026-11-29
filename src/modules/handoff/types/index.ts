@@ -39,6 +39,15 @@ export interface HandoffChange {
   decision: Decision;
   note: string | null;
   decidedAt: string | null;
+  /** who wrote the text: RankPilot's rules ("deterministic") or the AI model */
+  origin?: 'deterministic' | 'ai';
+  /** what the text rests on: a quote from the page, or where the text came from */
+  basis?: string | null;
+  /**
+   * Sensitive claims in `after` (prices, RERA numbers or status, distances, returns, possession dates). A change with any
+   * is never published by the closed loop until a person approves it (see src/modules/approvals).
+   */
+  claims?: { kind: string; text: string; vague: boolean }[];
 }
 
 export interface HandoffRecommendation {

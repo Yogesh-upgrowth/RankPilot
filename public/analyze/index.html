@@ -27,6 +27,10 @@
 
     <section id="system" class="card" hidden>
       <h2>System status</h2>
+      <h3 id="system-setup-title">Setup</h3>
+      <p class="muted">The one-time tasks from the pull request, by letter. Each one is checked by this server.</p>
+      <div id="system-setup" class="checks"></div>
+      <h3>Health</h3>
       <div id="system-checks" class="checks"></div>
       <h3>What is left to do</h3>
       <ul id="system-actions" class="actionlist"></ul>
@@ -42,6 +46,37 @@
       <p class="muted">Each cycle: find the weakest pages in Search Console, audit and plan them, draft title and description changes, re-audit them, open one pull request, merge it once the preview build passes (if you allow it), then measure the pages in Search Console 4 weeks later and revert any page that got worse. The first pull request installs a small hook in your page code, so it always waits for you to merge it; later ones only change a data file.</p>
       <div id="loop-body"></div>
       <p id="loop-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="approvals" class="card" hidden>
+      <h2>Approvals: text with prices, RERA numbers or distances</h2>
+      <p class="muted">RankPilot never publishes a title or description that states a price, a RERA number or status, a distance, an investment return or a possession date until you approve those exact words. Check each marked figure against a current source. Approved changes go out in their own pull request, under the usual merge rules.</p>
+      <div id="approvals-body"></div>
+      <p id="approvals-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="opportunities" class="card" hidden>
+      <h2>Opportunities: new pages and work items</h2>
+      <p class="muted">Beyond the pages Search Console already shows: listing pages people search for that the site does not have yet (with the demand, the listings behind them and why each passes the rules against thin pages), pages Google does not index, and page templates that score weak on quality.</p>
+      <div class="row"><select id="opp-site" aria-label="Property"></select><button type="button" id="opp-refresh">Refresh now</button></div>
+      <div id="opp-chips" class="chips" style="margin-top:.75rem"></div>
+      <div id="opp-body"></div>
+      <p id="opp-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="inventory" class="card" hidden>
+      <h2>URL inventory: what Google indexes</h2>
+      <p class="muted">Every URL in your sitemaps and Search Console, inspected with Google's URL Inspection inside the daily quota (read-only). A: indexed with impressions. B: indexed, no impressions. C: a technical block. D: crawled or discovered, not indexed. Grouped by URL pattern, because one fix in a template fixes every page built from it.</p>
+      <div class="row"><select id="inv-site" aria-label="Property"></select><button type="button" id="inv-refresh">Inspect more now</button></div>
+      <div id="inv-body"></div>
+      <p id="inv-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="quality" class="card" hidden>
+      <h2>Page quality</h2>
+      <p class="muted">Each audited page scored on originality (not a template with names swapped, no stock phrases), concrete facts and data, answers to what its searchers ask, images, internal links, trust (author, date, sources) and structure. Every point lost comes with the fix.</p>
+      <div id="quality-body"></div>
+      <p id="quality-error" class="error" role="alert"></p>
     </section>
 
     <form id="form" class="card" autocomplete="off">
@@ -186,5 +221,6 @@
   </main>
   <script src="app.js"></script>
   <script src="loop.js"></script>
+  <script src="discovery.js"></script>
 </body>
 </html>

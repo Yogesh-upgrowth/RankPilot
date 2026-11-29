@@ -3,7 +3,7 @@ import { getHandoff } from '../../handoff/services/handoffService';
 import type { HandoffChange, HandoffPack } from '../../handoff/types';
 import { editPage, type ChangeInput, type PageEdit } from '../editor/editEngine';
 import { locatePages, routeSegments } from '../editor/locate';
-import { CONTENT_TYPES, META_TYPES, RUNTIME_SOURCE, addChange, hookContent, hookMetadata, importSpecFor, isOverrideType, pathKey, syntaxProblem, type OverrideData, type OverrideEntry } from '../editor/overrides';
+import { CONTENT_TYPES, META_TYPES, RUNTIME_SOURCE, RUNTIME_VERSION_MARK, addChange, hookContent, hookMetadata, importSpecFor, isOverrideType, pathKey, syntaxProblem, titleTemplateSuffix, type OverrideData, type OverrideEntry } from '../editor/overrides';
 import { GithubPublishDoc } from '../models';
 import { listFiles, listRepos, openPullRequest, readFile, type PullRequestResult } from './repoService';
 
@@ -34,6 +34,10 @@ export interface HandoffPublishInput {
   types?: string[];
   /** exact branch name (the closed loop uses one per cycle, so a retried publish can find its own pull request) */
   branch?: string;
+  /** publish only these changes (a cycle that publishes changes a person approved) */
+  onlyChangeIds?: string[];
+  /** never publish these (changes waiting for a person's approval, or rejected) */
+  excludeChangeIds?: string[];
 }
 export interface HandoffOutcome {
   dryRun: boolean;
@@ -49,6 +53,8 @@ export interface HandoffOutcome {
   pullRequest: PullRequestResult | null;
   /** the overrides data file and, per page key touched, its entry before and after (what a revert restores) */
   overrides: { path: string; before: Record<string, OverrideEntry | null>; after: Record<string, OverrideEntry> } | null;
+  /** the site's title template suffix that was taken into account (" | Brand"), or null */
+  titleSuffix: string | null;
   note: string;
 }
 
@@ -64,7 +70,11 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   const doc = await getHandoff(i.handoffId);
   const pack = doc.report as HandoffPack;
   const wanted = i.types ? new Set(i.types) : null;
-  const usable = pack.pages.map((p) => ({ page: p, changes: p.changes.filter((c) => !c.verdict.doNotPublish && c.decision !== 'skipped' && (!wanted || wanted.has(c.type))) })).filter((x) => x.changes.length);
+  const only = i.onlyChangeIds ? new Set(i.onlyChangeIds) : null;
+  const excluded = new Set(i.excludeChangeIds ?? []);
+  const usable = pack.pages
+    .map((p) => ({ page: p, changes: p.changes.filter((c) => !c.verdict.doNotPublish && c.decision !== 'skipped' && c.decision !== 'published' && (!wanted || wanted.has(c.type)) && (!only || only.has(c.changeId)) && !excluded.has(c.changeId)) }))
+    .filter((x) => x.changes.length);
   if (!usable.length) throw new AppError(409, 'NOTHING_TO_PUBLISH', wanted ? `This hand-off has no ${[...wanted].join(' or ').replace(/_/g, ' ')} changes that can be published.` : 'This hand-off has no changes that can be published (they were marked worse, skipped, or none were applied).');
 
   const repoInfo = (await listRepos(i.installationId)).find((r) => r.fullName.toLowerCase() === i.repo.toLowerCase());
@@ -86,6 +96,9 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
     try { data = JSON.parse(await readFile(i.installationId, repoInfo.fullName, DATA_PATH, base)) as OverrideData; } catch { dataProblem = `${DATA_PATH} exists but is not valid JSON, so RankPilot did not touch it.`; }
   }
   const dataBefore = JSON.parse(JSON.stringify(data)) as OverrideData;
+  // the site's title template ("%s | Brand"): titles are seen rendered, so the suffix is taken off before they are stored
+  const layout = [`${prefix}app/layout.tsx`, `${prefix}app/layout.jsx`, `${prefix}app/layout.ts`, `${prefix}app/layout.js`].find((p) => paths.includes(p));
+  const titleSuffix = layout ? titleTemplateSuffix(await readFile(i.installationId, repoInfo.fullName, layout, base).catch(() => '')) : null;
   const touchedKeys = new Set<string>();
   let overridesUsed = false;
 
@@ -115,7 +128,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
       const key = pathKey(page.pageUrl);
       let applied = 0;
       for (const c of overridable) {
-        const err = (META_TYPES.has(c.type) ? metaErr : contentErr) ?? addChange(data, key, asInput(c));
+        const err = (META_TYPES.has(c.type) ? metaErr : contentErr) ?? addChange(data, key, asInput(c), { titleSuffix });
         if (err) whyNot.set(c.changeId, err);
         else { done.set(c.changeId, { changeId: c.changeId, status: 'applied', file: cand.file }); applied++; touchedKeys.add(key); }
       }
@@ -147,7 +160,9 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   if (overridesUsed) {
     for (const k of Object.keys(data)) if (!Object.keys(data[k]!).length) delete data[k];
     files.push({ path: DATA_PATH, content: `${JSON.stringify(Object.fromEntries(Object.entries(data).sort(([a], [b]) => a.localeCompare(b))), null, 2)}\n` });
-    if (!paths.includes(HELPER_PATH)) files.push({ path: HELPER_PATH, content: RUNTIME_SOURCE });
+    // the helper is added once, and replaced (in a pull request a person reviews) when an older version is in the site
+    const helperNow = paths.includes(HELPER_PATH) ? await readFile(i.installationId, repoInfo.fullName, HELPER_PATH, base).catch(() => '') : null;
+    if (helperNow === null || !helperNow.includes(RUNTIME_VERSION_MARK)) files.push({ path: HELPER_PATH, content: RUNTIME_SOURCE });
   }
   const totalChanges = pages.reduce((n, p) => n + p.results.length, 0);
   const applied = pages.reduce((n, p) => n + p.results.filter((r) => r.status === 'applied').length, 0);
@@ -161,7 +176,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
 
   const note = applied ? `${applied} of ${totalChanges} changes are applied in ${files.length} file${files.length === 1 ? '' : 's'}.${totalChanges - applied ? ` ${totalChanges - applied} could not be applied and are listed with their reasons.` : ''}` : '';
   const overrides = overridesUsed ? { path: DATA_PATH, before: Object.fromEntries([...touchedKeys].map((k) => [k, dataBefore[k] ?? null])), after: Object.fromEntries([...touchedKeys].filter((k) => data[k]).map((k) => [k, data[k]!])) } : null;
-  const out: HandoffOutcome = { dryRun: i.dryRun, repo: repoInfo.fullName, base, canOpen: !reason, reason, pages, counts, files: reason ? [] : files.map((f) => f.path), ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, pullRequest: null, overrides, note };
+  const out: HandoffOutcome = { dryRun: i.dryRun, repo: repoInfo.fullName, base, canOpen: !reason, reason, pages, counts, files: reason ? [] : files.map((f) => f.path), ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, pullRequest: null, overrides, titleSuffix, note };
   if (reason || i.dryRun) return out;
 
   const changeLine = (r: PageEdit['results'][number] & { type?: string }) => `  - ${r.status === 'applied' ? 'applied' : 'NOT applied'}: **${r.changeId}** ${(r.type ?? 'change').replace(/_/g, ' ')}${r.file ? ` (${r.file})` : ''}${r.reason ? `: ${r.reason}` : ''}`;
@@ -181,7 +196,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
     ] : []),
     '### Before you merge',
     '- Run the build and open the preview of each page listed above; check the title, description and any inserted text.',
-    '- Check any figure (pin codes, prices, distances) against a source.',
+    '- Check any figure (pin codes, prices, distances) against a source. Text with a price, a listing count, a RERA number or status, a distance, a return or a possession date is only in an automatic pull request after a person approved it in the RankPilot approval inbox.',
     '- "Verified" means the text was present in a copy of the page when the audit ran. It does not show an effect on search results.',
     '',
     'RankPilot never merges. Only this new branch was written.',

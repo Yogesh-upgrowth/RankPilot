@@ -3,15 +3,19 @@ import { logger } from '../../../shared/logger';
 import { hasTime, runInBackground, sleep, workDeadline } from '../../../shared/runtime/background';
 import { requestContinuation } from '../../../shared/runtime/continuation';
 import { claim, isUnheld, leaseKeeper, releaseLease, unheldClause } from '../../../shared/runtime/lease';
+import { approvalHooks, holdSensitiveChanges, markPublished, pagesAwaitingApproval, unapprovedChanges } from '../../approvals/services/approvalService';
 import { autopilotHooks, getRun, resumeAutopilot, startAutopilot } from '../../autopilot/services/autopilotService';
+import { scoreSiteAudit } from '../../content-intel/services/qualityService';
 import { pathKey, type OverrideEntry } from '../../github/editor/overrides';
+import { expectationsFromOverrides, findPreview, verifyPreview, type PageExpectation, type PreviewResult } from '../../github/services/previewService';
 import { findPullRequestByBranch, getCommitChecks, getPullRequest, mergePullRequest, revertOverrides } from '../../github/services/prService';
 import { publishHandoff } from '../../github/services/publishService';
 import { listRepos } from '../../github/services/repoService';
-import { createHandoff, decideMany } from '../../handoff/services/handoffService';
+import { createHandoff, decideMany, getHandoff } from '../../handoff/services/handoffService';
+import type { HandoffPack } from '../../handoff/types';
 import { createImpact, measureImpact } from '../../impact-tracker/services/impactService';
 import type { PageImpact } from '../../impact-tracker/types';
-import { AUTO_MERGE_TYPES, DAY_MS, decideMerge, nextRunAfter, summarizeVerdicts, type PageVerdict } from '../engine/policy';
+import { AUTO_MERGE_TYPES, DAY_MS, NO_CHECK_GRACE_MS, decideMerge, nextRunAfter, summarizeVerdicts, type MergeDecision, type PageVerdict } from '../engine/policy';
 import { SeoLoop, SeoLoopCycle, type LeanDoc } from '../models';
 import { CYCLE_STAGES, STAGE_LABELS, type CycleStage, type UpsertLoopBody } from '../types';
 
@@ -63,7 +67,7 @@ export async function upsertLoop(body: UpsertLoopBody, actor: string) {
   const nextRunAt = !existing || (!existing.enabled && body.enabled) ? now : existing.lastCycleAt ? nextRunAfter(existing.lastCycleAt, body.cadenceDays) : (existing.nextRunAt ?? now);
   const doc = (await SeoLoop.findOneAndUpdate(
     { siteUrl: body.siteUrl },
-    { $set: { enabled: body.enabled, cadenceDays: body.cadenceDays, autopilot: body.autopilot, github, autoMerge: body.autoMerge, autoRevert: body.autoRevert, impactWindowDays: body.impactWindowDays, requiredCheck: body.requiredCheck, nextRunAt, updatedBy: actor, note: null } },
+    { $set: { enabled: body.enabled, cadenceDays: body.cadenceDays, autopilot: body.autopilot, github, autoMerge: body.autoMerge, autoRevert: body.autoRevert, impactWindowDays: body.impactWindowDays, requiredCheck: body.requiredCheck, previewCheck: body.previewCheck, discovery: body.discovery, nextRunAt, updatedBy: actor, note: null } },
     { upsert: true, new: true },
   ).lean()) as LeanDoc;
   if (doc.enabled && doc.nextRunAt && doc.nextRunAt.getTime() <= Date.now()) void runInBackground('loop-start', () => startDueCycles(workDeadline()));
@@ -168,6 +172,28 @@ async function onRunFinished(runId: string): Promise<void> {
 }
 autopilotHooks.onFinished = onRunFinished;
 
+/** Approvals given within this window go into one pull request. */
+const APPROVED_BATCH_MS = 3 * 60_000;
+
+/**
+ * A person approved a change in the inbox: publish it through an "approved" cycle (publish, merge, track, measure and
+ * revert, like any other, under the same merge rules). Approvals of the same change pack given close together share
+ * one cycle, and so one pull request.
+ */
+export async function queueApprovedChange(a: { loopId: string; handoffId: string; changeId: string }): Promise<void> {
+  const loop = (await SeoLoop.findById(a.loopId).lean()) as LeanDoc | null;
+  if (!loop) return;
+  const soon = new Date(Date.now() + APPROVED_BATCH_MS);
+  const joined = await SeoLoopCycle.findOneAndUpdate(
+    { loopId: a.loopId, kind: 'approved', handoffId: a.handoffId, status: 'active', stage: 'publish', pullRequest: null, ...unheldClause() },
+    { $addToSet: { changeIds: a.changeId }, $set: { nextCheckAt: soon } },
+    { new: true },
+  ).lean();
+  if (joined) return;
+  await SeoLoopCycle.create({ loopId: a.loopId, siteUrl: loop.siteUrl, kind: 'approved', status: 'active', stage: 'publish', handoffId: a.handoffId, changeIds: [a.changeId], nextCheckAt: soon, actor: 'approval', log: [{ at: iso(), stage: 'publish', text: `Approved in the inbox (${a.changeId}); it is published in its own pull request under the usual merge rules.` }] });
+}
+approvalHooks.onApproved = queueApprovedChange;
+
 // ------------------------------------------------------------------------------------------------------- the cycle
 
 /**
@@ -248,7 +274,7 @@ async function runStage(stage: CycleStage, cycle: LeanDoc, loop: LeanDoc, deadli
     case 'autopilot':
       return stageAutopilot(cycle, loop);
     case 'handoff':
-      return stageHandoff(cycle);
+      return stageHandoff(cycle, loop);
     case 'publish':
       return stagePublish(cycle, loop);
     case 'merge':
@@ -267,9 +293,9 @@ async function runStage(stage: CycleStage, cycle: LeanDoc, loop: LeanDoc, deadli
 async function stageAutopilot(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const a = loop.autopilot ?? {};
   if (!cycle.runId) {
-    const excludeUrls = await pagesUnderMeasurement(String(loop._id));
+    const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id)))])];
     const runId = await startAutopilot({ siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
-    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change is measured` : ''}.` };
+    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change is measured or waits for approval` : ''}.` };
   }
   const run = await getRun(cycle.runId);
   if (run.status === 'queued' || run.status === 'running') return { wait: 15 * 60_000 };
@@ -289,15 +315,27 @@ async function stageAutopilot(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   return { next: 'handoff', set: { reauditId: run.reauditId }, log: 'Autopilot finished: drafts accepted and re-audited.' };
 }
 
-async function stageHandoff(cycle: LeanDoc): Promise<Outcome> {
-  if (cycle.handoffId) return { next: 'publish' };
-  try {
-    const h = await createHandoff({ reauditId: cycle.reauditId, onlyVerified: false }, 'loop');
-    return { next: 'publish', set: { handoffId: String(h._id) }, log: `Change pack ${h._id} created.` };
-  } catch (e) {
-    if (e instanceof AppError && e.code === 'REAUDIT_NOT_READY') return { done: 'The re-audit could not check any page, so there was nothing to hand off.' };
-    throw e;
+async function stageHandoff(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
+  let handoffId = cycle.handoffId as string | null;
+  let log: string | undefined;
+  if (!handoffId) {
+    try {
+      handoffId = String((await createHandoff({ reauditId: cycle.reauditId, onlyVerified: false }, 'loop'))._id);
+      log = `Change pack ${handoffId} created.`;
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'REAUDIT_NOT_READY') return { done: 'The re-audit could not check any page, so there was nothing to hand off.' };
+      throw e;
+    }
   }
+  // the pages this cycle worked on get a quality score (no network; compared with each other)
+  const run = cycle.runId ? await getRun(cycle.runId).catch(() => null) : null;
+  const siteAuditId = (run as { siteAuditId?: string | null } | null)?.siteAuditId;
+  if (siteAuditId) await scoreSiteAudit(siteAuditId).catch((err) => logger.warn({ err: (err as Error).message }, 'quality scoring skipped'));
+  // text with a price, a listing count, a RERA number or status, a distance, a return or a possession date waits for a person
+  const hold = await holdSensitiveChanges(handoffId, { loopId: String(loop._id), cycleId: String(cycle._id), siteUrl: loop.siteUrl, types: [...AUTO_MERGE_TYPES] });
+  const n = hold.held.length;
+  const heldLog = n ? ` ${n} title/description change${n === 1 ? ' states' : 's state'} a price, RERA number, distance, return or possession date and wait${n === 1 ? 's' : ''} for approval in the inbox.` : '';
+  return { next: 'publish', set: { handoffId, held: hold.held }, log: `${log ?? 'Change pack ready.'}${heldLog}` };
 }
 
 const branchFor = (cycleId: string, kind: 'publish' | 'revert') => `rankpilot/seo-loop-${kind === 'revert' ? 'revert-' : ''}${cycleId.slice(-8)}`;
@@ -306,7 +344,7 @@ async function stagePublish(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const gh = loop.github as { installationId: number; repo: string; base: string } | null;
   if (!gh) return { done: 'No repository is connected to this loop, so the changes were not put on GitHub. Open the change pack to apply them by hand.' };
   const busy = await busyCycle(String(loop._id), String(cycle._id));
-  if (busy && PR_STAGES.includes(busy.stage)) return { wait: DAY_MS, log: `Waiting: the pull request of cycle ${busy._id} is still open (two at once would conflict).` };
+  if (busy && PR_STAGES.includes(busy.stage)) return { wait: cycle.kind === 'approved' ? 2 * 3600_000 : DAY_MS, log: `Waiting: the pull request of cycle ${busy._id} is still open (two at once would conflict).` };
   const branch = branchFor(String(cycle._id), 'publish');
   // an earlier attempt of this step may already have opened the pull request: adopt it, never open a second one
   const existing = await findPullRequestByBranch(gh.installationId, gh.repo, branch);
@@ -314,65 +352,126 @@ async function stagePublish(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
     const st = await getPullRequest(gh.installationId, gh.repo, existing.number);
     return { next: 'merge', set: { pullRequest: { number: st.number, url: st.url, branch, base: st.baseRef, headSha: st.headSha, files: st.files, openedAt: iso() } }, log: `Pull request #${st.number} found from an earlier attempt.` };
   }
+  const approvedCycle = cycle.kind === 'approved';
+  const pack = (await getHandoff(cycle.handoffId)).report as HandoffPack;
+  const textOf = new Map(pack.pages.flatMap((p) => p.changes.map((c) => [c.changeId, { type: c.type, text: c.after }] as const)));
+  let only: string[] | undefined;
+  if (approvedCycle) {
+    // publish only what a person approved, word for word
+    const ids = ((cycle.changeIds ?? []) as string[]).filter((id) => textOf.has(id));
+    const blocked = new Set(await unapprovedChanges(cycle.handoffId, ids.map((id) => ({ changeId: id, ...textOf.get(id)! }))));
+    only = ids.filter((id) => !blocked.has(id));
+    if (!only.length) return { done: 'None of the approved changes can be published any more (their approval no longer matches the text).' };
+  }
   let out;
   try {
-    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch });
+    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch, onlyChangeIds: only, excludeChangeIds: approvedCycle ? [] : ((cycle.held ?? []) as string[]) });
   } catch (e) {
-    if (e instanceof AppError && e.code === 'NOTHING_TO_PUBLISH') return { done: 'No title or description change came out of this cycle, so no pull request was needed. Other drafted changes are in the change pack for a person.' };
+    if (e instanceof AppError && e.code === 'NOTHING_TO_PUBLISH') {
+      const held = ((cycle.held ?? []) as string[]).length;
+      if (held) return { done: `Every title or description change of this cycle states a price, RERA number, distance, return or possession date, so none was published yet. ${held} wait${held === 1 ? 's' : ''} in the approval inbox; each one is published in its own pull request once a person approves it.` };
+      return { done: approvedCycle ? 'The approved changes were already published or are no longer in the change pack.' : 'No title or description change came out of this cycle, so no pull request was needed. Other drafted changes are in the change pack for a person.' };
+    }
     throw e;
   }
   if (!out.pullRequest) return { done: `No pull request was opened: ${out.reason ?? out.note}` };
-  const applied = out.pages.flatMap((p) => p.results.filter((r) => r.status === 'applied').map((r) => ({ changeId: r.changeId, pageUrl: p.pageUrl, type: r.type ?? 'change' })));
+  const applied = out.pages.flatMap((p) => p.results.filter((r) => r.status === 'applied').map((r) => ({ changeId: r.changeId, pageUrl: p.pageUrl, type: r.type ?? 'change', text: textOf.get(r.changeId)?.text ?? '' })));
   const pr = out.pullRequest;
+  if (approvedCycle) await markPublished(cycle.handoffId, applied.map((a) => a.changeId), String(cycle._id));
+  const pages = new Set(applied.map((a) => a.pageUrl)).size;
   return {
     next: 'merge',
-    set: { pullRequest: { number: pr.number, url: pr.url, branch: pr.branch, base: pr.base, headSha: pr.commitSha, files: pr.files, openedAt: iso() }, applied, overrides: out.overrides },
-    log: `Pull request #${pr.number} opened with ${applied.length} title/description change${applied.length === 1 ? '' : 's'} on ${new Set(applied.map((a) => a.pageUrl)).size} page${new Set(applied.map((a) => a.pageUrl)).size === 1 ? '' : 's'}.`,
+    set: { pullRequest: { number: pr.number, url: pr.url, branch: pr.branch, base: pr.base, headSha: pr.commitSha, files: pr.files, openedAt: iso() }, applied, overrides: out.overrides, titleSuffix: out.titleSuffix },
+    log: `Pull request #${pr.number} opened with ${applied.length} ${approvedCycle ? 'approved ' : ''}title/description change${applied.length === 1 ? '' : 's'} on ${pages} page${pages === 1 ? '' : 's'}.`,
   };
 }
 
-type Drive = { state: 'merged'; mergedAt: string; sha: string | null } | { state: 'closed' } | { state: 'waiting'; reason: string; retryMs: number; continueSoon?: boolean };
+type Drive =
+  | { state: 'merged'; mergedAt: string; sha: string | null; preview?: PreviewResult }
+  | { state: 'closed' }
+  | { state: 'waiting'; reason: string; retryMs: number; continueSoon?: boolean; preview?: PreviewResult };
+
+interface MergeContext {
+  /** RankPilot's overrides data file (the only file an automatic merge may change) */
+  dataPath: string | null;
+  changeTypes: string[];
+  /** the changes with their text, for the approval rule (none for a revert, which restores earlier text) */
+  changes: { changeId: string; type: string; text: string }[];
+  handoffId: string | null;
+  /** what each changed page should show on the preview */
+  expectations: PageExpectation[];
+}
+
+/** Looks at the preview deployment of the pull request's head and checks the changed pages; undefined = not ready yet. */
+async function checkPreview(loop: LeanDoc, sha: string, openedAt: string, expectations: PageExpectation[]): Promise<PreviewResult | undefined> {
+  const gh = loop.github as { installationId: number; repo: string };
+  const found = await findPreview(gh.installationId, gh.repo, sha);
+  if (found.state === 'ready' && found.url) return { ...(await verifyPreview(found.url, expectations)) };
+  if (found.state === 'forbidden') return { status: 'unavailable', url: null, pages: [], note: 'RankPilot cannot read deployments. Give the GitHub App read access to "Deployments" (GitHub, app settings, Permissions) and accept it on the installation, or turn off the preview check for this loop.' };
+  if (found.state === 'failed') return { status: 'failed', url: null, pages: [], note: 'The preview deployment of this commit failed.' };
+  if (found.state === 'none' && Date.now() - Date.parse(openedAt) > 2 * NO_CHECK_GRACE_MS) return { status: 'unavailable', url: null, pages: [], note: 'No preview deployment of this commit was recorded on GitHub.' };
+  return undefined;
+}
 
 /** Follows one pull request: merged or closed by anyone, or (auto-merge on) merged here once the policy allows. */
-async function driveMerge(loop: LeanDoc, pr: { number: number; headSha: string; openedAt: string; files?: string[] }, dataPath: string | null, changeTypes: string[], deadline: number): Promise<Drive> {
+async function driveMerge(loop: LeanDoc, pr: { number: number; headSha: string; openedAt: string; files?: string[] }, ctx: MergeContext, deadline: number): Promise<Drive> {
   const gh = loop.github as { installationId: number; repo: string };
+  let preview: PreviewResult | undefined;
   for (let look = 1; ; look++) {
     const st = await getPullRequest(gh.installationId, gh.repo, pr.number);
-    if (st.merged) return { state: 'merged', mergedAt: st.mergedAt ?? iso(), sha: st.mergeCommitSha };
+    if (st.merged) return { state: 'merged', mergedAt: st.mergedAt ?? iso(), sha: st.mergeCommitSha, preview };
     if (st.state === 'closed') return { state: 'closed' };
     if (Date.now() - Date.parse(pr.openedAt) > loopDeps.staleAfterMs) return { state: 'waiting', reason: 'stale', retryMs: DAY_MS };
     if (!loop.autoMerge) return { state: 'waiting', reason: `Waiting for a person to review and merge pull request #${st.number} (auto-merge is off).`, retryMs: DAY_MS };
     const checks = await getCommitChecks(gh.installationId, gh.repo, st.headSha);
-    const d = decideMerge({ pr: st, expectedHeadSha: pr.headSha, dataPath, changeTypes, checks, requiredCheck: loop.requiredCheck ?? 'vercel', openedAt: Date.parse(pr.openedAt), now: Date.now() });
-    if (d.action === 'merged') return { state: 'merged', mergedAt: st.mergedAt ?? iso(), sha: st.mergeCommitSha };
+    const unapproved = ctx.handoffId && ctx.changes.length ? await unapprovedChanges(ctx.handoffId, ctx.changes) : [];
+    const input = { pr: st, expectedHeadSha: pr.headSha, dataPath: ctx.dataPath, changeTypes: ctx.changeTypes, checks, requiredCheck: loop.requiredCheck ?? 'vercel', openedAt: Date.parse(pr.openedAt), now: Date.now(), unapproved, requirePreview: loop.previewCheck !== false };
+    let d: MergeDecision = decideMerge({ ...input, preview });
+    if (d.action === 'verify_preview') {
+      preview = await checkPreview(loop, st.headSha, pr.openedAt, ctx.expectations);
+      d = preview ? decideMerge({ ...input, preview }) : { action: 'wait', reason: 'Waiting for the preview deployment of this commit.' };
+    }
+    if (d.action === 'merged') return { state: 'merged', mergedAt: st.mergedAt ?? iso(), sha: st.mergeCommitSha, preview };
     if (d.action === 'closed') return { state: 'closed' };
     if (d.action === 'merge') {
       const m = await mergePullRequest(gh.installationId, gh.repo, st.number, st.headSha, `SEO: title and description updates (RankPilot loop, #${st.number})`);
-      if (m.merged) return { state: 'merged', mergedAt: iso(), sha: m.sha };
-      return { state: 'waiting', reason: `GitHub did not merge pull request #${st.number} (${m.message}). A person can merge it instead.`, retryMs: DAY_MS };
+      if (m.merged) return { state: 'merged', mergedAt: iso(), sha: m.sha, preview };
+      return { state: 'waiting', reason: `GitHub did not merge pull request #${st.number} (${m.message}). A person can merge it instead.`, retryMs: DAY_MS, preview };
     }
-    if (d.action === 'blocked') return { state: 'waiting', reason: `Pull request #${st.number} needs a person: ${d.reason}`, retryMs: DAY_MS };
+    if (d.action === 'blocked') return { state: 'waiting', reason: `Pull request #${st.number} needs a person: ${d.reason}`, retryMs: DAY_MS, preview };
+    const reason = d.action === 'wait' ? d.reason : 'Waiting.';
     if (look < loopDeps.pollsPerInvocation && hasTime(deadline, loopDeps.checkPollMs + 30_000)) {
       await sleep(loopDeps.checkPollMs);
       continue;
     }
-    return { state: 'waiting', reason: d.reason, retryMs: 10 * 60_000, continueSoon: true };
+    return { state: 'waiting', reason, retryMs: 10 * 60_000, continueSoon: true, preview };
   }
 }
+
+const previewRecord = (p: PreviewResult | undefined) => (p ? { status: p.status, url: p.url, note: p.note, pages: p.pages.slice(0, 25), checkedAt: iso() } : undefined);
 
 const appliedIds = (cycle: LeanDoc) => ((cycle.applied ?? []) as { changeId: string }[]).map((a) => a.changeId);
 const appliedTypes = (cycle: LeanDoc) => ((cycle.applied ?? []) as { type: string }[]).map((a) => a.type);
 
 async function stageMerge(cycle: LeanDoc, loop: LeanDoc, deadline: number): Promise<Outcome> {
   const pr = cycle.pullRequest as { number: number; headSha: string; openedAt: string };
-  const r = await driveMerge(loop, pr, (cycle.overrides as { path?: string } | null)?.path ?? null, appliedTypes(cycle), deadline);
-  if (r.state === 'merged') return { next: 'track', set: { pullRequest: { ...cycle.pullRequest, mergedAt: r.mergedAt, mergeCommitSha: r.sha } }, log: `Pull request #${pr.number} merged.` };
+  const ov = cycle.overrides as { path?: string; after?: Record<string, OverrideEntry> } | null;
+  const ctx: MergeContext = {
+    dataPath: ov?.path ?? null,
+    changeTypes: appliedTypes(cycle),
+    changes: ((cycle.applied ?? []) as { changeId: string; type: string; text?: string }[]).map((a) => ({ changeId: a.changeId, type: a.type, text: a.text ?? '' })),
+    handoffId: cycle.handoffId ?? null,
+    expectations: expectationsFromOverrides(ov?.after ?? {}, cycle.titleSuffix ?? null),
+  };
+  const r = await driveMerge(loop, pr, ctx, deadline);
+  const preview = previewRecord('preview' in r ? r.preview : undefined);
+  if (r.state === 'merged') return { next: 'track', set: { pullRequest: { ...cycle.pullRequest, mergedAt: r.mergedAt, mergeCommitSha: r.sha }, ...(preview ? { preview } : {}) }, log: `Pull request #${pr.number} merged.${preview?.status === 'passed' ? ` ${preview.note}` : ''}` };
   if (r.state === 'closed') {
     if (cycle.handoffId && appliedIds(cycle).length) await decideMany(cycle.handoffId, appliedIds(cycle), 'skipped', `Pull request #${pr.number} was closed without merging.`);
     return { done: `Pull request #${pr.number} was closed without merging, so nothing was published.` };
   }
   if (r.reason === 'stale') return { done: `Pull request #${pr.number} was still open after 30 days, so the loop stopped following it. Merge or close it on GitHub.` };
-  return { wait: r.retryMs, log: r.reason === cycle.lastWaitReason ? undefined : r.reason, set: { lastWaitReason: r.reason }, continueSoon: r.continueSoon };
+  return { wait: r.retryMs, log: r.reason === cycle.lastWaitReason ? undefined : r.reason, set: { lastWaitReason: r.reason, ...(preview ? { preview } : {}) }, continueSoon: r.continueSoon };
 }
 
 async function stageTrack(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
@@ -380,7 +479,7 @@ async function stageTrack(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const mergedAt = new Date(pr.mergedAt ?? Date.now());
   if (cycle.impactId) return { next: 'measure', at: Date.parse(cycle.measureAfter) };
   if (cycle.handoffId && appliedIds(cycle).length) await decideMany(cycle.handoffId, appliedIds(cycle), 'published', `Merged in pull request #${pr.number} (RankPilot loop).`, mergedAt);
-  const impact = await createImpact({ handoffId: cycle.handoffId, siteUrl: loop.siteUrl, publishedAt: mergedAt.toISOString().slice(0, 10), windowDays: loop.impactWindowDays ?? 28 });
+  const impact = await createImpact({ handoffId: cycle.handoffId, siteUrl: loop.siteUrl, publishedAt: mergedAt.toISOString().slice(0, 10), windowDays: loop.impactWindowDays ?? 28, changeIds: appliedIds(cycle) });
   const measureAfter = String(impact.measureAfter);
   return { next: 'measure', at: Date.parse(`${measureAfter}T06:00:00.000Z`), set: { impactId: String(impact._id), measureAfter }, log: `Impact tracking started from ${mergedAt.toISOString().slice(0, 10)}; Search Console will be compared on ${measureAfter}.` };
 }
@@ -421,10 +520,10 @@ async function stageRevert(cycle: LeanDoc, loop: LeanDoc, deadline: number): Pro
     });
     if (!res.pullRequest) return { done: `The pages measured worse could not be reverted automatically: ${res.skipped.map((s) => `${s.key}: ${s.reason}`).join('; ') || 'nothing to revert'}.`, set: { revert: { pullRequest: null, pages: [], skipped: res.skipped } } };
     const pr = res.pullRequest;
-    cycle.revert = { pullRequest: { number: pr.number, url: pr.url, branch: pr.branch, base: pr.base, headSha: pr.commitSha, files: pr.files, openedAt: iso() }, pages: res.reverted, skipped: res.skipped };
+    cycle.revert = { pullRequest: { number: pr.number, url: pr.url, branch: pr.branch, base: pr.base, headSha: pr.commitSha, files: pr.files, openedAt: iso() }, pages: res.reverted, skipped: res.skipped, restore: Object.fromEntries(res.reverted.map((k) => [k, restore[k] ?? null])) };
     return { next: 'revert', set: { revert: cycle.revert }, log: `Revert pull request #${pr.number} opened for ${res.reverted.length} page${res.reverted.length === 1 ? '' : 's'}.` };
   }
-  const r = await driveMerge(loop, cycle.revert.pullRequest, ov.path, appliedTypes(cycle), deadline);
+  const r = await driveMerge(loop, cycle.revert.pullRequest, { dataPath: ov.path, changeTypes: appliedTypes(cycle), changes: [], handoffId: null, expectations: expectationsFromOverrides((cycle.revert.restore ?? {}) as Record<string, OverrideEntry | null>, cycle.titleSuffix ?? null) }, deadline);
   const n = (cycle.revert.pages as string[]).length;
   if (r.state === 'merged') return { done: `Reverted the change on ${n} page${n === 1 ? '' : 's'} that got worse (pull request #${cycle.revert.pullRequest.number}).`, set: { revert: { ...cycle.revert, mergedAt: r.mergedAt } } };
   if (r.state === 'closed') return { done: `The revert pull request #${cycle.revert.pullRequest.number} was closed without merging, so the changes stay.` };
@@ -446,6 +545,8 @@ function serializeLoop(l: LeanDoc) {
     autoRevert: l.autoRevert,
     impactWindowDays: l.impactWindowDays,
     requiredCheck: l.requiredCheck,
+    previewCheck: l.previewCheck !== false,
+    discovery: l.discovery !== false,
     nextRunAt: l.nextRunAt ?? null,
     lastCycleAt: l.lastCycleAt ?? null,
     note: l.note ?? null,
@@ -457,6 +558,7 @@ export function serializeCycle(c: LeanDoc) {
   return {
     id: String(c._id),
     loopId: c.loopId,
+    kind: c.kind ?? 'scheduled',
     status: c.status,
     stage: c.stage,
     stageLabel: STAGE_LABELS[c.stage as CycleStage] ?? c.stage,
@@ -466,7 +568,10 @@ export function serializeCycle(c: LeanDoc) {
     runId: c.runId ?? null,
     handoffId: c.handoffId ?? null,
     pullRequest: c.pullRequest ? { number: c.pullRequest.number, url: c.pullRequest.url, mergedAt: c.pullRequest.mergedAt ?? null } : null,
-    applied: c.applied ?? [],
+    applied: ((c.applied ?? []) as { changeId: string; pageUrl: string; type: string }[]).map((a) => ({ changeId: a.changeId, pageUrl: a.pageUrl, type: a.type })),
+    held: c.held ?? [],
+    changeIds: c.changeIds ?? null,
+    preview: c.preview ?? null,
     impactId: c.impactId ?? null,
     measureAfter: c.measureAfter ?? null,
     verdicts: c.verdicts ?? [],
