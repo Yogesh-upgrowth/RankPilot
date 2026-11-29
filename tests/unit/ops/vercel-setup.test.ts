@@ -37,6 +37,12 @@ describe('Vercel setup plan', () => {
     expect(planSetup({ ...base, envs: [env('TICK_OIDC_REPOSITORY_ID', 'encrypted')], heartbeat: hb(false) })).toEqual([]);
     expect(planSetup({ ...base, heartbeat: { exposesSystemEnvs: false, repoId: null, branch: 'main' } })).toEqual([]);
   });
+  it("also re-saves any variable Vercel itself flags as a readable secret", () => {
+    const flagged = { ...env('THIRD_PARTY_TOKEN', 'encrypted'), securityIssues: ['readable-secret'] };
+    expect(planSetup({ envs: [flagged, env('PUBLIC_BASE_URL', 'encrypted')], website: null, duplicates: [], replaceGroqKey: false })).toEqual([
+      { kind: 'make_sensitive', key: 'THIRD_PARTY_TOKEN', id: 'id-THIRD_PARTY_TOKEN', target: ['production', 'preview'] },
+    ]);
+  });
   it('drops the development target (Sensitive variables cannot have it) and skips what is already done', () => {
     const steps = planSetup({ envs: [env('MONGODB_URI', 'encrypted', ['production', 'preview', 'development']), env('SITE_PREVIEW_BYPASS_SECRET', 'sensitive', ['production'])], website: { name: 'w', protectedPreviews: true, bypassCount: 1 }, duplicates: [], replaceGroqKey: false });
     expect(steps).toEqual([{ kind: 'make_sensitive', key: 'MONGODB_URI', id: 'id-MONGODB_URI', target: ['production', 'preview'] }]);

@@ -32,6 +32,9 @@ export interface EnvVar {
   key: string;
   type: string;
   target: string[];
+  gitBranch?: string;
+  /** Vercel's own findings, e.g. "readable-secret" */
+  securityIssues?: string[];
 }
 
 export interface PlanInput {
@@ -54,7 +57,7 @@ export interface Duplicate {
 }
 
 export type Step =
-  | { kind: 'make_sensitive'; key: string; id: string; target: string[] }
+  | { kind: 'make_sensitive'; key: string; id: string; target: string[]; gitBranch?: string }
   | { kind: 'replace_groq' }
   | { kind: 'preview_bypass'; website: string; reuse: boolean }
   | { kind: 'heartbeat_repo'; repoId: string; branch: string }
@@ -64,10 +67,12 @@ export type Step =
 export function planSetup(i: PlanInput): Step[] {
   const steps: Step[] = [];
   for (const e of i.envs) {
-    if (!(SECRET_KEYS as readonly string[]).includes(e.key) || e.type === 'sensitive') continue;
+    // a known secret, or one Vercel itself flags as a readable secret
+    const secret = (SECRET_KEYS as readonly string[]).includes(e.key) || Boolean(e.securityIssues?.includes('readable-secret'));
+    if (!secret || e.type === 'sensitive') continue;
     if (e.key === 'GROQ_API_KEY' && i.replaceGroqKey) continue; // replaced below, as Sensitive
     const target = e.target.filter((t) => t === 'production' || t === 'preview');
-    if (target.length) steps.push({ kind: 'make_sensitive', key: e.key, id: e.id, target });
+    if (target.length) steps.push({ kind: 'make_sensitive', key: e.key, id: e.id, target, ...(e.gitBranch ? { gitBranch: e.gitBranch } : {}) });
   }
   if (i.replaceGroqKey) steps.push({ kind: 'replace_groq' });
   const hasBypass = i.envs.some((e) => e.key === 'SITE_PREVIEW_BYPASS_SECRET');
@@ -158,7 +163,7 @@ async function makeSensitive(api: Api, projectId: string, s: Extract<Step, { kin
   const value = cur.value ?? '';
   if (!value) throw new VercelError(0, `${s.key} has no readable value; set it again by hand as Sensitive`);
   try {
-    await api.patch(`/v9/projects/${enc(projectId)}/env/${enc(s.id)}`, { type: 'sensitive', value, target: s.target });
+    await api.patch(`/v9/projects/${enc(projectId)}/env/${enc(s.id)}`, { key: s.key, type: 'sensitive', value, target: s.target, ...(s.gitBranch ? { gitBranch: s.gitBranch } : {}) });
   } catch {
     // if the type cannot change in place, override it with the same value. Never delete first: a failed re-add would
     // leave production without the variable. If both fail, the variable stays exactly as it was.

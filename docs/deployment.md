@@ -9,15 +9,16 @@ letter (A to E, as in the pull request that added it), each checked by the serve
 `scripts/ops/vercel-setup.ts` does the Vercel settings in one go. It shows its plan and changes nothing until you type
 `yes` (`--dry-run` only shows the plan):
 
-* re-saves every secret of the RankPilot project as **Sensitive** (write-only), reading each value from Vercel and
-  writing it back in memory;
+* re-saves every secret of the RankPilot project as **Sensitive** (write-only): the known secret names and anything
+  Vercel itself flags as a readable secret, reading each value from Vercel and writing it back in memory;
 * replaces `GROQ_API_KEY` with a new key from your own Groq account, if you paste one (hidden; it is checked with Groq
   first), and records the day in `GROQ_KEY_SET_AT`;
 * creates the website project's **Protection Bypass for Automation** (or reuses one) and saves it as
   `SITE_PREVIEW_BYPASS_SECRET` (Sensitive);
 * if the project does not expose Vercel's system variables, saves its repository id and production branch for the
   heartbeat (`TICK_OIDC_REPOSITORY_ID`, `TICK_OIDC_BRANCH`);
-* offers to delete a duplicate project that deploys the same repository and has no custom domain (you type its name);
+* finds every other Vercel project that deploys this same repository, in every Vercel account and team the token can
+  see, and offers to delete each one that has no custom domain (you type each name to confirm);
 * offers to redeploy production so the new values take effect.
 
 It needs a Vercel access token from an account in the team that owns the projects (vercel.com/account/tokens): set
