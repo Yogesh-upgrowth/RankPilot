@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../../../src/config';
 import { GoogleSearchConsoleClient, GscApiError, SCOPE } from '../../../src/modules/search-console/client/googleClient';
 import { expectedCtr, rankOpportunities, type PageMetrics } from '../../../src/modules/search-console/engine/opportunities';
@@ -44,6 +44,11 @@ describe('opportunity ranking', () => {
 });
 
 describe('token encryption', () => {
+  // the key material comes from config; set it here so the test never depends on the developer's .env
+  const g = config.research.google;
+  const saved = { clientSecret: g.clientSecret, encryptionKey: g.encryptionKey };
+  beforeEach(() => { g.clientSecret = 'test-client-secret'; g.encryptionKey = undefined; });
+  afterEach(() => { g.clientSecret = saved.clientSecret; g.encryptionKey = saved.encryptionKey; });
   it('round-trips, and never stores the token in plain text', () => {
     const enc = encryptToken('1//refresh-token-value');
     expect(enc).not.toContain('refresh-token-value');
@@ -51,11 +56,9 @@ describe('token encryption', () => {
     expect(encryptToken('1//refresh-token-value')).not.toBe(enc); // fresh IV each time
   });
   it('reports a readable error when the key changed', () => {
-    const g = config.research.google;
-    const before = g.clientSecret;
     const enc = encryptToken('abc');
     g.clientSecret = 'another-secret';
-    try { expect(() => decryptToken(enc)).toThrow(/Connect Search Console again/); } finally { g.clientSecret = before; }
+    expect(() => decryptToken(enc)).toThrow(/Connect Search Console again/);
   });
 });
 

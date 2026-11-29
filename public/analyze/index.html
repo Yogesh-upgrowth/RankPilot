@@ -14,6 +14,36 @@
   </header>
 
   <main>
+    <section id="signin" class="card" hidden>
+      <h2>Sign in</h2>
+      <p id="signin-text">RankPilot is private. Sign in with an allowed GitHub account to use it.</p>
+      <div class="row"><a id="signin-btn" class="btn" href="/api/v1/github/login">Sign in with GitHub</a></div>
+      <details>
+        <summary>Use an API key instead</summary>
+        <div class="row"><input id="signin-key" type="password" placeholder="API key" autocomplete="off"><button type="button" id="signin-key-go">Use key</button></div>
+      </details>
+      <p class="muted">Nothing private is shown until you sign in.</p>
+    </section>
+
+    <section id="system" class="card" hidden>
+      <h2>System status</h2>
+      <div id="system-checks" class="checks"></div>
+      <h3>What is left to do</h3>
+      <ul id="system-actions" class="actionlist"></ul>
+      <details>
+        <summary>What leaves this server, and when</summary>
+        <div id="system-egress"></div>
+      </details>
+      <p id="system-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="loop" class="card" hidden>
+      <h2>Closed loop: improve the site every week, on its own</h2>
+      <p class="muted">Each cycle: find the weakest pages in Search Console, audit and plan them, draft title and description changes, re-audit them, open one pull request, merge it once the preview build passes (if you allow it), then measure the pages in Search Console 4 weeks later and revert any page that got worse. The first pull request installs a small hook in your page code, so it always waits for you to merge it; later ones only change a data file.</p>
+      <div id="loop-body"></div>
+      <p id="loop-error" class="error" role="alert"></p>
+    </section>
+
     <form id="form" class="card" autocomplete="off">
       <label for="url">Website or page URL</label>
       <div class="row">
@@ -155,5 +185,6 @@
     </section>
   </main>
   <script src="app.js"></script>
+  <script src="loop.js"></script>
 </body>
 </html>

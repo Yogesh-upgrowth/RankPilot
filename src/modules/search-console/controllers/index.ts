@@ -5,7 +5,7 @@ import * as svc from '../services/gscService';
 const actor = (req: Request) => (req.header('x-api-key') || req.header('authorization') ? 'api-key' : 'anonymous');
 
 export const status = async (_req: Request, res: Response) => res.json(await svc.getStatus());
-export const connect = async (_req: Request, res: Response) => res.json(svc.startConnect());
+export const connect = async (_req: Request, res: Response) => res.json(await svc.startConnect());
 export const disconnect = async (_req: Request, res: Response) => res.json(await svc.disconnect());
 export const properties = async (_req: Request, res: Response) => res.json(await svc.listProperties());
 export const sync = async (req: Request, res: Response) => res.status(201).json(await svc.sync(req.body));

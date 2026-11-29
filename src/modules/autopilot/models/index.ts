@@ -19,6 +19,10 @@ const runSchema = new Schema(
     error: { type: Schema.Types.Mixed, default: null },
     actor: { type: String, default: 'anonymous' },
     finishedAt: { type: Date, default: null },
+    /** who is working on this job and until when (src/shared/runtime/lease.ts) */
+    lease: { type: Schema.Types.Mixed, default: null },
+    /** fresh invocations this run continued in (a serverless invocation has a time limit) */
+    continuations: { type: Number, default: 0 },
   },
   { timestamps: true, versionKey: false, minimize: false },
 );

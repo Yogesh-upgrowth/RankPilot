@@ -3,7 +3,7 @@ import { getHandoff } from '../../handoff/services/handoffService';
 import type { HandoffChange, HandoffPack } from '../../handoff/types';
 import { editPage, type ChangeInput, type PageEdit } from '../editor/editEngine';
 import { locatePages, routeSegments } from '../editor/locate';
-import { CONTENT_TYPES, META_TYPES, RUNTIME_SOURCE, addChange, hookContent, hookMetadata, importSpecFor, isOverrideType, pathKey, syntaxProblem, type OverrideData } from '../editor/overrides';
+import { CONTENT_TYPES, META_TYPES, RUNTIME_SOURCE, addChange, hookContent, hookMetadata, importSpecFor, isOverrideType, pathKey, syntaxProblem, type OverrideData, type OverrideEntry } from '../editor/overrides';
 import { GithubPublishDoc } from '../models';
 import { listFiles, listRepos, openPullRequest, readFile, type PullRequestResult } from './repoService';
 
@@ -23,7 +23,18 @@ export interface PublishOutcome {
   note: string;
 }
 
-export interface HandoffPublishInput { userId: string; handoffId: string; installationId: number; repo: string; base?: string; dryRun: boolean }
+export interface HandoffPublishInput {
+  userId: string;
+  handoffId: string;
+  installationId: number;
+  repo: string;
+  base?: string;
+  dryRun: boolean;
+  /** publish only these change types (the closed loop sends titles and descriptions only) */
+  types?: string[];
+  /** exact branch name (the closed loop uses one per cycle, so a retried publish can find its own pull request) */
+  branch?: string;
+}
 export interface HandoffOutcome {
   dryRun: boolean;
   repo: string;
@@ -36,6 +47,8 @@ export interface HandoffOutcome {
   files: string[];
   ai: { provider: string | null; model: string | null; inputTokens: number; outputTokens: number } | null;
   pullRequest: PullRequestResult | null;
+  /** the overrides data file and, per page key touched, its entry before and after (what a revert restores) */
+  overrides: { path: string; before: Record<string, OverrideEntry | null>; after: Record<string, OverrideEntry> } | null;
   note: string;
 }
 
@@ -50,8 +63,9 @@ const MAX_PR_FILES = 20;
 export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOutcome> {
   const doc = await getHandoff(i.handoffId);
   const pack = doc.report as HandoffPack;
-  const usable = pack.pages.map((p) => ({ page: p, changes: p.changes.filter((c) => !c.verdict.doNotPublish && c.decision !== 'skipped') })).filter((x) => x.changes.length);
-  if (!usable.length) throw new AppError(409, 'NOTHING_TO_PUBLISH', 'This hand-off has no changes that can be published (they were marked worse, skipped, or none were applied).');
+  const wanted = i.types ? new Set(i.types) : null;
+  const usable = pack.pages.map((p) => ({ page: p, changes: p.changes.filter((c) => !c.verdict.doNotPublish && c.decision !== 'skipped' && (!wanted || wanted.has(c.type))) })).filter((x) => x.changes.length);
+  if (!usable.length) throw new AppError(409, 'NOTHING_TO_PUBLISH', wanted ? `This hand-off has no ${[...wanted].join(' or ').replace(/_/g, ' ')} changes that can be published.` : 'This hand-off has no changes that can be published (they were marked worse, skipped, or none were applied).');
 
   const repoInfo = (await listRepos(i.installationId)).find((r) => r.fullName.toLowerCase() === i.repo.toLowerCase());
   if (!repoInfo) throw new AppError(403, 'REPO_NOT_GRANTED', 'RankPilot has not been given access to that repository. Add it on GitHub, then try again.');
@@ -71,6 +85,8 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   if (paths.includes(DATA_PATH)) {
     try { data = JSON.parse(await readFile(i.installationId, repoInfo.fullName, DATA_PATH, base)) as OverrideData; } catch { dataProblem = `${DATA_PATH} exists but is not valid JSON, so RankPilot did not touch it.`; }
   }
+  const dataBefore = JSON.parse(JSON.stringify(data)) as OverrideData;
+  const touchedKeys = new Set<string>();
   let overridesUsed = false;
 
   const pages: HandoffOutcome['pages'] = [];
@@ -101,7 +117,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
       for (const c of overridable) {
         const err = (META_TYPES.has(c.type) ? metaErr : contentErr) ?? addChange(data, key, asInput(c));
         if (err) whyNot.set(c.changeId, err);
-        else { done.set(c.changeId, { changeId: c.changeId, status: 'applied', file: cand.file }); applied++; }
+        else { done.set(c.changeId, { changeId: c.changeId, status: 'applied', file: cand.file }); applied++; touchedKeys.add(key); }
       }
       if (applied) { overridesUsed = true; if (next !== src) overlay.set(cand.file, next); }
     } else if (overridable.length && dataProblem) {
@@ -144,7 +160,8 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   else if (files.length > MAX_PR_FILES) reason = `These changes touch ${files.length} files and one pull request carries at most ${MAX_PR_FILES}. Accept fewer pages at once.`;
 
   const note = applied ? `${applied} of ${totalChanges} changes are applied in ${files.length} file${files.length === 1 ? '' : 's'}.${totalChanges - applied ? ` ${totalChanges - applied} could not be applied and are listed with their reasons.` : ''}` : '';
-  const out: HandoffOutcome = { dryRun: i.dryRun, repo: repoInfo.fullName, base, canOpen: !reason, reason, pages, counts, files: reason ? [] : files.map((f) => f.path), ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, pullRequest: null, note };
+  const overrides = overridesUsed ? { path: DATA_PATH, before: Object.fromEntries([...touchedKeys].map((k) => [k, dataBefore[k] ?? null])), after: Object.fromEntries([...touchedKeys].filter((k) => data[k]).map((k) => [k, data[k]!])) } : null;
+  const out: HandoffOutcome = { dryRun: i.dryRun, repo: repoInfo.fullName, base, canOpen: !reason, reason, pages, counts, files: reason ? [] : files.map((f) => f.path), ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, pullRequest: null, overrides, note };
   if (reason || i.dryRun) return out;
 
   const changeLine = (r: PageEdit['results'][number] & { type?: string }) => `  - ${r.status === 'applied' ? 'applied' : 'NOT applied'}: **${r.changeId}** ${(r.type ?? 'change').replace(/_/g, ' ')}${r.file ? ` (${r.file})` : ''}${r.reason ? `: ${r.reason}` : ''}`;
@@ -169,7 +186,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
     '',
     'RankPilot never merges. Only this new branch was written.',
   ].join('\n');
-  const pr = await openPullRequest({ installationId: i.installationId, repo: repoInfo.fullName, base, branch: `rankpilot/${host.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 30)}-${i.handoffId.slice(-6)}`, files, title: `SEO: ${applied} accepted change${applied === 1 ? '' : 's'} for ${host}`, body });
+  const pr = await openPullRequest({ installationId: i.installationId, repo: repoInfo.fullName, base, branch: i.branch ?? `rankpilot/${host.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 30)}-${i.handoffId.slice(-6)}`, files, title: `SEO: ${applied} accepted change${applied === 1 ? '' : 's'} for ${host}`, body });
   await GithubPublishDoc.create({ userId: i.userId, handoffId: i.handoffId, pageUrl: `${pages.length} pages on ${host}`, repo: repoInfo.fullName, pullRequestUrl: pr.url, pullRequestNumber: pr.number, branch: pr.branch, results: pages.flatMap((p) => p.results) });
   out.pullRequest = pr;
   out.note += ' The pull request is open. Review and merge it on GitHub.';

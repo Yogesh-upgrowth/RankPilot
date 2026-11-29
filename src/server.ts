@@ -10,21 +10,19 @@ import { closeValidationQueue, startValidationWorker } from './modules/seo-valid
 import { executeValidationJob } from './modules/seo-validator/services/validationService';
 import { closeResearchQueue, startResearchWorker } from './modules/seo-research/queues/researchQueue';
 import { executeResearchJob } from './modules/seo-research/services/researchRunner';
-import { recoverInterruptedAudits } from './modules/seo-auditor/services/auditService';
-import { recoverInterruptedRuns } from './modules/autopilot/services/autopilotService';
-import { recoverInterruptedScans } from './modules/search-gaps/services/searchGapService';
-import { recoverInterruptedInventories } from './modules/url-inventory/services/inventoryService';
-import { recoverInterruptedSites } from './modules/seo-auditor/services/siteAuditService';
+import { runTick } from './modules/system/services/tick';
 import { services } from './modules/scraper/services/container';
+
+/** On a long-running server the housekeeping tick (recovery, loop schedule) runs here, so no external cron is needed. */
+const TICK_EVERY_MS = 60_000;
 
 async function main() {
   await connectMongo();
-  const interrupted = await recoverInterruptedAudits();
-  if (interrupted) logger.warn({ interrupted }, 'marked interrupted SEO audits as failed');
-  await recoverInterruptedSites();
-  await recoverInterruptedRuns();
-  await recoverInterruptedScans();
-  await recoverInterruptedInventories();
+  // work left by a stopped server is continued (or marked interrupted) once its lease has expired
+  const boot = await runTick('boot');
+  if (Object.values(boot.recovered).some(Boolean)) logger.warn({ recovered: boot.recovered }, 'recovered work left by a previous run');
+  const ticker = setInterval(() => void runTick('interval').catch((err) => logger.warn({ err: (err as Error).message }, 'tick failed')), TICK_EVERY_MS);
+  ticker.unref();
   const app = createApp();
 
   // The worker runs in-process here for convenience; split it into its own process for production scale.
@@ -39,6 +37,7 @@ async function main() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'shutting down');
+    clearInterval(ticker);
     server.close();
     await worker?.close();
     await researchWorker?.close();

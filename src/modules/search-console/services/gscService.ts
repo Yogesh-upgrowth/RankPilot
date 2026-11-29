@@ -4,20 +4,25 @@ import { AppError, NotFoundError, ValidationError } from '../../../shared/errors
 import { startSiteAudit } from '../../seo-auditor/services/siteAuditService';
 import { GoogleSearchConsoleClient, SCOPE, gscRuntime } from '../client/googleClient';
 import { rankOpportunities, type PageMetrics } from '../engine/opportunities';
-import { GscConnection, GscSnapshot, type LeanDoc } from '../models';
+import { GscConnection, GscOAuthState, GscSnapshot, type LeanDoc } from '../models';
 import type { SyncBody } from '../types';
 import { decryptToken, encryptToken } from './tokenCrypto';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
-const states = new Map<string, number>();
 const MAX_PAGES_STORED = 2000;
 
-function newState(): string {
-  const now = Date.now();
-  for (const [k, exp] of states) if (exp < now) states.delete(k);
-  const s = crypto.randomBytes(24).toString('hex');
-  states.set(s, now + STATE_TTL_MS);
-  return s;
+/** A one-time state stored in MongoDB, so whichever instance receives Google's redirect can check it. */
+async function newState(): Promise<string> {
+  const state = crypto.randomBytes(24).toString('hex');
+  await GscOAuthState.create({ state, expiresAt: new Date(Date.now() + STATE_TTL_MS) });
+  return state;
+}
+
+/** Consumes the state atomically: true once for a valid, unexpired state, false for anything else. */
+async function takeState(state: string | undefined): Promise<boolean> {
+  if (!state || !/^[a-f0-9]{48}$/.test(state)) return false;
+  const doc = await GscOAuthState.findOneAndDelete({ state, expiresAt: { $gt: new Date() } }).lean();
+  return Boolean(doc);
 }
 
 /** Where the refresh token comes from: a connection made in the app, else GOOGLE_REFRESH_TOKEN from the environment. */
@@ -58,20 +63,19 @@ export async function getStatus() {
     scope: SCOPE,
     readOnly: true,
     redirectUri: config.research.google.redirectUri ?? null,
-    note: configured ? undefined : 'Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in .env.',
+    redirectUriSource: config.research.google.redirectUriSource ?? null,
+    note: configured ? undefined : 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, plus GOOGLE_REDIRECT_URI or PUBLIC_BASE_URL.',
   };
 }
 
-export function startConnect(): { url: string } {
-  if (!GoogleSearchConsoleClient.isConfigured()) throw new AppError(503, 'GSC_NOT_CONFIGURED', 'Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in .env first.');
-  return { url: gscRuntime.client.authUrl(newState()) };
+export async function startConnect(): Promise<{ url: string }> {
+  if (!GoogleSearchConsoleClient.isConfigured()) throw new AppError(503, 'GSC_NOT_CONFIGURED', 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, plus GOOGLE_REDIRECT_URI or PUBLIC_BASE_URL, first.');
+  return { url: gscRuntime.client.authUrl(await newState()) };
 }
 
 /** Called when Google sends the browser back. Throws a short, user-safe error; nothing secret is put in a message. */
 export async function completeConnect(state: string | undefined, code: string | undefined): Promise<void> {
-  const exp = state ? states.get(state) : undefined;
-  if (state) states.delete(state);
-  if (!exp || exp < Date.now()) throw new AppError(400, 'GSC_BAD_STATE', 'The sign-in link expired or was not started here. Start again from "Connect Search Console".');
+  if (!(await takeState(state))) throw new AppError(400, 'GSC_BAD_STATE', 'The sign-in link expired or was not started here. Start again from "Connect Search Console".');
   if (!code) throw new AppError(400, 'GSC_NO_CODE', 'Google did not return an authorisation code.');
   const t = await gscRuntime.client.exchangeCode(code);
   if (!t.refreshToken) throw new AppError(502, 'GSC_NO_REFRESH_TOKEN', 'Google returned no refresh token. Remove RankPilot at myaccount.google.com/permissions and connect again.');

@@ -55,10 +55,33 @@ const schema = z.object({
 
   STORE_RAW_HTML: bool(false),
 
-  // --- API protection (applies to Module 2 routes; empty API_KEYS = open, as in Module 1) ---
+  // --- Access control: every /api/v1 route except the OAuth callbacks, cron and internal continuations ---
+  /** Keys for scripts and machines (x-api-key or Bearer). Comma separated. */
   API_KEYS: z.string().optional(),
+  /** GitHub logins allowed to use RankPilot after "Sign in with GitHub" (comma separated, case-insensitive). */
+  ADMIN_GITHUB_LOGINS: z.string().optional(),
+  /** Secret Vercel Cron sends as "Authorization: Bearer <CRON_SECRET>"; it also authenticates internal continuations. */
+  CRON_SECRET: z.string().optional(),
   RATE_LIMIT_WINDOW_MS: int(60000),
   RATE_LIMIT_MAX: int(120),
+
+  // --- Data egress policy (what may leave this server) ---
+  /** on = an AI provider is called only when a request asks for AI; off = no prompt ever leaves this server. */
+  AI_EGRESS: z.enum(['on', 'off']).default('on'),
+  /** Send repository source code to the AI provider to make literal code edits. Off by default: your code stays private. */
+  AI_CODE_EDITS: bool(false),
+  /** Days the AI egress ledger is kept (metadata only: never the prompt or the answer). */
+  AI_EGRESS_LOG_DAYS: int(180),
+
+  // --- Durable background work (serverless) ---
+  /** Time kept free before the function deadline: long work stops there and continues in a new invocation. */
+  RUN_DEADLINE_MARGIN_MS: int(25000),
+  /** Set by Vercel at runtime (system environment variables). */
+  VERCEL: z.string().optional(),
+  VERCEL_ENV: z.string().optional(),
+  VERCEL_URL: z.string().optional(),
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
+  VERCEL_AUTOMATION_BYPASS_SECRET: z.string().optional(),
 
   // --- Module 2: SEO research ---
   SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
@@ -181,8 +204,18 @@ function load() {
     throw new Error(`Invalid environment configuration: ${msg}`);
   }
   const e = parsed.data;
+  const list = (s: string | undefined) => (s ?? '').split(',').map((k) => k.trim()).filter(Boolean);
+  // On Vercel a missing or localhost PUBLIC_BASE_URL is always a mistake (OAuth would send people to localhost and
+  // cookies would lose Secure): use the address Vercel itself reports for this deployment instead.
+  const explicitBase = e.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '') || undefined;
+  const vercelHost = e.VERCEL ? (e.VERCEL_ENV === 'production' ? e.VERCEL_PROJECT_PRODUCTION_URL : e.VERCEL_URL) : undefined;
+  const publicBase = explicitBase && !(e.VERCEL && /^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(explicitBase)) ? explicitBase : vercelHost ? `https://${vercelHost}` : explicitBase;
+  // One setting fewer to forget: the Search Console callback lives at a fixed path on the public address.
+  const redirectUri = e.GOOGLE_REDIRECT_URI || (publicBase ? `${publicBase}/api/v1/gsc/callback` : undefined);
   return {
     env: e.NODE_ENV,
+    /** A deployed server refuses every protected request when no access control is configured (fail closed). */
+    deployed: Boolean(e.VERCEL) || e.NODE_ENV === 'production',
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
     mongoUri: e.MONGODB_URI,
@@ -215,12 +248,24 @@ function load() {
       storeRawHtml: e.STORE_RAW_HTML,
     },
     auth: {
-      apiKeys: (e.API_KEYS ?? '')
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean),
+      apiKeys: list(e.API_KEYS),
+      adminLogins: list(e.ADMIN_GITHUB_LOGINS).map((l) => l.toLowerCase()),
+      cronSecret: e.CRON_SECRET || undefined,
       rateLimitWindowMs: e.RATE_LIMIT_WINDOW_MS,
       rateLimitMax: e.RATE_LIMIT_MAX,
+    },
+    privacy: {
+      aiEgress: e.AI_EGRESS === 'on',
+      aiCodeEdits: e.AI_CODE_EDITS,
+      egressLogDays: e.AI_EGRESS_LOG_DAYS,
+    },
+    runtime: {
+      onVercel: Boolean(e.VERCEL),
+      vercelEnv: e.VERCEL_ENV || undefined,
+      vercelUrl: e.VERCEL_URL || undefined,
+      productionHost: e.VERCEL_PROJECT_PRODUCTION_URL || undefined,
+      bypassSecret: e.VERCEL_AUTOMATION_BYPASS_SECRET || undefined,
+      deadlineMarginMs: e.RUN_DEADLINE_MARGIN_MS,
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,
@@ -241,7 +286,8 @@ function load() {
       google: {
         clientId: e.GOOGLE_CLIENT_ID || undefined,
         clientSecret: e.GOOGLE_CLIENT_SECRET || undefined,
-        redirectUri: e.GOOGLE_REDIRECT_URI || undefined,
+        redirectUri,
+        redirectUriSource: (e.GOOGLE_REDIRECT_URI ? 'GOOGLE_REDIRECT_URI' : publicBase ? 'PUBLIC_BASE_URL' : null) as 'GOOGLE_REDIRECT_URI' | 'PUBLIC_BASE_URL' | null,
         refreshToken: e.GOOGLE_REFRESH_TOKEN || undefined,
         encryptionKey: e.GSC_ENCRYPTION_KEY || undefined,
       },
@@ -314,7 +360,9 @@ function load() {
       privateKey: e.GITHUB_APP_PRIVATE_KEY ? e.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n') : undefined,
       apiBaseUrl: e.GITHUB_API_BASE_URL.replace(/\/$/, ''),
       sessionSecret: e.SESSION_SECRET || undefined,
-      publicBaseUrl: (e.PUBLIC_BASE_URL || `http://localhost:${e.PORT}`).replace(/\/$/, ''),
+      publicBaseUrl: publicBase || `http://localhost:${e.PORT}`,
+      /** where publicBaseUrl came from: the setting, Vercel's own address (setting missing or localhost), or the default */
+      publicBaseSource: (publicBase && publicBase === explicitBase ? 'PUBLIC_BASE_URL' : publicBase ? 'vercel' : 'default') as 'PUBLIC_BASE_URL' | 'vercel' | 'default',
     },
     firecrawl: {
       apiKey: e.FIRECRAWL_API_KEY || undefined,

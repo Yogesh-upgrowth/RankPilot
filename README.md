@@ -6,6 +6,23 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
 
 > The score is a RankPilot on-page heuristic (`rankpilot_on_page_v1`). It is **not** Google's ranking score.
 
+## Running it for real: access, durability and the closed loop
+
+* **Private by default.** Every API route needs a signed-in GitHub account listed in `ADMIN_GITHUB_LOGINS` or an API key;
+  a deployed server with neither configured refuses everything. No CORS, no secrets in logs, `no-store` responses.
+* **Data stays put.** AI is used only when a run asks for it; every prompt has credentials, e-mail addresses, phone numbers
+  and Search Console figures removed; your source code never goes to the AI provider unless `AI_CODE_EDITS=true`; each AI
+  call is recorded (metadata only). `AI_EGRESS=off` turns AI off entirely.
+* **Survives serverless limits.** Background work is kept alive with `waitUntil`, every job holds a renewable lease, and
+  long autopilot runs checkpoint and continue in a fresh invocation. Stopped work is picked up by the next reader, the
+  daily cron tick or a continuation.
+* **Closed loop.** On a schedule: autopilot on the weakest pages, one title/description pull request, a guarded
+  auto-merge after the preview build passes, impact tracking from the merge date, and an automatic revert of pages that
+  got worse. See [docs/closed-loop.md](docs/closed-loop.md).
+* **Self-check.** `/analyze` shows a System status card (`GET /api/v1/system/status`) listing what is still to configure.
+
+Setup: [docs/deployment.md](docs/deployment.md).
+
 ## Quick start
 
 Requirements: Node 20+ (developed on 22), MongoDB, Redis (only for `QUEUE_MODE=bullmq`).
@@ -169,7 +186,7 @@ Limits: rule-based checks only (editorial checks that need a model are not run),
 
 **Hand-off** turns a finished re-audit into a change pack: for every applied change the exact text, a ready HTML snippet, plain instructions for a person editing the CMS, and the re-audit's verdict (verified, unverified, or "do not publish"), plus a checklist of what needs a person and what still needs work. Printable HTML, Markdown and JSON. The user records `ready`, `published` or `skipped` per change; RankPilot never publishes. Spec: [docs/seo/module-5-spec.md](docs/seo/module-5-spec.md).
 
-**Autopilot** runs the whole loop for a Search Console property: sync, rank weak pages (impressions without clicks, striking distance, audit score, draftable recommendations), audit them (Module 1), plan with the Search Console numbers (Module 2), approve, draft (Module 3), accept, re-audit (Module 4). `POST /api/v1/autopilot {siteUrl, days, top, useAi, autoApprove}` then poll `GET /api/v1/autopilot/:id`. With `autoApprove:false` it stops after the plan for human approval. Nothing is published.
+**Autopilot** runs one pass for a Search Console property: sync, rank weak pages (impressions without clicks, striking distance, audit score, draftable recommendations), audit them (Module 1), plan with the Search Console numbers (Module 2), approve, draft (Module 3), accept, re-audit (Module 4). `POST /api/v1/autopilot {siteUrl, days, top, useAi, autoApprove}` then poll `GET /api/v1/autopilot/:id`. With `autoApprove:false` it stops after the plan for human approval. Autopilot itself publishes nothing; the **closed loop** (`/api/v1/loops`, [docs/closed-loop.md](docs/closed-loop.md)) runs it on a schedule and turns its title and description changes into a guarded pull request.
 
 Setup and demo: [docs/deployment.md](docs/deployment.md), [docs/demo-runbook.md](docs/demo-runbook.md).
 

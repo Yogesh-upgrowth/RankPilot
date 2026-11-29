@@ -28,5 +28,19 @@ const snapshotSchema = new Schema(
 );
 snapshotSchema.index({ siteUrl: 1, createdAt: -1 });
 
+/**
+ * One-time OAuth `state` values, shared by every server instance (a serverless host may answer Google's redirect on a
+ * different instance than the one that started the sign-in). Deleted on use; MongoDB expires unused ones.
+ */
+const oauthStateSchema = new Schema(
+  {
+    state: { type: String, required: true, unique: true },
+    expiresAt: { type: Date, required: true },
+  },
+  { versionKey: false },
+);
+oauthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const GscOAuthState: Model<LeanDoc> = (mongoose.models.GscOAuthState as Model<LeanDoc>) || (mongoose.model('GscOAuthState', oauthStateSchema, 'gsc_oauth_states') as unknown as Model<LeanDoc>);
+
 export const GscConnection: Model<LeanDoc> = (mongoose.models.GscConnection as Model<LeanDoc>) || (mongoose.model('GscConnection', connectionSchema, 'gsc_connections') as unknown as Model<LeanDoc>);
 export const GscSnapshot: Model<LeanDoc> = (mongoose.models.GscSnapshot as Model<LeanDoc>) || (mongoose.model('GscSnapshot', snapshotSchema, 'gsc_snapshots') as unknown as Model<LeanDoc>);

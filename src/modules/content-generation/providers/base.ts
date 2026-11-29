@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { config } from '../../../config';
 import { AppError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
+import { assertAiAllowed, recordEgress, scrubOutbound } from '../../../shared/security/egress';
 import {
   ProviderError,
   type LLMGenerationRequest,
@@ -88,7 +89,24 @@ export abstract class BaseProvider implements LLMProvider {
 
   protected abstract callProvider(request: LLMGenerationRequest): Promise<LLMGenerationResult>;
 
-  async generateText(request: LLMGenerationRequest): Promise<LLMGenerationResult> {
+  /**
+   * The only path to an external AI provider: the data policy is enforced, the prompt is scrubbed (credentials, e-mail,
+   * phone numbers, Search Console figures) and the call is recorded in the egress ledger (metadata only). A synthetic
+   * provider sends nothing anywhere, so it is exempt.
+   */
+  private prepareEgress(request: LLMGenerationRequest): LLMGenerationRequest {
+    if (this.synthetic) return request;
+    assertAiAllowed(request.task);
+    const s = scrubOutbound(request.system);
+    const p = scrubOutbound(request.prompt);
+    const redactions = { secrets: s.redactions.secrets + p.redactions.secrets, emails: s.redactions.emails + p.redactions.emails, phones: s.redactions.phones + p.redactions.phones, searchData: s.redactions.searchData + p.redactions.searchData };
+    const subject = (request.context as { url?: unknown; repo?: unknown } | undefined)?.url ?? (request.context as { repo?: unknown } | undefined)?.repo;
+    recordEgress({ provider: this.name, model: this.model, task: request.task, subject: typeof subject === 'string' ? subject.slice(0, 300) : null, chars: s.text.length + p.text.length, redactions });
+    return { ...request, system: s.text, prompt: p.text };
+  }
+
+  async generateText(original: LLMGenerationRequest): Promise<LLMGenerationResult> {
+    const request = this.prepareEgress(original);
     let attempt = 0;
     let rateLimited = 0;
     for (;;) {

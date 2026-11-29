@@ -481,11 +481,13 @@ describe('authentication and rate limiting', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/projectId/);
   });
 
-  it('Module 1 routes and health stay open (no regression)', async () => {
+  it('protects Module 1 crawl routes like every other API route (they used to be open); health stays public', async () => {
     config.auth.apiKeys = ['k'];
     expect((await request(app).get('/health')).status).toBe(200);
-    const r = await request(app).get(`/api/v1/crawl/jobs/${new mongoose.Types.ObjectId()}`);
-    expect(r.status).toBe(404); // not 401
+    const job = `/api/v1/crawl/jobs/${new mongoose.Types.ObjectId()}`;
+    expect((await request(app).get(job)).status).toBe(401);
+    expect((await request(app).post('/api/v1/crawl/url').send({ url: 'https://example.com' })).status).toBe(401);
+    expect((await request(app).get(job).set('x-api-key', 'k')).status).toBe(404); // authorised, resource missing
   });
 
   it('never leaks configured keys in responses', async () => {

@@ -312,14 +312,14 @@
       })
       .catch(function (e) {
         if (token !== run) return;
-        var m = e.status === 401 ? 'An API key is required: open "API key" above and enter it.' : e.message;
+        var m = e.status === 401 ? 'Sign in first (top of the page), or enter an API key.' : e.message;
         step($('d2').textContent === 'Waiting' ? 1 : 2, 'failed', m); fail(m); $('gsc-improve').disabled = false;
       });
   }
 
   // ------------------------------------------------------------ Search Console: pages that already get impressions
   var GSC = '/api/v1/gsc', snapshotId = null;
-  function gscErr(e) { $('gsc-error').textContent = e.status === 401 ? 'An API key is required: open "API key" above and enter it.' : e.message; }
+  function gscErr(e) { $('gsc-error').textContent = e.status === 401 ? 'Sign in first (top of the page), or enter an API key.' : e.message; }
   function gscCall(path, method, body) {
     return api(GSC, path, { method: method || 'GET', headers: headers(!!body), body: body ? JSON.stringify(body) : undefined });
   }
@@ -527,7 +527,8 @@
     if (!window.confirm('Open one pull request on ' + repo.fullName + ' with all ' + c.changes + ' accepted changes (' + c.pages + ' pages)?\n\nIt adds a new branch. Nothing is merged or published until you merge it on GitHub.')) return;
     prRun(false);
   });
-  loadGithub();
+  // loaded once the sign-in gate (loop.js) says this browser may use RankPilot
+  window.addEventListener('rp:signed-in', loadGithub);
 
   // ------------------------------------------------------------ Autopilot: weak pages -> plan -> drafts -> re-audit -> change pack
   var AP = '/api/v1/autopilot', apRun = 0;
@@ -572,7 +573,7 @@
           .then(function (d) { draft = d; if (d) renderDraft(); return r.reauditId ? api(RA, '/' + r.reauditId, hd) : null; })
           .then(function (a) { if (a) renderReaudit(a); $('results').scrollIntoView({ block: 'start' }); });
       })
-      .catch(function (e) { $('auto-error').textContent = e.status === 401 ? 'An API key is required: open "API key" above and enter it.' : e.message; })
+      .catch(function (e) { $('auto-error').textContent = e.status === 401 ? 'Sign in first (top of the page), or enter an API key.' : e.message; })
       .then(function () { $('auto-go').disabled = false; });
   });
   // ------------------------------------------------------------ resume a failed autopilot run
@@ -627,10 +628,10 @@
           api(SG, '/' + d.id, { headers: headers() }).then(function (r) { renderScan(r); if (r.status === 'completed') return resolve(r); if (r.status === 'failed') return reject(new Error((r.error && (r.error.message || r.error)) || 'The scan failed.')); setTimeout(tick, 3000); }).catch(reject);
         })();
       });
-    }).catch(function (e) { $('scan-error').textContent = e.status === 401 ? 'An API key is required: open "API key" above and enter it.' : e.message; }).then(function () { $('scan-go').disabled = false; });
+    }).catch(function (e) { $('scan-error').textContent = e.status === 401 ? 'Sign in first (top of the page), or enter an API key.' : e.message; }).then(function () { $('scan-go').disabled = false; });
   });
 
   renderHistory();
 
-  loadGsc();
+  window.addEventListener('rp:signed-in', loadGsc);
 })();

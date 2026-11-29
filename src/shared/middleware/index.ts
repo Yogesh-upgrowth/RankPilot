@@ -1,9 +1,9 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ZodError, type ZodTypeAny, type z } from 'zod';
-import crypto from 'node:crypto';
 import { config } from '../../config';
 import { AppError, ValidationError } from '../errors';
 import { logger } from '../logger';
+import { requireAccess } from '../security/access';
 
 type Source = 'body' | 'query' | 'params';
 
@@ -45,24 +45,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
 }
 
-const safeEqual = (a: string, b: string) => {
-  const ha = crypto.createHash('sha256').update(a).digest();
-  const hb = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(ha, hb);
-};
-
 /**
- * Optional API-key auth. When `config.auth.apiKeys` is empty the API is open (the Module 1 behaviour).
- * Otherwise every request must send `x-api-key: <key>` or `Authorization: Bearer <key>`. Evaluated per request so
- * tests / operators can change keys without rebuilding the router.
+ * Every router calls this. It accepts a valid API key or the signed session of an allowed GitHub login, and fails
+ * closed on a deployed server with no access control configured (see src/shared/security/access.ts). Evaluated per
+ * request so tests and operators can change keys without rebuilding the router.
  */
-export function requireApiKey(req: Request, _res: Response, next: NextFunction) {
-  const keys = config.auth.apiKeys;
-  if (keys.length === 0) return next();
-  const header = req.header('x-api-key') ?? req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
-  if (header && keys.some((k) => safeEqual(k, header))) return next();
-  next(new AppError(401, 'UNAUTHORIZED', 'A valid API key is required (x-api-key header or Bearer token)'));
-}
+export const requireApiKey = requireAccess;
 
 /** Small in-memory fixed-window limiter keyed by API key or IP. Per-process only; use a gateway for multi-node limits. */
 export function rateLimit(opts: { windowMs?: number; max?: number } = {}): RequestHandler {

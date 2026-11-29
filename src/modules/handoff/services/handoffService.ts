@@ -109,6 +109,32 @@ export async function listHandoffs(q: { reauditId?: string; page: number; limit:
   return { items: items.map((d) => ({ id: String(d._id), reauditId: d.reauditId, url: d.url, onlyVerified: d.onlyVerified, counts: d.counts, createdAt: d.createdAt, updatedAt: d.updatedAt })), page: q.page, limit: q.limit, total };
 }
 
+/**
+ * Records several changes at once with the same decision (the closed loop marks the changes of a merged pull request as
+ * published, or of a closed one as skipped). Touches only the handoff document. Unknown ids are ignored.
+ */
+export async function decideMany(id: string, changeIds: string[], decision: DecisionBody['decision'], note: string, at = new Date()) {
+  const doc = await HandoffDoc.findById(validId(id, 'Handoff'));
+  if (!doc) throw new NotFoundError('Handoff');
+  const pack = doc.get('report') as HandoffPack;
+  const wanted = new Set(changeIds);
+  const stamp = { decision, note, decidedAt: at.toISOString() };
+  for (const p of pack.pages) {
+    for (const item of [...p.changes, ...p.needsAPerson]) if (wanted.has(item.changeId)) Object.assign(item, stamp);
+    for (const r of p.recommendations) {
+      const mine = p.changes.filter((c) => r.changeIds.includes(c.changeId));
+      r.userMarkedPublished = mine.length > 0 && mine.every((c) => c.decision === 'published');
+    }
+  }
+  pack.summary = summarize(pack.pages);
+  doc.set('report', pack);
+  doc.set('counts', pack.summary);
+  doc.markModified('report');
+  doc.markModified('counts');
+  await doc.save();
+  return serializeHandoff(doc.toObject() as LeanDoc);
+}
+
 /** Records what the user did with one change. Touches only the handoff document. */
 export async function decide(id: string, changeId: string, body: DecisionBody) {
   const doc = await HandoffDoc.findById(validId(id, 'Handoff'));

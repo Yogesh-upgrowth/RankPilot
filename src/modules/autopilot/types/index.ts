@@ -8,6 +8,10 @@ export const autopilotBody = z.object({
   useAi: z.boolean().default(false),
   autoApprove: z.boolean().default(true),
   minImpressions: z.number().int().min(1).max(100000).default(15),
+  /** pages left out of the ranking (the closed loop passes pages whose last change is still being measured) */
+  excludeUrls: z.array(z.string().trim().min(1).max(2000)).max(1000).optional(),
+  /** the closed-loop cycle this run belongs to, if any */
+  cycleId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 });
 export type AutopilotBody = z.infer<typeof autopilotBody>;
 

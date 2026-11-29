@@ -1,9 +1,9 @@
 import path from 'node:path';
-import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
+import { config } from './config';
 import { scraperRouter } from './modules/scraper/routes';
 import { contentRouter } from './modules/content-generation/routes';
 import { validationRouter } from './modules/seo-validator/routes';
@@ -19,22 +19,59 @@ import { searchGapsRouter } from './modules/search-gaps/routes';
 import { urlInventoryRouter } from './modules/url-inventory/routes';
 import { impactRouter } from './modules/impact-tracker/routes';
 import { handoffRouter } from './modules/handoff/routes';
+import { loopRouter } from './modules/seo-loop/routes';
+import { systemRouter } from './modules/system/routes';
 import { openApiSpec } from './modules/scraper/routes/openapi';
 import { logger } from './shared/logger';
 import { errorHandler, notFoundHandler } from './shared/middleware';
+import { accessGate, requireAccess, type PublicRoute } from './shared/security/access';
+
+/**
+ * The only /api/v1 routes reachable without signing in. Each authenticates on its own terms or exposes nothing private:
+ * the OAuth callbacks (one-time state), GitHub sign-in itself, the "am I signed in" probe, and the cron / continuation
+ * endpoints (CRON_SECRET). Every other route, including any added later, is behind the access gate by default.
+ */
+export const PUBLIC_ROUTES: PublicRoute[] = [
+  { method: 'GET', path: /^\/gsc\/callback\/?$/ },
+  { method: 'GET', path: /^\/github\/(login|callback|status)\/?$/ },
+  { method: 'POST', path: /^\/github\/logout\/?$/ },
+  { method: 'GET', path: /^\/auth\/me\/?$/ },
+  { method: 'GET', path: /^\/cron\/tick\/?$/ },
+  { method: 'POST', path: /^\/cron\/tick\/?$/ },
+  { method: 'POST', path: /^\/internal\/continue\/?$/ },
+];
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  // Swagger UI needs inline scripts/styles; relax CSP for /docs only
-  app.use('/docs', helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  // Behind Vercel's proxy: trust X-Forwarded-* so req.ip, req.protocol and Secure cookies are right.
+  if (config.runtime.onVercel) app.set('trust proxy', true);
+  app.use(pinoHttp({
+    logger,
+    autoLogging: { ignore: (req) => req.url === '/health' },
+    // method, path and status only: no headers (credentials, cookies) and no query string (OAuth codes)
+    serializers: {
+      req: (req: { id?: unknown; method?: string; url?: string }) => ({ id: req.id, method: req.method, path: String(req.url ?? '').split('?')[0] }),
+      res: (res: { statusCode?: number }) => ({ statusCode: res.statusCode }),
+    },
+  }));
+
+  // API documentation is for operators: same access rule as the API itself.
+  app.use('/docs', requireAccess, helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openApiSpec));
   app.use(helmet());
-  app.use(cors());
+  // No CORS: the UI is served from this origin, and no other website may call the API from a browser.
   app.use(express.json({ limit: '1mb' }));
-  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
-  app.get('/openapi.json', (_req, res) => res.json(openApiSpec));
+  app.get('/openapi.json', requireAccess, (_req, res) => res.json(openApiSpec));
+
+  // Private data: never stored by a browser or a shared cache.
+  app.use('/api/v1', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  app.use('/api/v1', accessGate(PUBLIC_ROUTES));
+  app.use('/api/v1', systemRouter);
   app.use('/api/v1/research', researchRouter);
   app.use('/api/v1/content', contentRouter);
   app.use('/api/v1/validation', validationRouter);
@@ -49,6 +86,7 @@ export function createApp() {
   app.use('/api/v1/search-gaps', searchGapsRouter);
   app.use('/api/v1/url-inventory', urlInventoryRouter);
   app.use('/api/v1/autopilot', autopilotRouter);
+  app.use('/api/v1/loops', loopRouter);
   // Agent 1 UI: static, dependency-free files (the default helmet CSP applies: no inline scripts or styles).
   app.use('/audit', express.static(path.resolve(__dirname, '../public/seo-audit'), { index: 'index.html', maxAge: 0 }));
   // One-page flow: enter a URL, watch Agent 1 then Agent 2, read the recommendations.

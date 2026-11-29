@@ -8,6 +8,7 @@ import { ghRequest, githubConfigured, requireGithub } from '../services/githubAp
 import { publishHandoff, publishPage } from '../services/publishService';
 import { assertRepo, listRepos, openPullRequest } from '../services/repoService';
 import { clearCookie, readCookie, sessionUserId, SESSION_COOKIE, setCookie, signValue, startSession, STATE_COOKIE, verifyValue } from '../services/session';
+import { accessMode, isAdminLogin } from '../../../shared/security/access';
 
 const GITHUB_WEB = 'https://github.com';
 const callbackUrl = () => `${config.github.publicBaseUrl}/api/v1/github/callback`;
@@ -37,7 +38,7 @@ export const status = async (req: Request, res: Response) => {
   const user = id && /^[a-f\d]{24}$/i.test(id) ? ((await GithubUserDoc.findById(id).lean()) as LeanDoc | null) : null;
   res.json({
     configured,
-    user: user ? safeUser(user) : null,
+    user: user ? { ...safeUser(user), allowed: accessMode() === 'open' || isAdminLogin(user.login) } : null,
     // where a user chooses which repositories RankPilot may use (the same screen as other GitHub integrations)
     installUrl: configured ? `${GITHUB_WEB}/apps/${config.github.slug}/installations/new` : null,
     loginUrl: configured ? '/api/v1/github/login' : null,
@@ -72,10 +73,12 @@ export const callback = async (req: Request, res: Response) => {
   if (!tok?.access_token) throw new AppError(400, 'GITHUB_CODE_REJECTED', 'GitHub did not accept the sign-in code. Start again.');
 
   const me = await ghRequest<{ id: number; login: string; avatar_url?: string }>(tok.access_token, 'GET', '/user');
+  // Only the people listed in ADMIN_GITHUB_LOGINS may use this RankPilot: anyone else gets no session and nothing is stored.
+  if (config.auth.adminLogins.length && !isAdminLogin(me.login)) return res.redirect('/analyze/?github=denied');
   const inst = await ghRequest<{ installations: { id: number; account?: { login?: string }; repository_selection?: string; app_id?: number }[] }>(tok.access_token, 'GET', '/user/installations?per_page=100');
   const installations = inst.installations.filter((i) => !i.app_id || String(i.app_id) === String(g.appId)).map((i) => ({ id: i.id, account: i.account?.login ?? '', repositorySelection: i.repository_selection ?? 'selected' }));
   const user = (await GithubUserDoc.findOneAndUpdate({ githubId: me.id }, { $set: { login: me.login, avatarUrl: me.avatar_url ?? null, installations, lastLoginAt: new Date() } }, { upsert: true, new: true }).lean()) as LeanDoc;
-  startSession(res, String(user._id));
+  startSession(res, String(user._id), me.login);
   res.redirect(`/analyze/?github=${installations.length ? 'connected' : 'install'}`);
 };
 
