@@ -222,11 +222,20 @@ describe('closed loop', () => {
     expect(pack.pages.flatMap((p: any) => p.changes).filter((x: any) => x.decision === 'skipped').length).toBeGreaterThan(0);
   }, 240_000);
 
-  it('runs housekeeping from the cron endpoint with the CRON_SECRET', async () => {
+  it('runs housekeeping from the cron endpoint with the CRON_SECRET, and refuses anyone else once access is locked', async () => {
+    const keys = config.auth.apiKeys;
     config.auth.cronSecret = 'cron-secret';
-    await request(app).get('/api/v1/cron/tick').set('authorization', 'Bearer wrong').expect(401);
-    const r = await request(app).get('/api/v1/cron/tick').set('authorization', 'Bearer cron-secret').expect(200);
-    expect(r.body).toMatchObject({ source: 'cron', errors: [] });
-    expect(r.body.recovered).toEqual(expect.objectContaining({ audits: expect.any(Number), runs: expect.any(Number) }));
+    config.auth.apiKeys = ['admin-key']; // locked, as in production (on a developer machine with nothing set, the API is open)
+    try {
+      await request(app).get('/api/v1/cron/tick').set('authorization', 'Bearer wrong').expect(401);
+      await request(app).get('/api/v1/cron/tick').expect(401);
+      const r = await request(app).get('/api/v1/cron/tick').set('authorization', 'Bearer cron-secret').expect(200);
+      expect(r.body).toMatchObject({ source: 'cron', errors: [] });
+      expect(r.body.recovered).toEqual(expect.objectContaining({ audits: expect.any(Number), runs: expect.any(Number) }));
+      // an admin may run a tick by hand
+      expect((await request(app).post('/api/v1/cron/tick').set('x-api-key', 'admin-key')).body.source).toBe('manual');
+    } finally {
+      config.auth.apiKeys = keys;
+    }
   }, 120_000);
 });
