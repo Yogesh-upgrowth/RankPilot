@@ -57,6 +57,10 @@ export async function runTick(source: string): Promise<TickResult> {
   if (hasTime(deadline, 30_000)) await step('jobs', async () => void (r.jobs = await drainJobs({ deadline })));
   r.tookMs = Date.now() - started;
   // record ticks that matter (cron, manual), not the every-minute housekeeping of a long-running server
-  if (source !== 'interval') await SystemState.updateOne({ key: 'tick' }, { $set: { value: r } }, { upsert: true }).catch(() => undefined);
+  if (source !== 'interval') {
+    await SystemState.updateOne({ key: 'tick' }, { $set: { value: r } }, { upsert: true }).catch(() => undefined);
+    // and the last tick of each source, so the status page can tell that the heartbeat runs even right after the daily cron
+    await SystemState.updateOne({ key: `tick:${source}` }, { $set: { value: { at: r.at, tookMs: r.tookMs, errors: r.errors.length } } }, { upsert: true }).catch(() => undefined);
+  }
   return r;
 }

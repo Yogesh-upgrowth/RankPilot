@@ -66,6 +66,11 @@
   function loadStatus() {
     $('system').hidden = false; $('system-error').textContent = '';
     return api('/api/v1/system/status').then(function (s) {
+      var su = $('system-setup'); clear(su);
+      var items = s.setup || [];
+      var done = items.filter(function (i) { return i.done; }).length;
+      $('system-setup-title').textContent = 'Setup: ' + done + ' of ' + items.length + ' done' + (items.length && done === items.length ? '. Everything runs by itself now.' : '');
+      items.forEach(function (i) { su.appendChild(check(i.done ? 'ok' : 'warn', i.id + '. ' + i.title, i.detail)); });
       var box = $('system-checks'); clear(box);
       var acc = s.access;
       box.appendChild(check(acc.mode === 'locked' ? 'ok' : acc.mode === 'open' ? 'warn' : 'bad', 'Access',
@@ -87,7 +92,7 @@
         (ai.note || (ai.keyAccepted ? 'Key accepted and model available.' : 'Configured.')) + (ai.suggestions && ai.suggestions.length ? ' Models this key can use: ' + ai.suggestions.join(', ') + '.' : '')));
       var sc = s.schedule || {};
       box.appendChild(check(sc.cronSecretConfigured ? 'ok' : 'bad', 'Schedule',
-        (sc.cronSecretConfigured ? 'Daily check configured.' : 'CRON_SECRET is missing.') + ' Long runs continue in fresh invocations: ' + (sc.continuations === 'available' ? 'yes' : 'no') + '.' + (sc.lastTick ? ' Last check: ' + when(sc.lastTick.at) + ' (' + sc.lastTick.source + ').' : ' No check has run yet.')));
+        (sc.cronSecretConfigured ? 'Daily check configured.' : 'CRON_SECRET is missing.') + (sc.heartbeat ? ' 15-minute heartbeat accepted from ' + (sc.heartbeat.repository || 'this repository') + ' (' + sc.heartbeat.branch + ').' : ' Heartbeat: this server does not know its repository.') + ' Long runs continue in fresh invocations: ' + (sc.continuations === 'available' ? 'yes' : 'no') + '.' + (sc.lastTick ? ' Last check: ' + when(sc.lastTick.at) + ' (' + sc.lastTick.source + ').' : ' No check has run yet.')));
       var jb = s.jobs;
       if (jb) box.appendChild(check(jb.dead ? 'warn' : 'ok', 'Job queue', jb.queued + ' queued (' + jb.due + ' due), ' + jb.running + ' running' + (jb.dead ? ', ' + jb.dead + ' gave up (see the server logs)' : '') + '.'));
       var dv = s.discovery || {};

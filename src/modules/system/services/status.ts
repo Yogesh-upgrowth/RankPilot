@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { config } from '../../../config';
 import { selfTarget } from '../../../shared/runtime/continuation';
 import { accessMode, authenticate } from '../../../shared/security/access';
+import { heartbeatPolicy } from '../../../shared/security/githubOidc';
 import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
 import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
@@ -100,11 +101,12 @@ export async function buildStatus(req: Request) {
   const a = authenticate(req);
   const dbStart = Date.now();
   const dbOk = await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false);
-  const [gsc, github, ai, tick, egress, loops, jobs, approvals, inventories, opportunities] = await Promise.all([
+  const [gsc, github, ai, tick, recurring, egress, loops, jobs, approvals, inventories, opportunities] = await Promise.all([
     gscStatus().catch((e) => ({ error: (e as Error).message })),
     checkGithub(),
     checkAi(),
     SystemState.findOne({ key: 'tick' }).lean().then((d) => d as { value?: Record<string, unknown>; updatedAt?: Date } | null).catch(() => null),
+    SystemState.find({ key: { $in: ['tick:heartbeat', 'tick:worker'] } }).lean().then((d) => d as unknown as { key: string; updatedAt?: Date }[]).catch(() => []),
     egressSummary(7).catch(() => null),
     SeoLoop.find({}, { siteUrl: 1, enabled: 1, nextRunAt: 1, github: 1, autoMerge: 1, previewCheck: 1, discovery: 1 }).lean().catch(() => []),
     queueStats().catch(() => null),
@@ -133,19 +135,46 @@ export async function buildStatus(req: Request) {
   if (github.configured) actions.push({ severity: 'recommended', text: `The GitHub App's callback URL list must include ${config.github.publicBaseUrl}/api/v1/github/callback (GitHub > Settings > Developer settings > GitHub Apps > your app > General).` });
   if (!(loops as unknown[]).length) actions.push({ severity: 'recommended', text: 'Set up the closed loop (below) so RankPilot improves the site every week on its own.' });
   const autoMergeLoops = (loops as { autoMerge?: boolean; previewCheck?: boolean }[]).filter((l) => l.autoMerge && l.previewCheck !== false);
-  if (autoMergeLoops.length && !config.preview.bypassSecret) actions.push({ severity: 'recommended', text: 'Automatic merging opens each pull request\'s preview first. If your website\'s Vercel previews are protected (the default), set SITE_PREVIEW_BYPASS_SECRET to that project\'s "Protection Bypass for Automation" secret (Vercel > website project > Settings > Deployment Protection), as a Sensitive variable.' });
+  if (autoMergeLoops.length && !config.preview.bypassSecret) actions.push({ severity: 'recommended', text: 'Automatic merging opens each pull request\'s preview first. If your website\'s Vercel previews are protected (the default), run npm run setup:vercel: it creates that project\'s "Protection Bypass for Automation" and saves it here as SITE_PREVIEW_BYPASS_SECRET (Sensitive).' });
   if ((approvals as number) > 0) actions.push({ severity: 'recommended', text: `${approvals} change${approvals === 1 ? '' : 's'} with a price, RERA number or distance wait${approvals === 1 ? 's' : ''} for your approval (Approvals, below).` });
   const lastTickAt = tick?.updatedAt ? new Date(tick.updatedAt).getTime() : 0;
-  if (config.runtime.onVercel && Date.now() - lastTickAt > 3 * 3600_000) actions.push({ severity: 'recommended', text: 'Vercel Cron runs the schedule once a day. For the job queue, the loop and the URL inventory to move every 15 minutes, enable the GitHub Actions heartbeat (.github/workflows/heartbeat.yml: set the RANKPILOT_URL and RANKPILOT_CRON_SECRET repository secrets) or run the always-on worker (docs/deployment.md).' });
+  // the heartbeat runs every 15 minutes, but GitHub delays and sometimes skips scheduled runs, so two hours without one is the alarm
+  const lastRecurring = recurring.map((d) => ({ source: d.key.slice('tick:'.length), at: d.updatedAt ? new Date(d.updatedAt).getTime() : 0 })).sort((x, y) => y.at - x.at)[0];
+  const heartbeatRecent = Boolean(lastRecurring && Date.now() - lastRecurring.at < 2 * 3600_000);
+  if (config.runtime.onVercel && Date.now() - lastTickAt > 3 * 3600_000) actions.push({ severity: 'recommended', text: 'No tick in the last 3 hours. The GitHub Actions heartbeat (.github/workflows/heartbeat.yml) runs every 15 minutes once this code is on the default branch, with nothing to set up; check it is enabled under the repository\'s Actions tab.' });
   const target = selfTarget();
+  const perms = 'permissions' in github && github.permissions ? github.permissions : null;
+  const loopList = loops as { github?: unknown }[];
+  const aiOk = ai.provider !== 'mock' && ai.keyAccepted === true && ai.modelAvailable !== false;
+  const groqReplaced = ai.provider !== 'groq' || Boolean(config.content.groq.keySetAt);
+  /** The setup tasks of the pull request, lettered the same way, each with whether this server can see it done. */
+  const setup = [
+    {
+      id: 'A',
+      title: 'AI writing uses a new key from your own account',
+      done: aiOk && groqReplaced,
+      detail: !aiOk
+        ? `${ai.note ?? 'The AI key is not working.'} Create a key in your own Groq account (console.groq.com > API Keys) and save it with npm run setup:vercel.`
+        : !groqReplaced
+          ? 'The current key works, but it has not been replaced since setup. Create a new key in your own Groq account (console.groq.com > API Keys), save it with npm run setup:vercel, then delete the old key in Groq.'
+          : `Key accepted, model ${ai.model} available${config.content.groq.keySetAt ? `; replaced on ${config.content.groq.keySetAt}` : ''}.`,
+    },
+    { id: 'B', title: "The closed loop can open the website's protected previews", done: Boolean(config.preview.bypassSecret), detail: config.preview.bypassSecret ? 'SITE_PREVIEW_BYPASS_SECRET is set.' : 'Run npm run setup:vercel: it creates the bypass on the website project and saves it here.' },
+    { id: 'C', title: 'The GitHub App can read build checks, statuses and deployments', done: Boolean(perms?.statuses && perms?.checks && perms?.deployments), detail: perms ? `Commit statuses: ${perms.statuses ?? 'none'}, Checks: ${perms.checks ?? 'none'}, Deployments: ${perms.deployments ?? 'none'}.` : 'The GitHub App could not be read.' },
+    { id: 'C', title: 'The GitHub App is installed on the website repository', done: Boolean('installations' in github && github.installations?.length && loopList.some((l) => l.github)), detail: loopList.some((l) => l.github) ? 'A repository is connected to the loop.' : 'Install the app on the website repository, then choose it in the Closed loop settings.' },
+    { id: 'D', title: 'Search Console is connected', done: Boolean(g.connected && !g.needsReconnect), detail: g.needsReconnect ? 'The sign-in expired: reconnect, and publish the Google OAuth app so it lasts.' : g.connected ? 'Connected (read-only). If the Google OAuth app is still in Testing, publish it so the sign-in does not expire after 7 days.' : 'Press Connect Search Console below.' },
+    { id: 'E', title: 'The heartbeat runs every 15 minutes', done: heartbeatRecent, detail: heartbeatRecent ? `Last run: ${new Date(lastRecurring!.at).toISOString()} (${lastRecurring!.source}).` : !heartbeatPolicy() ? 'This server does not know its repository. On Vercel, keep "Automatically expose System Environment Variables" on (project Settings > Environment Variables), or set TICK_OIDC_REPOSITORY=owner/name.' : lastRecurring ? `No heartbeat since ${new Date(lastRecurring.at).toISOString()}: open the repository's Actions tab, Heartbeat, and enable it or read the last run's log.` : 'Starts by itself once the pull request is merged (GitHub Actions, no secret needed).' },
+    { id: 'E', title: 'The closed loop is set up', done: loopList.length > 0, detail: loopList.length ? `${loopList.length} loop${loopList.length === 1 ? '' : 's'}.` : 'Set it up in the Closed loop card below.' },
+  ];
   return {
     generatedAt: new Date().toISOString(),
+    setup,
     access: { mode, apiKeys: config.auth.apiKeys.length, adminLogins: config.auth.adminLogins, you: { via: a.via, login: a.login } },
     database: { ok: Boolean(dbOk), latencyMs: Date.now() - dbStart },
     searchConsole: gsc,
     github,
     ai,
-    schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
+    schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), heartbeat: heartbeatPolicy() ? { repository: config.heartbeat.repository, branch: config.heartbeat.branch } : null, continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
     jobs,
     approvals: { pending: approvals },
     discovery: {
@@ -169,6 +198,7 @@ export async function buildStatus(req: Request) {
         { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
         { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },
+        { name: 'GitHub Actions (public keys)', when: "reads GitHub's published signing keys to check a heartbeat's token (nothing is sent)", enabled: Boolean(heartbeatPolicy()) },
         { name: "Your website's preview deployments", when: 'before an automatic merge, reads the changed pages on the preview (the bypass secret is sent only to allowed preview hosts)', enabled: (loops as { autoMerge?: boolean }[]).some((l) => l.autoMerge) },
       ],
     },

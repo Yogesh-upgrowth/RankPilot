@@ -30,8 +30,11 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
 * **Content intelligence.** Every audited page is scored on originality, specific data, search intent, images, links,
   trust and structure, with the fix for every point lost. See [docs/content-quality.md](docs/content-quality.md).
 * **A real job queue.** Scheduled work runs through a durable MongoDB job queue, driven by Vercel Cron, a GitHub Actions
-  heartbeat every 15 minutes, or an always-on worker (`npm run worker`, Dockerfile, `render.yaml`).
-* **Self-check.** `/analyze` shows a System status card (`GET /api/v1/system/status`) listing what is still to configure.
+  heartbeat every 15 minutes (no stored secret: it proves itself with GitHub's OIDC token), or an always-on worker
+  (`npm run worker`, Dockerfile, `render.yaml`).
+* **Self-check.** `/analyze` shows a System status card (`GET /api/v1/system/status`) with a lettered Setup list and
+  everything still to configure. `npm run setup:vercel` does the Vercel part in one command (secrets as Sensitive, a new
+  Groq key, the preview bypass).
 
 Map of the system: [docs/system-overview.md](docs/system-overview.md). Setup: [docs/deployment.md](docs/deployment.md).
 

@@ -64,7 +64,7 @@ approves it, even when the page states the same figure:
   due cycles, advances waiting ones, recovers stopped work, adds the scheduled jobs that are due and runs the job queue
   (`src/shared/jobs/queue.ts`). It works on every Vercel plan; a long-running server (`npm start`) or the always-on worker
   (`npm run worker`) runs the same tick every minute, and the GitHub Actions heartbeat every 15 minutes
-  (`.github/workflows/heartbeat.yml`).
+  (`.github/workflows/heartbeat.yml`; it needs no secret, see `docs/deployment.md`, section 5).
 * A cycle carries on **immediately** when its autopilot run finishes, and while it waits for a build it re-checks for
   about half an hour across fresh invocations, so the daily tick is only a backstop.
 * Long work survives the serverless time limit: see "Durable background work" in `docs/deployment.md`.

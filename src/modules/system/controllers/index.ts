@@ -5,6 +5,7 @@ import { AppError } from '../../../shared/errors';
 import { runInBackground, workDeadline } from '../../../shared/runtime/background';
 import { hasCronSecret } from '../../../shared/runtime/continuation';
 import { accessMode, authenticate } from '../../../shared/security/access';
+import { heartbeatPolicy, isGithubHeartbeat } from '../../../shared/security/githubOidc';
 import { continueAutopilot } from '../../autopilot/services/autopilotService';
 import { githubConfigured } from '../../github/services/githubApi';
 import { advanceCycle } from '../../seo-loop/services/loopService';
@@ -20,12 +21,18 @@ export const me = async (req: Request, res: Response) => {
 export const status = async (req: Request, res: Response) => res.json(await buildStatus(req));
 
 /**
- * Vercel Cron sends "Authorization: Bearer <CRON_SECRET>". A signed-in admin (or API key) may also run a tick by hand.
- * A deployed server without CRON_SECRET refuses unauthenticated ticks rather than running them for anyone.
+ * Who may run the tick: Vercel Cron ("Authorization: Bearer <CRON_SECRET>"), the GitHub Actions heartbeat of this
+ * deployment's own repository (a GitHub OIDC token, see src/shared/security/githubOidc.ts: no stored secret), or a
+ * signed-in admin / API key by hand. Anyone else is refused.
  */
 export const tick = async (req: Request, res: Response) => {
-  if (!hasCronSecret(req) && !authenticate(req).ok) throw new AppError(config.auth.cronSecret ? 401 : 503, config.auth.cronSecret ? 'UNAUTHORIZED' : 'CRON_NOT_CONFIGURED', config.auth.cronSecret ? 'A cron request must carry the CRON_SECRET.' : 'Set CRON_SECRET so scheduled runs can authenticate.');
-  res.json(await runTick(hasCronSecret(req) ? 'cron' : 'manual'));
+  const viaCron = hasCronSecret(req);
+  const viaHeartbeat = !viaCron && (await isGithubHeartbeat(req));
+  if (!viaCron && !viaHeartbeat && !authenticate(req).ok) {
+    const configured = Boolean(config.auth.cronSecret || heartbeatPolicy());
+    throw new AppError(configured ? 401 : 503, configured ? 'UNAUTHORIZED' : 'CRON_NOT_CONFIGURED', configured ? 'A scheduled tick must carry the CRON_SECRET or a heartbeat token from this repository.' : 'Set CRON_SECRET so scheduled runs can authenticate.');
+  }
+  res.json(await runTick(viaCron ? 'cron' : viaHeartbeat ? 'heartbeat' : 'manual'));
 };
 
 const continueBody = z.object({ kind: z.enum(['autopilot', 'cycle']), id: z.string().regex(/^[a-f\d]{24}$/i) });

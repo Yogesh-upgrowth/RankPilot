@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "worker": "node dist/worker.js",
     "dev:worker": "tsx src/worker.ts",
+    "setup:vercel": "tsx scripts/ops/vercel-setup.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
     "test": "vitest run",
