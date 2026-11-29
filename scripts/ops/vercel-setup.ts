@@ -10,13 +10,14 @@
  *      SITE_PREVIEW_BYPASS_SECRET (Sensitive), so the closed loop can open protected previews before it merges.
  *   4. If the project does not expose Vercel's system variables, saves its repository id and production branch
  *      (TICK_OIDC_REPOSITORY_ID, TICK_OIDC_BRANCH; not secrets) so RankPilot can recognise its own heartbeat.
- *   5. Offers to delete the duplicate project (only when it deploys the same repository; you type its name to confirm).
+ *   5. Finds every other Vercel project that deploys this same repository, in every Vercel account and team the token
+ *      can see, and offers to delete each one that has no custom domain (you type its name to confirm each).
  *   6. Optionally redeploys production so the new values take effect (merging a pull request does the same).
  *
  * Needs a Vercel access token (vercel.com/account/tokens, scoped to the team that owns the projects): pass it as
  * VERCEL_TOKEN or type it when asked (hidden). No value is ever printed, written to disk or sent anywhere but Vercel
  * (and Groq, to check a new Groq key). Flags: --dry-run (show the plan only).
- * Project names can be changed with RANKPILOT_PROJECT, WEBSITE_PROJECT, DUPLICATE_PROJECT and VERCEL_TEAM_ID.
+ * Project names can be changed with RANKPILOT_PROJECT, WEBSITE_PROJECT and VERCEL_TEAM_ID.
  */
 import readline from 'node:readline';
 
@@ -37,11 +38,19 @@ export interface PlanInput {
   envs: EnvVar[];
   /** the website project: whether its previews are protected, and the automation bypasses it already has */
   website: { name: string; protectedPreviews: boolean; bypassCount: number } | null;
-  /** a second project that deploys the same repository, if any */
-  duplicate: { name: string } | null;
+  /** other projects that deploy the same repository and have no custom domain, in any scope the token can see */
+  duplicates: Duplicate[];
   replaceGroqKey: boolean;
   /** RankPilot's own repository, for the heartbeat check; it only needs saving when Vercel does not expose it */
   heartbeat?: { exposesSystemEnvs: boolean; repoId: string | null; branch: string } | null;
+}
+
+export interface Duplicate {
+  id: string;
+  name: string;
+  teamId: string | null;
+  /** the Vercel account or team it is in, for the person reading the plan */
+  scope: string;
 }
 
 export type Step =
@@ -49,7 +58,7 @@ export type Step =
   | { kind: 'replace_groq' }
   | { kind: 'preview_bypass'; website: string; reuse: boolean }
   | { kind: 'heartbeat_repo'; repoId: string; branch: string }
-  | { kind: 'delete_duplicate'; name: string };
+  | { kind: 'delete_duplicate'; project: Duplicate };
 
 /** The changes to make, from what the projects look like now. Pure: unit-tested. */
 export function planSetup(i: PlanInput): Step[] {
@@ -65,7 +74,7 @@ export function planSetup(i: PlanInput): Step[] {
   if (i.website?.protectedPreviews && !hasBypass) steps.push({ kind: 'preview_bypass', website: i.website.name, reuse: i.website.bypassCount > 0 });
   const h = i.heartbeat;
   if (h && !h.exposesSystemEnvs && h.repoId && !i.envs.some((e) => e.key === 'TICK_OIDC_REPOSITORY_ID')) steps.push({ kind: 'heartbeat_repo', repoId: h.repoId, branch: h.branch });
-  if (i.duplicate) steps.push({ kind: 'delete_duplicate', name: i.duplicate.name });
+  for (const d of i.duplicates) steps.push({ kind: 'delete_duplicate', project: d });
   return steps;
 }
 
@@ -80,7 +89,7 @@ export function describeStep(s: Step): string {
     case 'heartbeat_repo':
       return `Save the repository id (${s.repoId}) and production branch (${s.branch}) so the heartbeat is recognised`;
     case 'delete_duplicate':
-      return `Delete the duplicate project "${s.name}" (you confirm by typing its name)`;
+      return `Delete the duplicate project "${s.project.name}" in ${s.project.scope} (it deploys this same repository; you confirm by typing its name)`;
   }
 }
 
@@ -113,7 +122,7 @@ export function vercelApi(token: string, teamId: string | null, fetchImpl: typeo
 
 type Api = ReturnType<typeof vercelApi>;
 
-interface Project {
+export interface Project {
   id: string;
   name: string;
   link?: { type?: string; repo?: string; org?: string; repoId?: number | string; productionBranch?: string };
@@ -167,6 +176,39 @@ async function previewBypass(api: Api, website: Project): Promise<string> {
   return created;
 }
 
+/**
+ * Every other project that deploys the same repository, in each Vercel scope the token can see (its own account and
+ * every team it belongs to). Those with a custom domain are reported, never offered for deletion.
+ */
+export async function findDuplicates(token: string, rp: Project, fetchImpl: typeof fetch = fetch): Promise<{ deletable: Duplicate[]; kept: string[]; scopes: number }> {
+  const link = rp.link;
+  if (link?.type !== 'github' || (link.repoId == null && !(link.org && link.repo))) return { deletable: [], kept: [], scopes: 0 };
+  const filter = link.repoId != null ? `repoId=${enc(String(link.repoId))}` : `repoUrl=${enc(`https://github.com/${link.org}/${link.repo}`)}`;
+  const teams = (await vercelApi(token, null, fetchImpl).get<{ teams?: { id: string; slug: string }[] }>('/v2/teams?limit=100').catch(() => ({ teams: [] }))).teams ?? [];
+  const scopes: { id: string | null; slug: string }[] = [{ id: null, slug: 'your own account' }, ...teams.map((t) => ({ id: t.id, slug: `the team "${t.slug}"` }))];
+  const seen = new Set([rp.id]);
+  const deletable: Duplicate[] = [];
+  const kept: string[] = [];
+  let readable = 0;
+  for (const sc of scopes) {
+    const api = vercelApi(token, sc.id, fetchImpl);
+    const list = await api.get<{ projects?: { id: string }[] }>(`/v10/projects?${filter}&limit=100`).catch(() => null);
+    if (!list) continue;
+    readable++;
+    for (const { id } of list.projects ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const p = await project(api, id).catch(() => null);
+      const same = p?.link && (link.repoId != null ? String(p.link.repoId) === String(link.repoId) : p.link.org === link.org && p.link.repo === link.repo);
+      if (!p || !same) continue;
+      const domains = (p.targets?.production?.alias ?? []).filter((a) => !a.endsWith('.vercel.app'));
+      if (domains.length) kept.push(`"${p.name}" in ${sc.slug} (custom domain ${domains.join(', ')})`);
+      else deletable.push({ id: p.id, name: p.name, teamId: sc.id, scope: sc.slug });
+    }
+  }
+  return { deletable, kept, scopes: readable };
+}
+
 async function checkGroqKey(key: string, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
   try {
     const res = await fetchImpl('https://api.groq.com/openai/v1/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
@@ -212,11 +254,8 @@ async function main(): Promise<void> {
   const rp = await project(api, process.env.RANKPILOT_PROJECT ?? 'rankpilot');
   if (!rp) throw new Error('The RankPilot project was not found.');
   const web = await project(api, process.env.WEBSITE_PROJECT ?? 'homz-realtor');
-  const dupName = process.env.DUPLICATE_PROJECT ?? 'rank-pilot';
-  const dupProject = dupName && dupName !== rp.name ? await project(api, dupName) : null;
-  // only a project that deploys the same repository, with no custom domain, is offered for deletion
-  const sameRepo = dupProject && dupProject.link?.repo && dupProject.link.repo === rp.link?.repo && dupProject.link.org === rp.link?.org;
-  const customDomain = (dupProject?.targets?.production?.alias ?? []).some((a) => !a.endsWith('.vercel.app'));
+  // only a project that deploys this same repository, with no custom domain, is offered for deletion
+  const dups = await findDuplicates(token, rp);
   const envs = (await api.get<{ envs: EnvVar[] }>(`/v10/projects/${enc(rp.id)}/env`)).envs ?? [];
 
   const groq = await ask('Paste a NEW Groq API key from your own Groq account (console.groq.com > API Keys), or press Enter to keep the current one (hidden): ', true);
@@ -228,11 +267,13 @@ async function main(): Promise<void> {
   const steps = planSetup({
     envs,
     website: web ? { name: web.name, protectedPreviews: Boolean(web.ssoProtection || web.passwordProtection), bypassCount: Object.values(web.protectionBypass ?? {}).filter((v) => v.scope === 'automation-bypass').length } : null,
-    duplicate: dupProject && sameRepo && !customDomain ? { name: dupProject.name } : null,
+    duplicates: dups.deletable,
     replaceGroqKey: Boolean(groq),
     heartbeat: rp.link?.type === 'github' ? { exposesSystemEnvs: rp.autoExposeSystemEnvs !== false, repoId: rp.link.repoId != null ? String(rp.link.repoId) : null, branch: rp.link.productionBranch || 'main' } : null,
   });
   if (!web) console.log(`(The website project "${process.env.WEBSITE_PROJECT ?? 'homz-realtor'}" was not found, so the preview bypass is skipped.)`);
+  for (const k of dups.kept) console.log(`(Also deploys this repository, kept because it has a custom domain: ${k}.)`);
+  console.log(`(Checked ${dups.scopes} Vercel account${dups.scopes === 1 ? '' : 's'}/teams for other projects that deploy this repository. Projects in accounts this token cannot see are not checked: the Vercel comment on each pull request lists every project that builds it.)`);
   if (!steps.length) {
     console.log('Nothing to do: every secret is already Sensitive, the preview bypass is set and the heartbeat is recognised.');
     return;
@@ -260,11 +301,11 @@ async function main(): Promise<void> {
       }
       else if (s.kind === 'preview_bypass') await upsertSensitive(api, rp.id, 'SITE_PREVIEW_BYPASS_SECRET', await previewBypass(api, web!), ['production']);
       else if (s.kind === 'delete_duplicate') {
-        if ((await ask(`Type ${s.name} to delete that project (Enter to keep it): `)) !== s.name) {
-          console.log(`  kept "${s.name}"`);
+        if ((await ask(`Type ${s.project.name} to delete that project in ${s.project.scope} (Enter to keep it): `)) !== s.project.name) {
+          console.log(`  kept "${s.project.name}"`);
           continue;
         }
-        await api.del(`/v9/projects/${enc(dupProject!.id)}`);
+        await vercelApi(token, s.project.teamId).del(`/v9/projects/${enc(s.project.id)}`);
       }
       console.log(`  done: ${describeStep(s)}`);
     } catch (e) {

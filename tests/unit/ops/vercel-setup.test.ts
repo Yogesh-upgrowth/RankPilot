@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStep, planSetup, vercelApi, type EnvVar } from '../../../scripts/ops/vercel-setup';
+import { describeStep, findDuplicates, planSetup, vercelApi, type EnvVar, type Project } from '../../../scripts/ops/vercel-setup';
 
 const env = (key: string, type: string, target = ['production', 'preview']): EnvVar => ({ id: `id-${key}`, key, type, target });
 
@@ -17,28 +17,30 @@ describe('Vercel setup plan', () => {
   ];
 
   it('re-saves only readable secrets as Sensitive, never ordinary settings or ones already Sensitive', () => {
-    const steps = planSetup({ envs, website: null, duplicate: null, replaceGroqKey: false });
+    const steps = planSetup({ envs, website: null, duplicates: [], replaceGroqKey: false });
     expect(steps.map((s) => (s.kind === 'make_sensitive' ? s.key : s.kind))).toEqual(['MONGODB_URI', 'GROQ_API_KEY', 'GOOGLE_CLIENT_SECRET', 'GITHUB_APP_CLIENT_SECRET', 'GITHUB_APP_PRIVATE_KEY']);
   });
   it('replaces the Groq key instead of re-saving the old one, and sets up the preview bypass when previews are protected', () => {
-    const steps = planSetup({ envs, website: { name: 'homz-realtor', protectedPreviews: true, bypassCount: 0 }, duplicate: { name: 'rank-pilot' }, replaceGroqKey: true });
+    const dups = [{ id: 'p1', name: 'rank-pilot', teamId: 't1', scope: 'the team "a"' }, { id: 'p2', name: 'rank-pilot-x', teamId: null, scope: 'your own account' }];
+    const steps = planSetup({ envs, website: { name: 'homz-realtor', protectedPreviews: true, bypassCount: 0 }, duplicates: dups, replaceGroqKey: true });
     const kinds = steps.map((s) => s.kind);
     expect(kinds.filter((k) => k === 'make_sensitive')).toHaveLength(4);
-    expect(kinds.slice(-3)).toEqual(['replace_groq', 'preview_bypass', 'delete_duplicate']);
-    expect(describeStep(steps.at(-2)!)).toMatch(/Create a Protection Bypass for Automation on "homz-realtor"/);
+    expect(kinds.slice(-4)).toEqual(['replace_groq', 'preview_bypass', 'delete_duplicate', 'delete_duplicate']);
+    expect(describeStep(steps.at(-3)!)).toMatch(/Create a Protection Bypass for Automation on "homz-realtor"/);
+    expect(describeStep(steps.at(-1)!)).toMatch(/Delete the duplicate project "rank-pilot-x" in your own account/);
   });
   it('saves the repository id for the heartbeat only when Vercel does not expose it, and only once', () => {
     const hb = (exposesSystemEnvs: boolean) => ({ exposesSystemEnvs, repoId: '42', branch: 'main' });
-    const base = { envs: [] as EnvVar[], website: null, duplicate: null, replaceGroqKey: false };
+    const base = { envs: [] as EnvVar[], website: null, duplicates: [], replaceGroqKey: false };
     expect(planSetup({ ...base, heartbeat: hb(true) })).toEqual([]);
     expect(planSetup({ ...base, heartbeat: hb(false) })).toEqual([{ kind: 'heartbeat_repo', repoId: '42', branch: 'main' }]);
     expect(planSetup({ ...base, envs: [env('TICK_OIDC_REPOSITORY_ID', 'encrypted')], heartbeat: hb(false) })).toEqual([]);
     expect(planSetup({ ...base, heartbeat: { exposesSystemEnvs: false, repoId: null, branch: 'main' } })).toEqual([]);
   });
   it('drops the development target (Sensitive variables cannot have it) and skips what is already done', () => {
-    const steps = planSetup({ envs: [env('MONGODB_URI', 'encrypted', ['production', 'preview', 'development']), env('SITE_PREVIEW_BYPASS_SECRET', 'sensitive', ['production'])], website: { name: 'w', protectedPreviews: true, bypassCount: 1 }, duplicate: null, replaceGroqKey: false });
+    const steps = planSetup({ envs: [env('MONGODB_URI', 'encrypted', ['production', 'preview', 'development']), env('SITE_PREVIEW_BYPASS_SECRET', 'sensitive', ['production'])], website: { name: 'w', protectedPreviews: true, bypassCount: 1 }, duplicates: [], replaceGroqKey: false });
     expect(steps).toEqual([{ kind: 'make_sensitive', key: 'MONGODB_URI', id: 'id-MONGODB_URI', target: ['production', 'preview'] }]);
-    expect(planSetup({ envs: [env('MONGODB_URI', 'sensitive')], website: { name: 'w', protectedPreviews: false, bypassCount: 0 }, duplicate: null, replaceGroqKey: false })).toEqual([]);
+    expect(planSetup({ envs: [env('MONGODB_URI', 'sensitive')], website: { name: 'w', protectedPreviews: false, bypassCount: 0 }, duplicates: [], replaceGroqKey: false })).toEqual([]);
   });
 });
 
@@ -52,5 +54,44 @@ describe('Vercel API client', () => {
     await expect(api.patch('/v9/projects/p/env/e', { type: 'sensitive', value: 'super-secret-value' })).rejects.toThrow('Not allowed');
     expect(seen).toEqual(['PATCH https://api.vercel.com/v9/projects/p/env/e?teamId=team_1 Bearer tok']);
     await expect(api.patch('/v9/projects/p/env/e', { value: 'super-secret-value' })).rejects.not.toThrow(/super-secret-value/);
+  });
+});
+
+describe('duplicate projects', () => {
+  const live: Project = { id: 'live', name: 'rankpilot', link: { type: 'github', org: 'Acme', repo: 'RankPilot', repoId: 7 } };
+  const projects: Record<string, Project> = {
+    live,
+    dupA: { id: 'dupA', name: 'rank-pilot', link: { type: 'github', org: 'Acme', repo: 'RankPilot', repoId: 7 }, targets: { production: { alias: ['rank-pilot-x.vercel.app'] } } },
+    dupB: { id: 'dupB', name: 'rank-pilot-a4pf', link: { type: 'github', org: 'Acme', repo: 'RankPilot', repoId: 7 } },
+    shop: { id: 'shop', name: 'rankpilot-www', link: { type: 'github', org: 'Acme', repo: 'RankPilot', repoId: 7 }, targets: { production: { alias: ['rankpilot.example.com'] } } },
+    other: { id: 'other', name: 'other', link: { type: 'github', org: 'Acme', repo: 'Other', repoId: 8 } },
+  };
+  // scope -> the project ids its /v10/projects?repoId=7 answers (a scope the token cannot read answers 403)
+  const byScope: Record<string, string[] | null> = { own: ['live', 'dupB'], t1: ['live', 'dupA', 'shop', 'other'], t2: null };
+  const fakeFetch = (async (url: string) => {
+    const u = new URL(url);
+    const scope = u.searchParams.get('teamId') ?? 'own';
+    if (u.pathname === '/v2/teams') return Response.json({ teams: [{ id: 't1', slug: 'team-one' }, { id: 't2', slug: 'locked' }] });
+    if (u.pathname === '/v10/projects') {
+      expect(u.searchParams.get('repoId')).toBe('7');
+      const ids = byScope[scope];
+      return ids ? Response.json({ projects: ids.map((id) => ({ id })) }) : Response.json({ error: { message: 'Not authorized' } }, { status: 403 });
+    }
+    const id = decodeURIComponent(u.pathname.split('/').pop()!);
+    return projects[id] ? Response.json(projects[id]) : Response.json({ error: { message: 'Not found' } }, { status: 404 });
+  }) as typeof fetch;
+
+  it('finds every other project that deploys the same repository, in every scope the token can read', async () => {
+    const r = await findDuplicates('tok', live, fakeFetch);
+    expect(r.deletable).toEqual([
+      { id: 'dupB', name: 'rank-pilot-a4pf', teamId: null, scope: 'your own account' },
+      { id: 'dupA', name: 'rank-pilot', teamId: 't1', scope: 'the team "team-one"' },
+    ]);
+    // a project with a custom domain is reported, never offered for deletion; another repository is ignored
+    expect(r.kept).toEqual(['"rankpilot-www" in the team "team-one" (custom domain rankpilot.example.com)']);
+    expect(r.scopes).toBe(2);
+  });
+  it('offers nothing for a project that is not deployed from GitHub', async () => {
+    expect(await findDuplicates('tok', { id: 'x', name: 'x' }, fakeFetch)).toEqual({ deletable: [], kept: [], scopes: 0 });
   });
 });
