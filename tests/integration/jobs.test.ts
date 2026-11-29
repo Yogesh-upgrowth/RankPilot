@@ -59,11 +59,13 @@ describe('durable job queue', () => {
     expect(await Job.findById(dead.id).lean()).toMatchObject({ status: 'dead', lastError: 'always', attempts: 2 });
     expect((await queueStats()).dead).toBe(1);
   });
-  it('reschedules a job that is not ready without counting an attempt', async () => {
+  it('reschedules a job that is not ready without counting an attempt (and never re-runs it in a hot loop)', async () => {
     const j = await enqueue('test.later', {}, { key: 'l' });
     const r = await drainJobs({ deadline: soon() });
-    expect(r.later).toBe(1);
-    expect(r.done).toBe(1);
+    expect(r).toMatchObject({ later: 1, done: 0 });
+    expect(await Job.findById(j.id).lean()).toMatchObject({ status: 'queued', attempts: 0, note: 'not ready' });
+    await Job.updateOne({ _id: j.id }, { $set: { runAt: new Date(Date.now() - 1000) } }); // its time has come
+    expect(await drainJobs({ deadline: soon() })).toMatchObject({ done: 1 });
     expect(await Job.findById(j.id).lean()).toMatchObject({ status: 'done', attempts: 1 });
   });
   it('takes over a job whose worker died (its lease expired)', async () => {
