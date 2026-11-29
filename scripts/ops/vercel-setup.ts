@@ -306,12 +306,12 @@ function ask(question: string, hidden = false): Promise<string> {
 
 // ------------------------------------------------------------------------------------------------------ main
 
-async function findTeam(token: string): Promise<string | null> {
-  if (process.env.VERCEL_TEAM_ID) return process.env.VERCEL_TEAM_ID;
+async function findTeam(token: string): Promise<{ id: string | null; label: string }> {
+  if (process.env.VERCEL_TEAM_ID) return { id: process.env.VERCEL_TEAM_ID, label: `the team ${process.env.VERCEL_TEAM_ID}` };
   const name = process.env.RANKPILOT_PROJECT ?? 'rankpilot';
-  if (await project(vercelApi(token, null), name).catch(() => null)) return null;
+  if (await project(vercelApi(token, null), name).catch(() => null)) return { id: null, label: 'your own account' };
   const teams = await vercelApi(token, null).get<{ teams?: { id: string; slug: string }[] }>('/v2/teams').catch(() => ({ teams: [] }));
-  for (const t of teams.teams ?? []) if (await project(vercelApi(token, t.id), name).catch(() => null)) return t.id;
+  for (const t of teams.teams ?? []) if (await project(vercelApi(token, t.id), name).catch(() => null)) return { id: t.id, label: `the team "${t.slug}"` };
   throw new VercelError(404, `No team this token can see has a project "${name}". Create the token in the team that owns RankPilot.`);
 }
 
@@ -320,10 +320,12 @@ async function main(): Promise<void> {
   console.log('RankPilot: one-time Vercel setup. Nothing is changed until you confirm.\n');
   const token = process.env.VERCEL_TOKEN || (await ask('Vercel access token (vercel.com/account/tokens; hidden): ', true));
   if (!token) throw new Error('A Vercel token is needed.');
-  const teamId = await findTeam(token);
-  const api = vercelApi(token, teamId);
+  const team = await findTeam(token);
+  const api = vercelApi(token, team.id);
   const rp = await project(api, process.env.RANKPILOT_PROJECT ?? 'rankpilot');
   if (!rp) throw new Error('The RankPilot project was not found.');
+  // shown before anything changes, so a person can stop if this is not the live project (VERCEL_TEAM_ID picks another)
+  console.log(`Project "${rp.name}" in ${team.label}${rp.targets?.production?.alias?.length ? `, production at ${rp.targets.production.alias.join(', ')}` : ''}.`);
   const web = await project(api, process.env.WEBSITE_PROJECT ?? 'homz-realtor');
   // only a project that deploys this same repository, with no custom domain, is offered for deletion
   const dups = await findDuplicates(token, rp);
