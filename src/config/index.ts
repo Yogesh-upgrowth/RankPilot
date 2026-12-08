@@ -119,7 +119,20 @@ const schema = z.object({
   HOMZ_FEED_BASE: z.string().default('https://homz-scrape.vercel.app/feed'),
 
   // --- Module 2: SEO research ---
-  SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
+  /** free = the ₹0 chain below (search results only; keyword volumes stay unknown). dataforseo is paid. */
+  SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo', 'free']).default('mock'),
+  /** Google results services to try in order, easiest first; one at its limit or failing is skipped until it recovers. */
+  SERP_CHAIN: z.string().default('serper,serpapi,searxng'),
+  /** serper.dev: 2,500 free searches once, no card. */
+  SERPER_API_KEY: z.string().optional(),
+  /** serpapi.com: 250 free searches a month, no card. */
+  SERPAPI_API_KEY: z.string().optional(),
+  /** Your own SearXNG (open source, docker/searxng). https://user:password@host is accepted; the password is sent as Basic auth. */
+  SEARXNG_URL: z.string().optional(),
+  /** Which SearXNG engines to ask (google keeps the results comparable with the other services). */
+  SEARXNG_ENGINES: z.string().default('google'),
+  /** Brave Search API: $5 of free credit a month, but a card is required, so it is not in the default chain. */
+  BRAVE_SEARCH_API_KEY: z.string().optional(),
   DATAFORSEO_USERNAME: z.string().optional(),
   DATAFORSEO_PASSWORD: z.string().optional(),
   DATAFORSEO_BASE_URL: z.string().default('https://api.dataforseo.com'),
@@ -149,8 +162,34 @@ const schema = z.object({
   RESEARCH_FETCH_COMPETITOR_PAGES: bool(false),
   RESEARCH_MAX_COMPETITOR_PAGES: int(10),
 
+  // --- Backlinks (free sources) ---
+  /** Bing Webmaster Tools API key (Settings > API access): who links to our verified site. Free. */
+  BING_WEBMASTER_API_KEY: z.string().optional(),
+  /** Pages whose links are re-checked per verify run (each is one fetch of someone else's page). */
+  BACKLINKS_VERIFY_MAX: int(25),
+
   // --- Module 3: content generation ---
-  CONTENT_AI_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'groq']).default('mock'),
+  /** chain = the free fallback chain (AI_CHAIN_BRAIN / AI_CHAIN_WRITER): the best service first, the next one when it hits a limit. */
+  CONTENT_AI_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'groq', 'chain']).default('mock'),
+  /**
+   * The AI chains, best first, as brand:model separated by commas. Brands: anthropic, groq, gemini, openrouter, ollama, openai.
+   * The brain does planning, audits and reviews; the writer does page text (empty = the brain chain). Models are never hard-coded.
+   */
+  AI_CHAIN_BRAIN: z.string().default(''),
+  AI_CHAIN_WRITER: z.string().default(''),
+  /** Refuse anything that can charge money: OpenAI, and OpenRouter models without :free. */
+  AI_FREE_ONLY: bool(true),
+  /** A rate limit that clears within this many ms is waited out once on the same service; longer ones move to the next. */
+  AI_CHAIN_WAIT_MS: int(5000),
+  /** Google AI Studio (Gemini API, OpenAI-compatible endpoint). Free tier; never enable billing on the project. */
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_BASE_URL: z.string().default('https://generativelanguage.googleapis.com/v1beta/openai/'),
+  /** OpenRouter: only models ending in :free are used while AI_FREE_ONLY is on. */
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
+  /** Ollama on your own computer, reached through a tunnel (scripts/ollama-gate.mjs). OLLAMA_API_KEY is the gate's password. */
+  OLLAMA_BASE_URL: z.string().optional(),
+  OLLAMA_API_KEY: z.string().optional(),
   /** Groq (OpenAI-compatible API). The model is never hard-coded: set GROQ_MODEL to a model id listed at console.groq.com/docs/models. */
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().optional(),
@@ -181,7 +220,7 @@ const schema = z.object({
 
   // --- Module 4: SEO validator ---
   /** inherit = use CONTENT_AI_PROVIDER. The semantic AI check is optional and OFF unless a request asks for it. */
-  VALIDATION_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic']).default('inherit'),
+  VALIDATION_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq', 'chain']).default('inherit'),
   /** Optional cheaper model for validation (model names are never hard-coded). Unset = the Module 3 model. */
   VALIDATION_OPENAI_MODEL: z.string().optional(),
   VALIDATION_ANTHROPIC_MODEL: z.string().optional(),
@@ -221,7 +260,7 @@ const schema = z.object({
   PAGESPEED_API_KEY: z.string().optional(),
   AUDIT_PSI_TIMEOUT_MS: int(60000),
   /** inherit = CONTENT_AI_PROVIDER. AI-assisted checks run only when a request sets options.aiAssist. */
-  AUDIT_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq']).default('inherit'),
+  AUDIT_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq', 'chain']).default('inherit'),
   AUDIT_OPENAI_MODEL: z.string().optional(),
   AUDIT_ANTHROPIC_MODEL: z.string().optional(),
   AUDIT_AI_MAX_TOKENS: int(1800),
@@ -326,6 +365,14 @@ function load() {
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,
+      serp: {
+        chain: list(e.SERP_CHAIN).map((x) => x.toLowerCase()),
+        serperKey: e.SERPER_API_KEY || undefined,
+        serpapiKey: e.SERPAPI_API_KEY || undefined,
+        searxngUrl: e.SEARXNG_URL || undefined,
+        searxngEngines: e.SEARXNG_ENGINES,
+        braveKey: e.BRAVE_SEARCH_API_KEY || undefined,
+      },
       maxKeywords: e.RESEARCH_MAX_KEYWORDS,
       maxSerpRequests: e.RESEARCH_MAX_SERP_REQUESTS,
       providerTimeoutMs: e.RESEARCH_PROVIDER_TIMEOUT_MS,
@@ -348,6 +395,19 @@ function load() {
         refreshToken: e.GOOGLE_REFRESH_TOKEN || undefined,
         encryptionKey: e.GSC_ENCRYPTION_KEY || undefined,
       },
+    },
+    ai: {
+      chainBrain: e.AI_CHAIN_BRAIN,
+      chainWriter: e.AI_CHAIN_WRITER,
+      freeOnly: e.AI_FREE_ONLY,
+      waitMs: e.AI_CHAIN_WAIT_MS,
+      gemini: { apiKey: e.GEMINI_API_KEY || undefined, baseUrl: e.GEMINI_BASE_URL },
+      openrouter: { apiKey: e.OPENROUTER_API_KEY || undefined, baseUrl: e.OPENROUTER_BASE_URL },
+      ollama: { apiKey: e.OLLAMA_API_KEY || undefined, baseUrl: e.OLLAMA_BASE_URL || undefined },
+    },
+    backlinks: {
+      bingKey: e.BING_WEBMASTER_API_KEY || undefined,
+      verifyMax: Math.min(200, e.BACKLINKS_VERIFY_MAX),
     },
     content: {
       provider: e.CONTENT_AI_PROVIDER,

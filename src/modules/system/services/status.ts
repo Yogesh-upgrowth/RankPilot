@@ -6,6 +6,10 @@ import { accessMode, authenticate } from '../../../shared/security/access';
 import { heartbeatPolicy } from '../../../shared/security/githubOidc';
 import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
+import { chainStatus } from '../../content-generation/providers/chainProvider';
+import { freeSerpStatus } from '../../seo-research/providers/freeSerp';
+import { backlinkStatus } from '../../backlinks/services/jobs';
+import { parseChain, entryBlocker, type ChainEntry } from '../../content-generation/providers/chain/spec';
 import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
 import { getStatus as gscStatus } from '../../search-console/services/gscService';
 import { queueStats } from '../../../shared/jobs/queue';
@@ -34,6 +38,8 @@ interface AiCheck {
   /** a few model ids the key can use, when the configured one is missing */
   suggestions: string[];
   note: string | null;
+  /** CONTENT_AI_PROVIDER=chain: each service of the chain, checked the same way */
+  chain?: { id: string; ready: boolean; note: string }[];
 }
 
 let aiCache: { at: number; key: string; value: AiCheck } | null = null;
@@ -41,11 +47,63 @@ let aiCache: { at: number; key: string; value: AiCheck } | null = null;
 /** Replaceable in tests. */
 export const statusDeps = { fetch: (url: string, init: RequestInit) => fetch(url, init) };
 
+/** One chain service: the key is accepted and the model is offered (a model list is read; no prompt is sent). */
+async function probeEntry(e: ChainEntry): Promise<{ id: string; ready: boolean; note: string }> {
+  const blocked = entryBlocker(e);
+  if (blocked) return { id: e.id, ready: false, note: blocked };
+  const bearer = (k?: string) => ({ authorization: `Bearer ${k ?? ''}` });
+  const trim = (u: string) => u.replace(/\/$/, '');
+  const targets: Record<ChainEntry['brand'], { url: string; headers: Record<string, string>; keyUrl?: string }> = {
+    anthropic: { url: 'https://api.anthropic.com/v1/models?limit=1000', headers: { 'x-api-key': config.content.anthropic.apiKey ?? '', 'anthropic-version': '2023-06-01' } },
+    groq: { url: `${trim(config.content.groq.baseUrl)}/models`, headers: bearer(config.content.groq.apiKey) },
+    gemini: { url: `${trim(config.ai.gemini.baseUrl)}/models`, headers: bearer(config.ai.gemini.apiKey) },
+    // OpenRouter's model list is public, so the key is checked on its own endpoint first.
+    openrouter: { url: `${trim(config.ai.openrouter.baseUrl)}/models`, headers: {}, keyUrl: `${trim(config.ai.openrouter.baseUrl)}/key` },
+    ollama: { url: `${trim(config.ai.ollama.baseUrl ?? '')}/models`, headers: bearer(config.ai.ollama.apiKey ?? 'ollama') },
+    openai: { url: `${trim(config.content.openai.baseUrl ?? 'https://api.openai.com/v1')}/models`, headers: bearer(config.content.openai.apiKey) },
+  };
+  const t = targets[e.brand];
+  try {
+    if (t.keyUrl) {
+      const k = await statusDeps.fetch(t.keyUrl, { headers: bearer(config.ai.openrouter.apiKey), signal: AbortSignal.timeout(10_000) });
+      if (k.status === 401 || k.status === 403) return { id: e.id, ready: false, note: 'key rejected' };
+    }
+    const res = await statusDeps.fetch(t.url, { headers: t.headers, signal: AbortSignal.timeout(10_000) });
+    if (res.status === 401 || res.status === 403) return { id: e.id, ready: false, note: 'key rejected' };
+    if (!res.ok) return { id: e.id, ready: false, note: `answered ${res.status} to the model list` };
+    const ids = (((await res.json().catch(() => ({}))) as { data?: { id?: string }[]; models?: { name?: string; model?: string }[] }).data ?? []).map((m) => String(m.id ?? '').replace(/^models\//, ''));
+    return ids.includes(e.model) ? { id: e.id, ready: true, note: 'key accepted, model offered' } : { id: e.id, ready: false, note: `model not offered to this key${ids.length ? ` (e.g. ${ids.slice(0, 4).join(', ')})` : ''}` };
+  } catch {
+    return { id: e.id, ready: false, note: e.brand === 'ollama' ? 'not reachable (is the computer, Ollama and the tunnel on?)' : 'not reachable' };
+  }
+}
+
+async function checkChain(base: AiCheck): Promise<AiCheck> {
+  const entries = new Map<string, ChainEntry>();
+  for (const spec of [config.ai.chainBrain, config.ai.chainWriter]) for (const e of parseChain(spec).entries) entries.set(e.id, e);
+  const chain = await Promise.all([...entries.values()].map(probeEntry));
+  const ready = chain.filter((c) => c.ready);
+  return {
+    ...base,
+    keyAccepted: ready.length > 0 ? true : chain.some((c) => c.note === 'key rejected') ? false : null,
+    modelAvailable: ready.length > 0,
+    chain,
+    note: ready.length ? `${ready.length} of ${chain.length} AI services ready: ${ready.map((c) => c.id).join(', ')}.` : `No AI service in the chain is ready: ${chain.map((c) => `${c.id} (${c.note})`).join('; ') || 'AI_CHAIN_BRAIN is empty'}.`,
+  };
+}
+
 async function checkAi(): Promise<AiCheck> {
   const st = providerStatus();
   const base: AiCheck = { provider: st.provider, model: st.model, configured: st.configured, keyAccepted: null, modelAvailable: null, suggestions: [], note: st.note };
   if (st.provider === 'mock') return { ...base, note: 'Mock provider: no AI text is written and nothing is sent anywhere.' };
   if (!config.privacy.aiEgress) return { ...base, note: 'AI is turned off by the data policy (AI_EGRESS=off).' };
+  if (st.provider === 'chain') {
+    const chainKey = `chain|${config.ai.chainBrain}|${config.ai.chainWriter}`;
+    if (aiCache && aiCache.key === chainKey && Date.now() - aiCache.at < 10 * 60_000) return aiCache.value;
+    const value = await checkChain(base);
+    aiCache = { at: Date.now(), key: chainKey, value };
+    return value;
+  }
   if (!st.configured) return base;
   const cacheKey = `${st.provider}|${st.model}`;
   if (aiCache && aiCache.key === cacheKey && Date.now() - aiCache.at < 10 * 60_000) return aiCache.value;
@@ -101,7 +159,7 @@ export async function buildStatus(req: Request) {
   const a = authenticate(req);
   const dbStart = Date.now();
   const dbOk = await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false);
-  const [gsc, github, ai, tick, recurring, egress, loops, jobs, approvals, inventories, opportunities] = await Promise.all([
+  const [gsc, github, ai, tick, recurring, egress, loops, jobs, approvals, inventories, opportunities, freeAi, freeSerp, backlinks] = await Promise.all([
     gscStatus().catch((e) => ({ error: (e as Error).message })),
     checkGithub(),
     checkAi(),
@@ -113,6 +171,9 @@ export async function buildStatus(req: Request) {
     Approval.countDocuments({ status: 'pending' }).catch(() => 0),
     InventorySite.find({}, { siteUrl: 1, lastRunAt: 1, summary: 1, quota: 1 }).lean().catch(() => []),
     Opportunity.aggregate([{ $match: { status: { $in: ['open', 'accepted', 'in_review'] } } }, { $group: { _id: '$kind', n: { $sum: 1 } } }]).catch(() => []),
+    chainStatus().catch(() => null),
+    freeSerpStatus().catch(() => null),
+    backlinkStatus().catch(() => null),
   ]);
   const actions: Action[] = [];
   const mode = accessMode();
@@ -151,9 +212,11 @@ export async function buildStatus(req: Request) {
   const setup = [
     {
       id: 'A',
-      title: 'AI writing uses a new key from your own account',
+      title: ai.provider === 'chain' ? 'AI writing has free services in its fallback chain' : 'AI writing uses a new key from your own account',
       done: aiOk && groqReplaced,
-      detail: !aiOk
+      detail: ai.provider === 'chain'
+        ? `${ai.note ?? ''} Keys and order: docs/free-stack.md.`
+        : !aiOk
         ? `${ai.note ?? 'The AI key is not working.'} Create a key in your own Groq account (console.groq.com > API Keys) and save it with npm run setup:vercel.`
         : !groqReplaced
           ? 'The current key works, but it has not been replaced since setup. Create a new key in your own Groq account (console.groq.com > API Keys), save it with npm run setup:vercel, then delete the old key in Groq.'
@@ -175,6 +238,33 @@ export async function buildStatus(req: Request) {
           ? 'SITE_FETCH_TOKEN is set, but SITE_FETCH_HOSTS is empty, so it is never sent. Set SITE_FETCH_HOSTS to the website\'s domain.'
           : "Add a firewall rule on the website's Vercel project (request header x-rankpilot-token equals a random secret: Bypass), then save the same secret here as SITE_FETCH_TOKEN (Sensitive) and the domain as SITE_FETCH_HOSTS. Steps: docs/ops/handoff-access.md.",
     },
+    {
+      id: 'G',
+      title: 'Google results come from the free search chain',
+      done: config.research.provider === 'free' && Boolean(freeSerp?.order.some((o) => o.configured)),
+      detail:
+        config.research.provider !== 'free'
+          ? `SEO_RESEARCH_PROVIDER is ${config.research.provider}: set it to free, and set SERPER_API_KEY and SERPAPI_API_KEY (docs/free-stack.md).`
+          : freeSerp?.order.some((o) => o.configured)
+            ? `In order: ${freeSerp.order.map((o) => `${o.name} (${o.configured ? (o.restingUntil ? `resting: ${o.reason}` : 'ready') : `${o.missing} not set`})`).join(', ')}.`
+            : 'No search service has its key: set SERPER_API_KEY and SERPAPI_API_KEY (docs/free-stack.md).',
+    },
+    {
+      id: 'H',
+      title: 'Bing Webmaster Tools reports who links to us',
+      done: Boolean(config.backlinks.bingKey),
+      detail: config.backlinks.bingKey ? 'BING_WEBMASTER_API_KEY is set; the sync runs weekly for each loop site.' : 'In Bing Webmaster Tools (signed in, site verified): Settings > API access > API key, then save it here as BING_WEBMASTER_API_KEY (Sensitive).',
+    },
+    {
+      id: 'I',
+      title: 'Competitor backlinks come from the Common Crawl web graph',
+      done: Boolean(backlinks?.targets.competitors.length && backlinks.sources.find((s) => s.name === 'commoncrawl')?.lastRun),
+      detail: !backlinks?.targets.competitors.length
+        ? 'List the competitor domains (PUT /api/v1/backlinks/settings, or the Backlinks card), then run the "Backlinks (Common Crawl)" GitHub Action once.'
+        : backlinks.sources.find((s) => s.name === 'commoncrawl')?.lastRun
+          ? `Last import: ${new Date(backlinks.sources.find((s) => s.name === 'commoncrawl')!.lastRun!.at).toISOString()}.`
+          : 'Add the repository secret RANKPILOT_API_KEY and the variable RANKPILOT_URL, then run the "Backlinks (Common Crawl)" GitHub Action once (it then runs monthly).',
+    },
   ];
   return {
     generatedAt: new Date().toISOString(),
@@ -187,6 +277,7 @@ export async function buildStatus(req: Request) {
     schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), heartbeat: heartbeatPolicy() ? { repository: config.heartbeat.repository, branch: config.heartbeat.branch } : null, continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
     jobs,
     approvals: { pending: approvals },
+    free: { ai: freeAi, search: freeSerp, backlinks },
     discovery: {
       inventories: (inventories as { siteUrl: string; lastRunAt?: Date; summary?: Record<string, number>; quota?: { day: string; used: number } }[]).map((i) => ({ siteUrl: i.siteUrl, lastRunAt: i.lastRunAt ?? null, total: i.summary?.total ?? 0, inspected: i.summary?.inspected ?? 0, quotaToday: i.quota?.day === new Date().toISOString().slice(0, 10) ? i.quota.used : 0 })),
       opportunities: Object.fromEntries((opportunities as { _id: string; n: number }[]).map((o) => [o._id, o.n])),
@@ -204,9 +295,14 @@ export async function buildStatus(req: Request) {
         { name: 'Your website', when: 'audits and re-audits fetch your public pages', enabled: true },
         { name: 'Google Search Console', when: 'read-only (webmasters.readonly) syncs and impact checks', enabled: Boolean(g.configured) },
         { name: 'GitHub', when: 'pull requests on the repository you chose', enabled: Boolean(github.configured) },
-        { name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress },
+        ...(ai.provider === 'chain'
+          ? [...new Set((freeAi?.roles ?? []).flatMap((r) => r.entries.filter((e) => e.usable).map((e) => e.brand)))].map((b) => ({ name: `AI service: ${b}${b === 'ollama' ? ' (your own computer)' : ''}`, when: 'only when a run asks for AI, and only when the services before it in the chain are at their limits; page text, never source code unless AI_CODE_EDITS=true', enabled: config.privacy.aiEgress }))
+          : [{ name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress }]),
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
         { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
+        ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs: the keyword being researched (and the country) is sent', enabled: config.research.provider === 'free' && o.configured })),
+        { name: 'Bing Webmaster Tools', when: "weekly: reads who links to our site (our site's address is sent)", enabled: Boolean(config.backlinks.bingKey) },
+        { name: 'Pages that link to us', when: 'daily re-check: reads each known linking page once (nothing is sent)', enabled: Boolean(backlinks?.held.links && Object.keys(backlinks.held.links).length) },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
         { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },
         { name: 'GitHub Actions (public keys)', when: "reads GitHub's published signing keys to check a heartbeat's token (nothing is sent)", enabled: Boolean(heartbeatPolicy()) },

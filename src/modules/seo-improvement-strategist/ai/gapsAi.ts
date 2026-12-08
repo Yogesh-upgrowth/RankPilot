@@ -51,7 +51,7 @@ let cached: { key: string; provider: LLMProvider } | undefined;
 
 export function getStrategistProvider(): LLMProvider {
   if (strategistAiRuntime.provider) return strategistAiRuntime.provider;
-  const key = [config.audit.aiProvider, config.content.provider, config.audit.openaiModel, config.audit.anthropicModel].join('|');
+  const key = [config.audit.aiProvider, config.content.provider, config.audit.openaiModel, config.audit.anthropicModel, config.ai.chainBrain, config.ai.chainWriter].join('|');
   if (!cached || cached.key !== key) cached = { key, provider: createAuditProvider(() => JSON.stringify({ recommendations: [], notes: ['Mock provider: synthetic output, no language model was consulted.'] })) };
   return cached.provider;
 }

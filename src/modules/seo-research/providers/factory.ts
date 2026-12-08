@@ -1,6 +1,7 @@
 import { config } from '../../../config';
 import { ServiceUnavailableError } from '../../../shared/errors';
 import { DataForSeoCompetitorProvider, DataForSeoKeywordProvider, DataForSeoSerpProvider } from './dataForSeoProvider';
+import { FreeSerpChain } from './freeSerp';
 import type { ResearchProviders } from './interfaces';
 import { MockCompetitorProvider, MockKeywordProvider, MockSerpProvider } from './mockProvider';
 import { SearchConsoleProvider } from './searchConsoleProvider';
@@ -17,6 +18,7 @@ export function providerStatus() {
   return {
     selected: config.research.provider,
     dataforseoConfigured: Boolean(d.username && d.password),
+    freeSerpConfigured: new FreeSerpChain().configured(),
     searchConsoleConfigured: SearchConsoleProvider.isConfigured(),
   };
 }
@@ -37,6 +39,13 @@ export function createProviders(ctx: ProviderContext, overrides?: ResearchProvid
         throw new ServiceUnavailableError('SEO_RESEARCH_PROVIDER=dataforseo but DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD are not set. Configure them or use SEO_RESEARCH_PROVIDER=mock.');
       }
       base = { keyword: new DataForSeoKeywordProvider(), serp: new DataForSeoSerpProvider(), competitor: new DataForSeoCompetitorProvider() };
+      break;
+    }
+    case 'free': {
+      // ₹0: Google results from the free chain. Keyword volumes have no free source, so they stay unknown (null).
+      const serp = new FreeSerpChain();
+      if (!serp.configured()) throw new ServiceUnavailableError('SEO_RESEARCH_PROVIDER=free but no search-results service is set: set SERPER_API_KEY, SERPAPI_API_KEY or SEARXNG_URL (docs/free-stack.md).');
+      base = { serp };
       break;
     }
     case 'mock':

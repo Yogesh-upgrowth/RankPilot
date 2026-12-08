@@ -64,6 +64,40 @@
       <p id="opp-error" class="error" role="alert"></p>
     </section>
 
+    <section id="free" class="card" hidden>
+      <h2>Free services: AI, Google results and backlinks</h2>
+      <p class="muted">Each kind of work has a list of free services. RankPilot starts with the first; when one reaches its free limit, it rests and the next one answers, down to the last. Nothing here needs a card or a paid plan.</p>
+      <div id="free-body"></div>
+      <p id="free-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="backlinks" class="card" hidden>
+      <h2>Backlinks: who links to us, and who could</h2>
+      <p class="muted">Linking sites come from Bing Webmaster Tools (weekly), the Search Console Links export or any other CSV you upload, and the Common Crawl web graph (monthly, for us and the competitors). RankPilot re-checks every linking page itself each day.</p>
+      <label for="bl-ours">Our site</label>
+      <div class="row"><input id="bl-ours" type="text" placeholder="homzrealtor.com" autocomplete="off"></div>
+      <label for="bl-competitors" style="margin-top:.6rem">Competitors (up to 25, separated by commas)</label>
+      <div class="row"><input id="bl-competitors" class="grow" type="text" placeholder="99acres.com, magicbricks.com, housing.com" autocomplete="off"><button type="button" id="bl-save">Save</button></div>
+      <h3>Our links</h3>
+      <div id="bl-summary"></div>
+      <div class="actions"><button type="button" id="bl-verify">Re-check our linking pages now</button></div>
+      <h3>Link gap</h3>
+      <div id="bl-gap"></div>
+      <details>
+        <summary>Upload a backlinks CSV (Search Console Links export, or any other tool's)</summary>
+        <p class="muted">In Search Console: Links, then Top linking sites or Latest links, then Export, then CSV. Columns are recognised by name; a file with only a URL column is read as the linking pages.</p>
+        <div class="row">
+          <input id="bl-csv-target" type="text" placeholder="Site the links point to" aria-label="Site the links point to" autocomplete="off">
+          <select id="bl-csv-source" aria-label="Where the file is from"><option value="gsc">Search Console</option><option value="csv">Another tool</option></select>
+          <input id="bl-file" type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="CSV file">
+        </div>
+        <textarea id="bl-csv" rows="5" placeholder="Or paste the CSV here" aria-label="CSV text" style="width:100%;margin-top:.5rem;font:13px ui-monospace,Consolas,monospace"></textarea>
+        <div class="row"><button type="button" id="bl-import">Import</button></div>
+      </details>
+      <p id="bl-msg" class="muted" role="status"></p>
+      <p id="bl-error" class="error" role="alert"></p>
+    </section>
+
     <section id="inventory" class="card" hidden>
       <h2>URL inventory: what Google indexes</h2>
       <p class="muted">Every URL in your sitemaps and Search Console, inspected with Google's URL Inspection inside the daily quota (read-only). A: indexed with impressions. B: indexed, no impressions. C: a technical block. D: crawled or discovered, not indexed. Grouped by URL pattern, because one fix in a template fixes every page built from it.</p>
@@ -222,5 +256,6 @@
   <script src="app.js"></script>
   <script src="loop.js"></script>
   <script src="discovery.js"></script>
+  <script src="backlinks.js"></script>
 </body>
 </html>

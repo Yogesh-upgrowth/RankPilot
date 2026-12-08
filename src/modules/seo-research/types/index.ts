@@ -10,7 +10,7 @@ export const OPPORTUNITY_SCORING_VERSION = 'rankpilot_research_v1';
 
 // ------------------------------------------------------------------ shared
 export type SearchIntent = 'informational' | 'navigational' | 'commercial' | 'transactional' | 'local' | 'uncertain';
-export type ProviderName = 'mock' | 'dataforseo' | 'google_search_console' | 'site_content' | 'user' | 'serp' | 'competitor';
+export type ProviderName = 'mock' | 'dataforseo' | 'google_search_console' | 'site_content' | 'user' | 'serp' | 'competitor' | 'free' | 'serper' | 'serpapi' | 'searxng' | 'brave';
 export type Priority = 'high' | 'medium' | 'low';
 
 export interface TargetMarket {
@@ -92,7 +92,8 @@ export interface SerpResearchRequest {
 
 export interface SerpResearchResult {
   keyword: string;
-  searchEngine: 'google';
+  /** google, except Brave's own index (the last, optional link of the free chain) */
+  searchEngine: 'google' | 'brave';
   country: string;
   language: string;
   location: string | null;

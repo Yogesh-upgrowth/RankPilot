@@ -103,3 +103,25 @@ score. A sample is not the whole site: the summary says so.
 
 Limits: at most `AUDIT_SITE_MAX_PAGES` (10) pages per request, validated before anything is stored; pages run through the shared audit queue (`AUDIT_MAX_CONCURRENT`).
 CLI: `npx tsx scripts/audit-site.ts <url> --pages 5` or `--urls "u1,u2"`.
+
+## Backlinks (`/api/v1/backlinks`)
+
+Same API-key protection and rate limit as the other routes. Free sources only; how they fit together:
+`docs/free-stack.md` section 3.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /backlinks/status` | Each source (Bing, Search Console CSV, other CSV, Common Crawl, our re-check): set up or not, schedule, last run; what is held |
+| `GET /backlinks/settings` | `{ours, competitors}`. `ours` defaults to the closed loop's sites until set |
+| `PUT /backlinks/settings` | `{ours?, competitors?}`: domains or URLs, cleaned to registrable domains, at most 25 each |
+| `GET /backlinks/summary?domain=` | Linking sites (total and by source), links by check status, Common Crawl authority (0-100, place, release) |
+| `GET /backlinks/gap` | Sites linking to at least `min` competitors (default 2) and not to us, best first. `?competitors=a.com,b.com&min=&limit=&platforms=true`. Search engines, app stores, hosting and social networks are left out unless `platforms=true`, and named in `platformsSkipped` |
+| `GET /backlinks/links?target=&status=` | Linking pages, with anchor, `rel` and check status (`unverified`, `live`, `gone`, `error`) |
+| `POST /backlinks/sync/bing` | `{siteUrl}`: read Bing Webmaster Tools now (needs `BING_WEBMASTER_API_KEY`; also runs weekly) |
+| `POST /backlinks/import/csv` | `{target, source: gsc\|csv, csv}`: comma or tab separated, columns matched by name, at most 50,000 rows |
+| `POST /backlinks/import/commoncrawl` | `{release, totalDomains, finalize?, targets: [{domain, rank?, refDomains: [{domain, harmonicPos, ...}]}]}`. Sent in parts; `finalize` on the last part removes the previous release |
+| `POST /backlinks/verify` | `{target?, max?}`: re-check linking pages now (also runs daily) |
+
+The monthly GitHub Action (`.github/workflows/backlinks-commoncrawl.yml`) uses `/api/v1/backlinks/workflow/settings`
+and `/api/v1/backlinks/workflow/import/commoncrawl`. Those two accept either an API key or a GitHub OIDC token from
+that workflow, in this repository, on its production branch.

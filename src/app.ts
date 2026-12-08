@@ -23,6 +23,7 @@ import { loopRouter } from './modules/seo-loop/routes';
 import { systemRouter } from './modules/system/routes';
 import { approvalsRouter } from './modules/approvals/routes';
 import { opportunitiesRouter } from './modules/opportunities/routes';
+import { backlinksRouter, backlinksWorkflowRouter } from './modules/backlinks/routes';
 import { qualityRouter } from './modules/content-intel/routes';
 import { openApiSpec } from './modules/scraper/routes/openapi';
 import { logger } from './shared/logger';
@@ -42,6 +43,9 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   { method: 'GET', path: /^\/cron\/tick\/?$/ },
   { method: 'POST', path: /^\/cron\/tick\/?$/ },
   { method: 'POST', path: /^\/internal\/continue\/?$/ },
+  // the monthly backlinks job: API key or its own GitHub Actions token, checked by the route itself
+  { method: 'GET', path: /^\/backlinks\/workflow\/settings\/?$/ },
+  { method: 'POST', path: /^\/backlinks\/workflow\/import\/commoncrawl\/?$/ },
 ];
 
 export function createApp() {
@@ -92,6 +96,8 @@ export function createApp() {
   app.use('/api/v1/loops', loopRouter);
   app.use('/api/v1/approvals', approvalsRouter);
   app.use('/api/v1/opportunities', opportunitiesRouter);
+  app.use('/api/v1/backlinks/workflow', backlinksWorkflowRouter);
+  app.use('/api/v1/backlinks', backlinksRouter);
   app.use('/api/v1/quality', qualityRouter);
   // Agent 1 UI: static, dependency-free files (the default helmet CSP applies: no inline scripts or styles).
   app.use('/audit', express.static(path.resolve(__dirname, '../public/seo-audit'), { index: 'index.html', maxAge: 0 }));

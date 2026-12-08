@@ -89,7 +89,7 @@ export const draftAiRuntime: { provider?: LLMProvider } = {};
 let cached: { key: string; provider: LLMProvider } | undefined;
 export function getDraftProvider(): LLMProvider {
   if (draftAiRuntime.provider) return draftAiRuntime.provider;
-  const key = [config.audit.aiProvider, config.content.provider, config.content.groq.model, config.content.openai.model, config.content.anthropic.model].join('|');
+  const key = [config.audit.aiProvider, config.content.provider, config.content.groq.model, config.content.openai.model, config.content.anthropic.model, config.ai.chainBrain, config.ai.chainWriter].join('|');
   if (!cached || cached.key !== key) cached = { key, provider: createAuditProvider(() => JSON.stringify({ changes: [], notes: ['Mock provider: synthetic output, no language model was used.'] })) };
   return cached.provider;
 }

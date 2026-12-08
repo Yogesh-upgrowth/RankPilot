@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../../../config';
 import { ServiceUnavailableError } from '../../../shared/errors';
 import { BaseProvider } from './base';
+import { rateLimitWaitMs } from './openaiProvider';
 import { ProviderError, type LLMGenerationRequest, type LLMGenerationResult } from './interfaces';
 
 /** Anthropic adapter (official `@anthropic-ai/sdk`, Messages API). Model and credentials come only from configuration. */
@@ -47,7 +48,7 @@ export class AnthropicProvider extends BaseProvider {
     } catch (err) {
       if (err instanceof Anthropic.APIError) {
         const status = err.status;
-        throw new ProviderError(`Anthropic request failed${status ? ` (${status})` : ''}: ${err.message}`, status === undefined || status === 408 || status === 409 || status === 429 || status >= 500, status);
+        throw new ProviderError(`Anthropic request failed${status ? ` (${status})` : ''}: ${err.message}`, status === undefined || status === 408 || status === 409 || status === 429 || status >= 500, status, status === 429 ? rateLimitWaitMs(err) : undefined);
       }
       throw new ProviderError(`Anthropic request failed: ${(err as Error).message}`, true);
     }
