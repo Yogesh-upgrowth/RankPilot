@@ -47,7 +47,7 @@ afterAll(async () => {
 describe('setup list', () => {
   it('letters the one-time tasks and says, for each, what is still to do', async () => {
     const { setup } = await status();
-    expect(setup.map((s) => s.id)).toEqual(['A', 'B', 'C', 'C', 'D', 'E', 'E']);
+    expect(setup.map((s) => s.id)).toEqual(['A', 'B', 'C', 'C', 'D', 'E', 'E', 'F']);
     expect(setup.every((s) => typeof s.done === 'boolean' && s.title && s.detail)).toBe(true);
     // a fresh test server has done none of them
     expect(setup.filter((s) => s.done)).toEqual([]);

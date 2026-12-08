@@ -104,6 +104,12 @@ const schema = z.object({
   /** Hosts a preview may be on (comma separated suffixes). The bypass secret is only ever sent to these, over https. */
   SITE_PREVIEW_HOSTS: z.string().default('vercel.app'),
 
+  // --- Your website's own firewall ---
+  /** Secret your WEBSITE's Vercel firewall rule checks in the x-rankpilot-token header, so audits of your own site are not challenged or rate limited. Store it as Sensitive. */
+  SITE_FETCH_TOKEN: z.string().optional(),
+  /** The website's own hosts (comma separated; subdomains included, e.g. example.com covers www.example.com). The token is only ever sent to these, over https. */
+  SITE_FETCH_HOSTS: z.string().default(''),
+
   // --- Discovery (URL inventory, opportunities, new pages) ---
   /** URL Inspection calls per property per day (Google allows 2,000; the rest is left for people). */
   INVENTORY_DAILY_INSPECTIONS: int(1500),
@@ -308,6 +314,10 @@ function load() {
     preview: {
       bypassSecret: e.SITE_PREVIEW_BYPASS_SECRET || undefined,
       hostSuffixes: list(e.SITE_PREVIEW_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '')),
+    },
+    siteFetch: {
+      token: e.SITE_FETCH_TOKEN || undefined,
+      hosts: list(e.SITE_FETCH_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '').replace(/\.$/, '')).filter(Boolean),
     },
     discovery: {
       dailyInspections: Math.min(2000, Math.max(0, e.INVENTORY_DAILY_INSPECTIONS)),

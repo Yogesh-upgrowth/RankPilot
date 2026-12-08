@@ -165,6 +165,16 @@ export async function buildStatus(req: Request) {
     { id: 'D', title: 'Search Console is connected', done: Boolean(g.connected && !g.needsReconnect), detail: g.needsReconnect ? 'The sign-in expired: reconnect, and publish the Google OAuth app so it lasts.' : g.connected ? 'Connected (read-only). If the Google OAuth app is still in Testing, publish it so the sign-in does not expire after 7 days.' : 'Press Connect Search Console below.' },
     { id: 'E', title: 'The heartbeat runs every 15 minutes', done: heartbeatRecent, detail: heartbeatRecent ? `Last run: ${new Date(lastRecurring!.at).toISOString()} (${lastRecurring!.source}).` : !heartbeatPolicy() ? 'This server does not know its repository. On Vercel, keep "Automatically expose System Environment Variables" on (project Settings > Environment Variables), or set TICK_OIDC_REPOSITORY=owner/name.' : lastRecurring ? `No heartbeat since ${new Date(lastRecurring.at).toISOString()}: open the repository's Actions tab, Heartbeat, and enable it or read the last run's log.` : 'Starts by itself once the pull request is merged (GitHub Actions, no secret needed).' },
     { id: 'E', title: 'The closed loop is set up', done: loopList.length > 0, detail: loopList.length ? `${loopList.length} loop${loopList.length === 1 ? '' : 's'}.` : 'Set it up in the Closed loop card below.' },
+    {
+      id: 'F',
+      title: "Audits of your own site get past its firewall",
+      done: Boolean(config.siteFetch.token && config.siteFetch.hosts.length),
+      detail: config.siteFetch.token && config.siteFetch.hosts.length
+        ? `SITE_FETCH_TOKEN is set; it is sent only to ${config.siteFetch.hosts.join(', ')} (and their subdomains), over https.`
+        : config.siteFetch.token
+          ? 'SITE_FETCH_TOKEN is set, but SITE_FETCH_HOSTS is empty, so it is never sent. Set SITE_FETCH_HOSTS to the website\'s domain.'
+          : "Add a firewall rule on the website's Vercel project (request header x-rankpilot-token equals a random secret: Bypass), then save the same secret here as SITE_FETCH_TOKEN (Sensitive) and the domain as SITE_FETCH_HOSTS. Steps: docs/ops/handoff-access.md.",
+    },
   ];
   return {
     generatedAt: new Date().toISOString(),
@@ -181,6 +191,7 @@ export async function buildStatus(req: Request) {
       inventories: (inventories as { siteUrl: string; lastRunAt?: Date; summary?: Record<string, number>; quota?: { day: string; used: number } }[]).map((i) => ({ siteUrl: i.siteUrl, lastRunAt: i.lastRunAt ?? null, total: i.summary?.total ?? 0, inspected: i.summary?.inspected ?? 0, quotaToday: i.quota?.day === new Date().toISOString().slice(0, 10) ? i.quota.used : 0 })),
       opportunities: Object.fromEntries((opportunities as { _id: string; n: number }[]).map((o) => [o._id, o.n])),
       previewBypassConfigured: Boolean(config.preview.bypassSecret),
+      siteFetchTokenConfigured: Boolean(config.siteFetch.token && config.siteFetch.hosts.length),
     },
     loops: (loops as { siteUrl: string; enabled: boolean; nextRunAt: Date | null; github: unknown; autoMerge: boolean; previewCheck?: boolean; discovery?: boolean }[]).map((l) => ({ siteUrl: l.siteUrl, enabled: l.enabled, nextRunAt: l.nextRunAt, repository: (l.github as { repo?: string } | null)?.repo ?? null, autoMerge: l.autoMerge, previewCheck: l.previewCheck !== false, discovery: l.discovery !== false })),
     dataPolicy: {

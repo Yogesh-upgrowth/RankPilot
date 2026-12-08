@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import { config } from '../../../config';
 import { FetchError, UnsafeUrlError } from '../../../shared/errors';
 import type { RedirectHop } from '../types';
+import { siteTokenHeaders } from './siteToken';
 import { assertSafeUrl, safeLookup } from './ssrf';
 
 export interface SafeFetchOptions {
@@ -36,6 +37,7 @@ const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
  *  - Sockets connect through safeLookup, which re-validates the resolved IPs at connect time (anti DNS rebinding).
  *  - Redirects are followed manually, bounded, and each Location is re-validated.
  *  - Response size and total time are capped.
+ *  - The website's firewall token is worked out per hop, so it is only sent to the website's own hosts (siteToken.ts).
  *
  * Uses node:http(s) rather than global fetch because fetch cannot take a custom DNS lookup without an extra
  * dependency (undici Agent); the connect-time lookup is what makes the SSRF guard rebinding-safe.
@@ -116,6 +118,7 @@ function requestOnce(
           'accept-encoding': 'gzip, deflate, br',
           'accept-language': 'en',
           ...opts.headers,
+          ...siteTokenHeaders(url),
         },
       },
       (res) => {

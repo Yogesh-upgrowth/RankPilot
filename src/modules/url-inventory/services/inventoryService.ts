@@ -4,6 +4,7 @@ import { gscRuntime } from '../../search-console/client/googleClient';
 import type { PageMetrics } from '../../search-console/engine/opportunities';
 import * as gsc from '../../search-console/services/gscService';
 import { BROWSER_USER_AGENT, mayUseBrowserUa } from '../../scraper/services/browserUaFallback';
+import { fetchWithSiteToken } from '../../scraper/utils/siteToken';
 import { validateAuditUrl } from '../../seo-auditor/scanner/urlValidation';
 import { classify } from '../engine/classify';
 import { inProperty, normalizeUrl, parseSitemap } from '../engine/sitemap';
@@ -22,7 +23,7 @@ export const inventoryDeps = {
       try {
         const headers: Record<string, string> = { accept: 'application/xml,text/xml,*/*' };
         if (attempt === 3 && (await mayUseBrowserUa(v.url))) headers['user-agent'] = BROWSER_USER_AGENT;
-        const res = await fetch(v.url, { signal: AbortSignal.timeout(attempt === 3 ? 30000 : 15000), headers });
+        const res = await fetchWithSiteToken(v.url, { signal: AbortSignal.timeout(attempt === 3 ? 30000 : 15000), headers });
         if (!res.ok) throw new AppError(502, 'SITEMAP_FETCH_FAILED', `The sitemap answered ${res.status}.`);
         return (await res.text()).slice(0, 12_000_000);
       } catch (e) {
