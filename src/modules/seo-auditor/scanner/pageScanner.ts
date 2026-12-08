@@ -24,7 +24,7 @@ export const scannerDeps: { scrape: (url: string, opts: ScrapeOptions) => Promis
 const BLOCKED_STATUSES = new Set([401, 403, 407, 429, 999]);
 
 /** Titles and URLs of bot-protection / interstitial pages that stand in for the real content. */
-const CHALLENGE_TITLE = /^(just a moment|attention required|access denied|are you (a )?(robot|human)|verify (that )?you are (a )?human|prove your humanity|please verify|security check|pardon our interruption|one more step|checking your browser|request blocked|you have been blocked|human verification|captcha)/i;
+const CHALLENGE_TITLE = /^(just a moment|attention required|access denied|are you (a )?(robot|human)|verify (that )?you are (a )?human|prove your humanity|please verify|security check|pardon our interruption|one more step|checking your browser|request blocked|you have been blocked|human verification|captcha|vercel security checkpoint|security checkpoint|ddos protection by)/i;
 const CHALLENGE_URL = /(js_challenge|__cf_chl|cdn-cgi\/challenge|\/captcha|[?&]captcha|\/sorry\/index)/i;
 
 /** Returns why the content could not be read, or null. A challenge page is recognised by its title or URL and by having little real content. */

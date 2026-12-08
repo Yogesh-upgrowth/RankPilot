@@ -107,7 +107,7 @@ CLI: `npx tsx scripts/audit-site.ts <url> --pages 5` or `--urls "u1,u2"`.
 ## Backlinks (`/api/v1/backlinks`)
 
 Same API-key protection and rate limit as the other routes. Free sources only; how they fit together:
-`docs/free-stack.md` section 3.
+`docs/free-stack.md` section 5.
 
 | Method and path | Purpose |
 |---|---|
@@ -125,3 +125,34 @@ Same API-key protection and rate limit as the other routes. Free sources only; h
 The monthly GitHub Action (`.github/workflows/backlinks-commoncrawl.yml`) uses `/api/v1/backlinks/workflow/settings`
 and `/api/v1/backlinks/workflow/import/commoncrawl`. Those two accept either an API key or a GitHub OIDC token from
 that workflow, in this repository, on its production branch.
+
+## Keyword volumes and ideas (`/api/v1/research`)
+
+Free sources, best first, each figure stored with its source and date; how they fit together: `docs/free-stack.md`
+section 3. Country and language default to `IN` and `en`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /research/keyword-ideas` | `{seeds: [up to 10], limit?, volumes?: true}`: ideas from Google Ads, Bing and autocomplete, each with `kind` (seed, question, long_tail, related), `tail` (short, medium, long), `searchVolume` and `volume` (how it was arrived at) |
+| `POST /research/volumes/lookup` | `{keywords: [up to 500], fetch?: false}`: stored figures; with `fetch: true` the free services are asked for keywords without a fresh Google figure (spends their free allowance) |
+| `POST /research/volumes/import` | `{csv, tool?: keyword_planner\|semrush\|ahrefs\|..., country?, language?}`: a keyword export as text (Keyword Planner's tab-separated file included), at most 900 KB a call; the UI sends a bigger file in parts |
+| `GET /research/volumes/status` | The sources in order (set up, resting, today's use), what is stored per source, and the Bing-to-Google ratio in use |
+
+`volume` is `{kind: measured|range|estimate|none, low, high, agreement: agree|single|disagree|estimate_only|none,
+detail, observations: [{source, value, low, high, measuredAt}]}`. A figure two sources disagree on keeps both
+observations; it is never averaged.
+
+## Checks (`/api/v1/checks`)
+
+What RankPilot checked about its own data and output, one row per subject and check (`pass`, `warn`, `fail`,
+`unverified`), with the reason and the evidence; what is checked: `docs/free-stack.md` section 4.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /checks/summary` | Counts per area (`keyword_volume`, `serp`, `page`, `change`) and status, and the 30 latest failures and warnings |
+| `GET /checks?subjectType=&status=&subject=&handoffId=&page=&limit=` | The rows, newest first |
+| `POST /checks/handoff` | `{handoffId}`: check every change of a change pack and its pages now; returns the changes that would be held back (`blocked`) and why |
+| `POST /checks/keywords` | `{keywords, country?, language?}`: check stored volumes now |
+
+The closed loop runs the change-pack check itself before every pull request and leaves out every change in `blocked`.
+

@@ -123,6 +123,8 @@ const schema = z.object({
   SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo', 'free']).default('mock'),
   /** Google results services to try in order, easiest first; one at its limit or failing is skipped until it recovers. */
   SERP_CHAIN: z.string().default('serper,serpapi,searxng'),
+  /** One search in this many is asked of a second service too, to check both see the same Google results (0 = never). */
+  SERP_CROSSCHECK_EVERY: int(20),
   /** serper.dev: 2,500 free searches once, no card. */
   SERPER_API_KEY: z.string().optional(),
   /** serpapi.com: 250 free searches a month, no card. */
@@ -133,6 +135,33 @@ const schema = z.object({
   SEARXNG_ENGINES: z.string().default('google'),
   /** Brave Search API: $5 of free credit a month, but a card is required, so it is not in the default chain. */
   BRAVE_SEARCH_API_KEY: z.string().optional(),
+  /**
+   * Keyword search volumes at ₹0: services tried in order for keywords with no fresh volume yet (uploaded Keyword Planner
+   * exports are always read first). googleads = Google Ads API Keyword Planner; dataforseo = its one-time free credit;
+   * apify = an Apify Keyword Planner Actor on the free monthly credit; bing = Bing Webmaster keyword data (an estimate).
+   */
+  KEYWORD_CHAIN: z.string().default('googleads,dataforseo,apify,bing'),
+  /** Where long-tail keyword ideas come from, in order. */
+  KEYWORD_IDEAS_CHAIN: z.string().default('googleads,bing,google_suggest,ddg_suggest'),
+  /** A volume older than this is asked for again (the old one is still shown if no service can answer). */
+  KEYWORD_VOLUME_TTL_DAYS: int(60),
+  /** Google searches per Bing search until RankPilot has calibrated its own ratio (StatCounter, India, Oct 2026: 98.06% / 1.11%). */
+  KEYWORD_BING_RATIO: z.coerce.number().positive().default(88),
+  /** Bing Webmaster keyword lookups per request (one call per keyword). */
+  KEYWORD_BING_MAX: int(60),
+  /** Autocomplete requests per keyword-ideas request (each returns up to 10 suggestions). */
+  KEYWORD_SUGGEST_MAX_REQUESTS: int(60),
+  /** Google Ads API (Keyword Planner). Needs Basic access for the Google Cloud project of GOOGLE_CLIENT_ID. */
+  GOOGLE_ADS_CUSTOMER_ID: z.string().optional(),
+  /** Only when access to GOOGLE_ADS_CUSTOMER_ID is through a manager account: that manager account's id. */
+  GOOGLE_ADS_LOGIN_CUSTOMER_ID: z.string().optional(),
+  /** OAuth refresh token with the https://www.googleapis.com/auth/adwords scope, for GOOGLE_CLIENT_ID. */
+  GOOGLE_ADS_REFRESH_TOKEN: z.string().optional(),
+  GOOGLE_ADS_API_VERSION: z.string().default('v26'),
+  /** apify.com API token (free plan: $5 of credit a month, no card). */
+  APIFY_TOKEN: z.string().optional(),
+  /** The Apify Actor that returns Keyword Planner volumes (username~actor-name). */
+  APIFY_KEYWORD_ACTOR: z.string().default('pomlabs~keyword-search-volume'),
   DATAFORSEO_USERNAME: z.string().optional(),
   DATAFORSEO_PASSWORD: z.string().optional(),
   DATAFORSEO_BASE_URL: z.string().default('https://api.dataforseo.com'),
@@ -367,11 +396,27 @@ function load() {
       provider: e.SEO_RESEARCH_PROVIDER,
       serp: {
         chain: list(e.SERP_CHAIN).map((x) => x.toLowerCase()),
+        crossCheckEvery: e.SERP_CROSSCHECK_EVERY,
         serperKey: e.SERPER_API_KEY || undefined,
         serpapiKey: e.SERPAPI_API_KEY || undefined,
         searxngUrl: e.SEARXNG_URL || undefined,
         searxngEngines: e.SEARXNG_ENGINES,
         braveKey: e.BRAVE_SEARCH_API_KEY || undefined,
+      },
+      keywords: {
+        chain: list(e.KEYWORD_CHAIN).map((x) => x.toLowerCase()),
+        ideasChain: list(e.KEYWORD_IDEAS_CHAIN).map((x) => x.toLowerCase()),
+        ttlDays: e.KEYWORD_VOLUME_TTL_DAYS,
+        bingRatio: e.KEYWORD_BING_RATIO,
+        bingMax: e.KEYWORD_BING_MAX,
+        suggestMaxRequests: e.KEYWORD_SUGGEST_MAX_REQUESTS,
+        googleAds: {
+          customerId: e.GOOGLE_ADS_CUSTOMER_ID?.replace(/-/g, '') || undefined,
+          loginCustomerId: e.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '') || undefined,
+          refreshToken: e.GOOGLE_ADS_REFRESH_TOKEN || undefined,
+          version: e.GOOGLE_ADS_API_VERSION,
+        },
+        apify: { token: e.APIFY_TOKEN || undefined, actor: e.APIFY_KEYWORD_ACTOR },
       },
       maxKeywords: e.RESEARCH_MAX_KEYWORDS,
       maxSerpRequests: e.RESEARCH_MAX_SERP_REQUESTS,

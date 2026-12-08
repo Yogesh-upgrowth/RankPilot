@@ -102,3 +102,5 @@ table.mini td.n { text-align:right; font-variant-numeric:tabular-nums; }
 .scorebar span { display:block; height:100%; background:var(--accent); }
 .dim { display:grid; grid-template-columns:minmax(120px, 1fr) 100px 40px; gap:6px; align-items:center; font-size:13px; }
 @media (max-width:520px) { table.mini { font-size:12px; } .dim { grid-template-columns:1fr 70px 34px; } }
+table.mini td.ok { color:var(--ok); } table.mini td.warn { color:var(--run); font-weight:600; } table.mini td.bad { color:var(--bad); font-weight:600; } table.mini th.n { text-align:right; }
+@media (max-width:520px) { table.mini .last { display:none; } }

@@ -23,7 +23,7 @@ beforeEach(() => {
   resetServiceHealth();
   seen = [];
   answers = {};
-  Object.assign(config.research.serp, { chain: ['serper', 'serpapi', 'searxng'], serperKey: 'sk', serpapiKey: 'ak', searxngUrl: 'https://rankpilot:pa%40ss@home.example.org/searxng', braveKey: undefined, searxngEngines: 'google' });
+  Object.assign(config.research.serp, { chain: ['serper', 'serpapi', 'searxng'], serperKey: 'sk', serpapiKey: 'ak', searxngUrl: 'https://rankpilot:pa%40ss@home.example.org/searxng', braveKey: undefined, searxngEngines: 'google', crossCheckEvery: 0 });
   freeSerpDeps.build = (n: FreeSerpName) => buildFreeSerp(n, { fetchImpl: fakeFetch, retries: 0 });
 });
 afterAll(() => {
@@ -117,13 +117,27 @@ describe('the chain', () => {
     expect(err.message).toMatch(/serper: SERPER_API_KEY is not set; serpapi: out of free searches or rate-limited; searxng: unreachable or failed/);
   });
 
-  it('is what SEO_RESEARCH_PROVIDER=free builds, with no keyword provider (volumes stay unknown, never invented)', () => {
+  it('is what SEO_RESEARCH_PROVIDER=free builds, with the free keyword chain beside it (volumes from Google sources or null, never invented)', () => {
     (config.research as any).provider = 'free';
     const p = createProviders({ targetDomain: 'homzrealtor.com', competitors: [], seeds: [], useSearchConsole: false });
     expect(p.serp!.name).toBe('free');
-    expect(p.keyword).toBeUndefined();
+    expect(p.keyword!.name).toBe('free');
+    expect(p.keyword!.cacheable).toBe(false);
     Object.assign(config.research.serp, { serperKey: undefined, serpapiKey: undefined, searxngUrl: undefined });
     expect(() => createProviders({ targetDomain: 'x.com', competitors: [], seeds: [], useSearchConsole: false })).toThrow(/SERPER_API_KEY/);
+  });
+
+  it('cross-checks one search in SERP_CROSSCHECK_EVERY with a second service, without failing the search', async () => {
+    config.research.serp.crossCheckEvery = 1;
+    answers['google.serper.dev'] = () => ({ status: 200, body: serperBody });
+    answers['serpapi.com'] = () => ({ status: 500, body: {} });
+    answers['home.example.org'] = () => ({ status: 200, body: { results: [{ title: 'A', url: 'https://www.99acres.com/x', content: '' }, { title: 'B', url: 'https://homzrealtor.com/y', content: '' }] } });
+    const r = await new FreeSerpChain().getSearchResults(req);
+    expect(r.source).toBe('serper');
+    // serper answered; serpapi was asked for the cross-check, failed (and rests), searxng was not asked again for it
+    expect(seen.map((s) => new URL(s.url).host)).toEqual(['google.serper.dev', 'serpapi.com']);
+    expect(await restingUntil('serp:serpapi')).not.toBeNull();
+    config.research.serp.crossCheckEvery = 0;
   });
 
   it('reports order, missing keys and rests for the status page', async () => {

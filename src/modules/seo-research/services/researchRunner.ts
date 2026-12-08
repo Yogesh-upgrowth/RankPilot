@@ -14,6 +14,7 @@ import { businessRelevance, opportunityRank, scoreOpportunity, type OpportunityC
 import { analyzeSerp } from '../analyzers/serpAnalyzer';
 import { detectBrand, extractSiteKeywordCandidates, siteVocabulary } from '../analyzers/siteKeywords';
 import { ContentOpportunity, CompetitorModel, KeywordCluster, KeywordModel, MongoCacheStore, PageMappingModel, ResearchJob, SeoResearch } from '../models';
+import { verifyKeywordVolumes } from '../../verification/ledger';
 import { createProviders } from '../providers/factory';
 import { instrumentProviders, UsageTracker, type CacheStore } from '../providers/instrument';
 import type { ResearchProviders } from '../providers/interfaces';
@@ -309,11 +310,29 @@ async function fetchMetrics(run: Run, force = false, only?: KwRec[]) {
   let withData = 0;
   for (const k of list) {
     const r = byNorm.get(k.normalized);
-    if (!r || r.source === null) continue;
-    k.metrics = { searchVolume: r.searchVolume, keywordDifficulty: r.keywordDifficulty, cpc: r.cpc, competition: r.competition, trend: r.trend, source: r.source, retrievedAt: r.retrievedAt };
+    if (!r) continue;
+    // where the volume came from and the short/long-tail label are kept even when no source has a figure yet
+    const extra = { ...(r.volume ? { volume: r.volume } : {}), ...(r.tail ? { tail: r.tail } : {}) };
+    if (r.source === null) {
+      if (r.volume || r.tail) k.metrics = { ...k.metrics, ...extra };
+      continue;
+    }
+    k.metrics = { searchVolume: r.searchVolume, keywordDifficulty: r.keywordDifficulty, cpc: r.cpc, competition: r.competition, trend: r.trend, source: r.source, retrievedAt: r.retrievedAt, ...extra };
     if (r.searchVolume !== null || r.keywordDifficulty !== null) withData += 1;
   }
-  return `${withData}/${list.length} keywords have provider metrics (${run.providers.keyword.name}); the rest stay null`;
+  // each volume is checked (second source, freshness, our own Search Console impressions) and the result recorded
+  const withVolume = list.filter((k) => k.metrics.volume);
+  let checked = '';
+  if (withVolume.length) {
+    const c = await verifyKeywordVolumes(
+      withVolume.map((k) => ({ keyword: k.normalized, volume: k.metrics.volume, owned: k.ownedSite ? { impressions: k.ownedSite.impressions, position: k.ownedSite.position, days: 90 } : null })),
+      run.input.target,
+      config.research.keywords.ttlDays,
+      { researchId: run.researchId },
+    ).catch(() => null);
+    if (c) checked = `; volume checks: ${c.pass} passed, ${c.warn} warnings, ${c.fail} failed, ${c.unverified} not cross-checked yet`;
+  }
+  return `${withData}/${list.length} keywords have provider metrics (${run.providers.keyword.name}); the rest stay null${checked}`;
 }
 
 async function classifyIntents(run: Run) {

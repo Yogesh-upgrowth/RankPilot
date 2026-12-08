@@ -1,6 +1,7 @@
 import { config } from '../../../config';
 import { ServiceUnavailableError } from '../../../shared/errors';
 import { DataForSeoCompetitorProvider, DataForSeoKeywordProvider, DataForSeoSerpProvider } from './dataForSeoProvider';
+import { FreeKeywordChain } from './freeKeywords';
 import { FreeSerpChain } from './freeSerp';
 import type { ResearchProviders } from './interfaces';
 import { MockCompetitorProvider, MockKeywordProvider, MockSerpProvider } from './mockProvider';
@@ -19,6 +20,7 @@ export function providerStatus() {
     selected: config.research.provider,
     dataforseoConfigured: Boolean(d.username && d.password),
     freeSerpConfigured: new FreeSerpChain().configured(),
+    freeKeywordSources: config.research.keywords.chain,
     searchConsoleConfigured: SearchConsoleProvider.isConfigured(),
   };
 }
@@ -42,10 +44,11 @@ export function createProviders(ctx: ProviderContext, overrides?: ResearchProvid
       break;
     }
     case 'free': {
-      // ₹0: Google results from the free chain. Keyword volumes have no free source, so they stay unknown (null).
+      // ₹0: Google results from the free search chain; keyword volumes and ideas from the free keyword chain (uploaded
+      // Keyword Planner exports, Google Ads API, free credits, Bing, autocomplete). A keyword no source answers stays null.
       const serp = new FreeSerpChain();
       if (!serp.configured()) throw new ServiceUnavailableError('SEO_RESEARCH_PROVIDER=free but no search-results service is set: set SERPER_API_KEY, SERPAPI_API_KEY or SEARXNG_URL (docs/free-stack.md).');
-      base = { serp };
+      base = { serp, keyword: new FreeKeywordChain() };
       break;
     }
     case 'mock':

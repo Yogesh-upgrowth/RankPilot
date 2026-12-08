@@ -7,7 +7,9 @@ import { heartbeatPolicy } from '../../../shared/security/githubOidc';
 import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
 import { chainStatus } from '../../content-generation/providers/chainProvider';
+import { freeKeywordStatus } from '../../seo-research/providers/freeKeywords';
 import { freeSerpStatus } from '../../seo-research/providers/freeSerp';
+import { keywordStoreSummary } from '../../seo-research/services/keywordVolumes';
 import { backlinkStatus } from '../../backlinks/services/jobs';
 import { parseChain, entryBlocker, type ChainEntry } from '../../content-generation/providers/chain/spec';
 import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
@@ -159,7 +161,7 @@ export async function buildStatus(req: Request) {
   const a = authenticate(req);
   const dbStart = Date.now();
   const dbOk = await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false);
-  const [gsc, github, ai, tick, recurring, egress, loops, jobs, approvals, inventories, opportunities, freeAi, freeSerp, backlinks] = await Promise.all([
+  const [gsc, github, ai, tick, recurring, egress, loops, jobs, approvals, inventories, opportunities, freeAi, freeSerp, backlinks, freeKw, kwStore] = await Promise.all([
     gscStatus().catch((e) => ({ error: (e as Error).message })),
     checkGithub(),
     checkAi(),
@@ -174,6 +176,8 @@ export async function buildStatus(req: Request) {
     chainStatus().catch(() => null),
     freeSerpStatus().catch(() => null),
     backlinkStatus().catch(() => null),
+    freeKeywordStatus().catch(() => null),
+    keywordStoreSummary().catch(() => null),
   ]);
   const actions: Action[] = [];
   const mode = accessMode();
@@ -265,6 +269,14 @@ export async function buildStatus(req: Request) {
           ? `Last import: ${new Date(backlinks.sources.find((s) => s.name === 'commoncrawl')!.lastRun!.at).toISOString()}.`
           : 'Add the repository secret RANKPILOT_API_KEY and the variable RANKPILOT_URL, then run the "Backlinks (Common Crawl)" GitHub Action once (it then runs monthly).',
     },
+    {
+      id: 'J',
+      title: 'Keyword volumes come from Google (Keyword Planner)',
+      done: Boolean(kwStore?.bySource.some((x) => x.source === 'import:keyword_planner' || x.source === 'googleads') || freeKw?.volumes.some((v) => v.name !== 'bing' && v.configured && !v.restingUntil)),
+      detail: kwStore?.bySource.length
+        ? `Stored: ${kwStore.bySource.map((x) => `${x.keywords} from ${x.source}`).join(', ')}. ${freeKw?.volumes.map((v) => `${v.name}: ${v.configured ? (v.restingUntil ? `resting (${v.reason})` : 'ready') : 'not set'}`).join(', ') ?? ''}.`
+        : 'No volumes yet. Quickest: in Google Ads > Keyword Planner, download the keyword ideas for your topics and upload the file in the Keywords card. For it to run on its own: the Google Ads API (docs/ops/handoff-access.md, task 10).',
+    },
   ];
   return {
     generatedAt: new Date().toISOString(),
@@ -277,7 +289,7 @@ export async function buildStatus(req: Request) {
     schedule: { cronSecretConfigured: Boolean(config.auth.cronSecret), heartbeat: heartbeatPolicy() ? { repository: config.heartbeat.repository, branch: config.heartbeat.branch } : null, continuations: target ? 'available' : 'unavailable', lastTick: tick ? { ...(tick.value ?? {}), recordedAt: tick.updatedAt } : null },
     jobs,
     approvals: { pending: approvals },
-    free: { ai: freeAi, search: freeSerp, backlinks },
+    free: { ai: freeAi, search: freeSerp, backlinks, keywords: freeKw ? { ...freeKw, stored: kwStore } : null },
     discovery: {
       inventories: (inventories as { siteUrl: string; lastRunAt?: Date; summary?: Record<string, number>; quota?: { day: string; used: number } }[]).map((i) => ({ siteUrl: i.siteUrl, lastRunAt: i.lastRunAt ?? null, total: i.summary?.total ?? 0, inspected: i.summary?.inspected ?? 0, quotaToday: i.quota?.day === new Date().toISOString().slice(0, 10) ? i.quota.used : 0 })),
       opportunities: Object.fromEntries((opportunities as { _id: string; n: number }[]).map((o) => [o._id, o.n])),
@@ -301,7 +313,9 @@ export async function buildStatus(req: Request) {
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
         { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
         ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs: the keyword being researched (and the country) is sent', enabled: config.research.provider === 'free' && o.configured })),
-        { name: 'Bing Webmaster Tools', when: "weekly: reads who links to our site (our site's address is sent)", enabled: Boolean(config.backlinks.bingKey) },
+        ...(freeKw?.volumes ?? []).filter((v) => v.name !== 'bing').map((v) => ({ name: `Keyword volumes: ${v.name}`, when: 'research runs: the keywords without a stored volume (and the country) are sent', enabled: config.research.provider === 'free' && v.configured })),
+        ...(freeKw?.ideas ?? []).filter((v) => v.name === 'google_suggest' || v.name === 'ddg_suggest').map((v) => ({ name: `Keyword ideas: ${v.name === 'google_suggest' ? 'Google autocomplete' : 'DuckDuckGo autocomplete'}`, when: 'research runs: the seed keywords are sent, one short query at a time', enabled: config.research.provider === 'free' })),
+        { name: 'Bing Webmaster Tools', when: "weekly: reads who links to our site (our site's address is sent); in research runs, keywords without a Google volume are sent", enabled: Boolean(config.backlinks.bingKey) },
         { name: 'Pages that link to us', when: 'daily re-check: reads each known linking page once (nothing is sent)', enabled: Boolean(backlinks?.held.links && Object.keys(backlinks.held.links).length) },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
         { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },

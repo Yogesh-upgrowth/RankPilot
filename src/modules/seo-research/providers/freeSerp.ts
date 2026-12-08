@@ -3,7 +3,9 @@ import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
 import { healthOf, recordUse, rest, restingUntil } from '../../../shared/quota/serviceHealth';
 import type { ProviderName, SerpResearchRequest, SerpResearchResult, SerpResult, TargetMarket } from '../types';
+import { hashKey, normalizeKeyword } from '../utils/keywordNormalizer';
 import { hostOf } from '../utils/text';
+import { recordSerp, recordSerpCrossCheck } from '../../verification/ledger';
 import { requestJson, type HttpOptions } from './http';
 import { ProviderError, type SerpProvider } from './interfaces';
 
@@ -225,6 +227,8 @@ export class FreeSerpChain implements SerpProvider {
         const res = await m.getSearchResults(req);
         void recordUse(keyOf(m.name), { ok: true });
         if (skipped.length) logger.info({ used: m.name, skipped }, 'search results: answered by a later service');
+        await recordSerp(req.keyword, req.target, res);
+        if (crossCheckDue(req.keyword)) await this.crossCheck(req, res, m.name);
         return res;
       } catch (err) {
         const v = serpRestMs(err);
@@ -236,6 +240,29 @@ export class FreeSerpChain implements SerpProvider {
     }
     throw new ProviderError(`No free search-results service could answer. ${skipped.join('; ') || 'SERP_CHAIN is empty'}`, 'free', false, 429);
   }
+
+  /** Asks one other service for the same search and records whether both see the same sites. Never fails the search. */
+  private async crossCheck(req: SerpResearchRequest, first: SerpResearchResult, used: FreeSerpName): Promise<void> {
+    for (const m of this.members) {
+      if (m.name === used || m.name === 'brave' || !m.configured() || (await restingUntil(keyOf(m.name)))) continue;
+      try {
+        const second = await m.getSearchResults(req);
+        void recordUse(keyOf(m.name), { ok: true });
+        await recordSerpCrossCheck(req.keyword, req.target, first, second);
+      } catch (err) {
+        const v = serpRestMs(err);
+        void recordUse(keyOf(m.name), { ok: false, error: `${v.reason}: ${(err as Error).message}` });
+        await rest(keyOf(m.name), v.restMs, v.reason);
+      }
+      return;
+    }
+  }
+}
+
+/** One search in SERP_CROSSCHECK_EVERY, picked by the keyword (the same keyword is always picked or never). */
+export function crossCheckDue(keyword: string): boolean {
+  const every = config.research.serp.crossCheckEvery;
+  return every > 0 && Number.parseInt(hashKey('xcheck', normalizeKeyword(keyword)).slice(0, 8), 16) % every === 0;
 }
 
 /** For the status page: order, what is missing, what rests, today's use. No network calls. */

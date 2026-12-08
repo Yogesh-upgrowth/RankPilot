@@ -3,6 +3,7 @@ import { logger } from '../../../shared/logger';
 import { hasTime, runInBackground, sleep, workDeadline } from '../../../shared/runtime/background';
 import { requestContinuation } from '../../../shared/runtime/continuation';
 import { claim, isUnheld, leaseKeeper, releaseLease, unheldClause } from '../../../shared/runtime/lease';
+import { verifyHandoff } from '../../verification/service';
 import { approvalHooks, holdSensitiveChanges, markPublished, pagesAwaitingApproval, unapprovedChanges } from '../../approvals/services/approvalService';
 import { autopilotHooks, getRun, resumeAutopilot, startAutopilot } from '../../autopilot/services/autopilotService';
 import { scoreSiteAudit } from '../../content-intel/services/qualityService';
@@ -335,7 +336,24 @@ async function stageHandoff(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const hold = await holdSensitiveChanges(handoffId, { loopId: String(loop._id), cycleId: String(cycle._id), siteUrl: loop.siteUrl, types: [...AUTO_MERGE_TYPES] });
   const n = hold.held.length;
   const heldLog = n ? ` ${n} title/description change${n === 1 ? ' states' : 's state'} a price, RERA number, distance, return or possession date and wait${n === 1 ? 's' : ''} for approval in the inbox.` : '';
-  return { next: 'publish', set: { handoffId, held: hold.held }, log: `${log ?? 'Change pack ready.'}${heldLog}` };
+  // every change is checked (page read properly, figures on the page, on topic, no stuffing, not a duplicate, the
+  // re-audit's verdict); one that fails is never published. If the checks cannot run, nothing is published.
+  let blocked: string[];
+  let checkLog: string;
+  try {
+    const v = await verifyHandoff(handoffId, { cycleId: String(cycle._id), siteUrl: loop.siteUrl });
+    const auto = v.problems.filter((p) => AUTO_MERGE_TYPES.has(p.type) && p.failed.length);
+    blocked = auto.map((p) => p.changeId);
+    checkLog = auto.length
+      ? ` ${auto.length} title/description change${auto.length === 1 ? '' : 's'} failed a check and will not be published: ${auto.slice(0, 5).map((p) => `${p.pageUrl} (${p.failed.join('; ')})`).join(', ')}${auto.length > 5 ? ', ...' : ''}. Details: Checks.`
+      : ` Every title/description change passed the checks (${v.counts.pass} passed, ${v.counts.warn} warnings).`;
+  } catch (e) {
+    logger.warn({ err: (e as Error).message }, 'checks could not run');
+    const pack = (await getHandoff(handoffId)).report as HandoffPack;
+    blocked = pack.pages.flatMap((p) => p.changes.filter((c) => AUTO_MERGE_TYPES.has(c.type)).map((c) => c.changeId));
+    checkLog = ` The checks could not run (${(e as Error).message}), so nothing is published this cycle.`;
+  }
+  return { next: 'publish', set: { handoffId, held: hold.held, blocked }, log: `${log ?? 'Change pack ready.'}${heldLog}${checkLog}` };
 }
 
 const branchFor = (cycleId: string, kind: 'publish' | 'revert') => `rankpilot/seo-loop-${kind === 'revert' ? 'revert-' : ''}${cycleId.slice(-8)}`;
@@ -365,10 +383,12 @@ async function stagePublish(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   }
   let out;
   try {
-    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch, onlyChangeIds: only, excludeChangeIds: approvedCycle ? [] : ((cycle.held ?? []) as string[]) });
+    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch, onlyChangeIds: only, excludeChangeIds: approvedCycle ? [] : [...((cycle.held ?? []) as string[]), ...((cycle.blocked ?? []) as string[])] });
   } catch (e) {
     if (e instanceof AppError && e.code === 'NOTHING_TO_PUBLISH') {
       const held = ((cycle.held ?? []) as string[]).length;
+      const failed = ((cycle.blocked ?? []) as string[]).length;
+      if (failed && !approvedCycle) return { done: `No title or description change of this cycle can be published: ${failed} failed a check (see Checks)${held ? ` and ${held} wait${held === 1 ? 's' : ''} for approval` : ''}.` };
       if (held) return { done: `Every title or description change of this cycle states a price, RERA number, distance, return or possession date, so none was published yet. ${held} wait${held === 1 ? 's' : ''} in the approval inbox; each one is published in its own pull request once a person approves it.` };
       return { done: approvedCycle ? 'The approved changes were already published or are no longer in the change pack.' : 'No title or description change came out of this cycle, so no pull request was needed. Other drafted changes are in the change pack for a person.' };
     }

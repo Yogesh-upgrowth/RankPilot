@@ -7,7 +7,7 @@ need a person with full access. They are ordered by what they unblock, Google fi
 * **Phase B:** competitor research
 * **Phase C:** page speed
 * **Phase E:** IndexNow (Bing, Yandex and others)
-* **₹0 stack:** free AI, Google results and backlinks, each with fallbacks ([docs/free-stack.md](../free-stack.md))
+* **₹0 stack:** free AI, Google results, keyword volumes and backlinks, each with fallbacks, and checks on all of it ([docs/free-stack.md](../free-stack.md))
 
 Owner: **Intikhab** ([@MD-INTEKHAB-ALAM](https://github.com/MD-INTEKHAB-ALAM)) unless a step says **Yogesh** (only the
 account owner can grant that access). Never paste a secret into GitHub, chat or a committed file. Secrets go only
@@ -25,6 +25,7 @@ into Vercel, as **Sensitive** variables.
 | 7 | Free AI and Google-results keys, chains on | Groq, Google AI Studio, OpenRouter, Anthropic, Serper, SerpApi + RankPilot env | Intikhab (Anthropic credits: Yogesh) | AI that keeps working at limits; Phase B: competitors |
 | 8 | Backlinks: competitors, Bing key, first Common Crawl run | `/analyze`, Bing Webmaster Tools, GitHub Actions | Intikhab | who links to us and to competitors; link gap |
 | 9 | Optional: Ollama and SearXNG on a home computer | Yogesh's computer + RankPilot env | Yogesh, with Intikhab | last fallback for AI and Google results |
+| 10 | Keyword volumes: a Keyword Planner export now, then the Google Ads API and free credits | Google Ads, Google Cloud, Apify, DataForSEO + RankPilot env | Intikhab | search volumes and long-tail ideas for every page and blog post |
 
 ---
 
@@ -190,13 +191,60 @@ of those competitors and not to homzrealtor.com.
 ## 9. Optional: Ollama and SearXNG on a home computer
 
 The last entry of each chain, used only when everything above is at its limit, and only while that computer is on.
-For an 8 GB computer use the `gemma4:e2b` model. Steps: docs/free-stack.md section 4 (Ollama, SearXNG in Docker,
+For an 8 GB computer use the `gemma4:e2b` model. Steps: docs/free-stack.md section 6 (Ollama, SearXNG in Docker,
 `scripts/home-gateway.mjs` behind one password, and a free ngrok fixed address). Then set `OLLAMA_BASE_URL`,
 `OLLAMA_API_KEY` and `SEARXNG_URL` (Sensitive).
+
+## 10. Keyword volumes: a Keyword Planner export now, then the Google Ads API and free credits
+
+Each step adds a source; RankPilot uses the best one that has a figure and cross-checks it with the others
+(docs/free-stack.md, sections 3 and 4). No card anywhere.
+
+- [ ] **Today, 10 minutes:** sign in to ads.google.com with the team's Google account. If there is no Google Ads
+  account yet: New Google Ads account > **Switch to Expert Mode** > **Create an account without a campaign**. Never
+  add a payment method. Then Tools > **Keyword Planner** > Discover new keywords: enter the main topics (for example
+  `flats in wakad, flats in baner, plots near hinjewadi`), location India, then **Download keyword ideas** (CSV).
+  Upload the file in `/analyze` > **Keywords** > Upload a keyword export, as it is. Repeat for other topics whenever
+  you like: each upload adds to the store.
+- [ ] **Google Ads API (Keyword Planner without the manual export):**
+  - The Google Ads account's 10-digit id (top right in Google Ads) > RankPilot env `GOOGLE_ADS_CUSTOMER_ID`.
+    If you reach it through a manager account, that manager's id > `GOOGLE_ADS_LOGIN_CUSTOMER_ID`.
+  - Google Cloud, the project of `GOOGLE_CLIENT_ID`: APIs & Services > Library > **Google Ads API** > Enable. Then
+    apply for **Basic access** for this project (Google Ads API documentation > Access levels). Keyword Planner data
+    needs Basic access; describe it as internal keyword research for our own website. Approval can take some days.
+  - A refresh token with the `https://www.googleapis.com/auth/adwords` scope, made with the same OAuth client: add
+    `https://developers.google.com/oauthplayground` to the client's Authorized redirect URIs; on the OAuth 2.0
+    Playground, Settings > Use your own OAuth credentials (the client id and secret); authorise that scope with the
+    team's Google account; Exchange authorization code for tokens; copy the **refresh token** > RankPilot env
+    `GOOGLE_ADS_REFRESH_TOKEN` (Sensitive). Then remove the Playground redirect URI again. The OAuth app must be
+    published (task 4), or the token stops working after 7 days.
+- [ ] **Apify** (apify.com, free plan, no card): Settings > API & Integrations > Personal API token > RankPilot env
+  `APIFY_TOKEN` (Sensitive). $5 of credit every month, about 15,000 keywords.
+- [ ] **DataForSEO** (dataforseo.com, sign up, no card): the dashboard shows the API login and password >
+  `DATAFORSEO_USERNAME` and `DATAFORSEO_PASSWORD` (Sensitive). Its $1 free credit is used once, then it rests.
+  Leave `SEO_RESEARCH_PROVIDER` at `free`.
+- [ ] Run `npm run setup:vercel` once more to keep the new keys Sensitive.
+
+Done when: Setup item **J** is ticked, `/analyze` > Free services lists the keyword sources with ✓, and
+`/analyze` > Keywords shows volumes marked "Google, cross-checked" or "Google (one source)". `/analyze` > **Checks**
+shows how many volumes, pages and changes passed.
 
 ---
 
 ### What this PR changes in code
+
+**Keyword volumes and checks (task 10):**
+
+- Free keyword chain (`KEYWORD_CHAIN`, `KEYWORD_IDEAS_CHAIN`): uploaded exports, Google Ads API Keyword Planner,
+  DataForSEO's free credit, Apify's free monthly credit, then Bing (an estimate), each resting at its limit like the
+  other chains. Every figure is stored with its source and date (`keyword_volumes`), and a figure two sources
+  disagree on is marked, never averaged. Ideas from Google Ads, Bing and Google/DuckDuckGo autocomplete; every
+  keyword labelled short, medium or long tail.
+- The checker (`/api/v1/checks`, collection `checks`): keyword volumes against a second source and Search Console;
+  search results against a second service; every audited page for errors, bot walls (now including Vercel Security
+  Checkpoint) and empty pages; every proposed change against the page (figures, topic, stuffing, duplicates, length,
+  the re-audit). The closed loop never publishes a change that fails, and publishes nothing if the checks cannot run.
+- `/analyze`: new **Keywords** and **Checks** cards; System status gains setup item J.
 
 **Free stack (tasks 7 to 9):**
 
@@ -204,8 +252,7 @@ For an 8 GB computer use the `gemma4:e2b` model. Steps: docs/free-stack.md secti
   OpenRouter and Ollama, best first. A service at a limit rests for as long as it says and the next one answers.
   The rest list is shared through MongoDB (`service_rest`, `service_usage`). `AI_FREE_ONLY` (on by default) refuses
   paid-only models.
-- Free Google results (`SEO_RESEARCH_PROVIDER=free`, `SERP_CHAIN`): Serper, SerpApi, then your own SearXNG. Keyword
-  volumes stay unknown rather than guessed.
+- Free Google results (`SEO_RESEARCH_PROVIDER=free`, `SERP_CHAIN`): Serper, SerpApi, then your own SearXNG.
 - Backlinks module (`/api/v1/backlinks`): Bing Webmaster Tools (weekly), CSV upload (Search Console or any tool),
   the Common Crawl web graph (monthly GitHub Action, no secret), a daily re-check of each linking page, the link gap
   and a 0-100 authority score. It also answers the existing off-page contract with real data, or says it has none.

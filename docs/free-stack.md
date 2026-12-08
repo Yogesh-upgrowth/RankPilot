@@ -1,7 +1,7 @@
-# The free stack: AI, Google results and backlinks at ₹0
+# The free stack: AI, Google results, keyword volumes and backlinks at ₹0
 
-RankPilot needs three kinds of outside help: an AI model, Google's search results, and lists of the sites that link
-to a domain. For each one it keeps a list of free services, best first. It always starts with the first. When one
+RankPilot needs four kinds of outside help: an AI model, Google's search results, keyword search volumes, and lists
+of the sites that link to a domain. For each one it keeps a list of free services, best first. It always starts with the first. When one
 reaches its free limit, that service rests (for as long as the service says, or a safe default) and the next one
 answers, down to the last. Every server and every job shares the same rest list (MongoDB collections
 `service_rest` and `service_usage`), so a service at its limit is not retried on every request.
@@ -39,7 +39,7 @@ AI_CHAIN_WRITER=groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,gemini:gemma-4-26b
 | Groq | `GROQ_API_KEY` | console.groq.com > API keys | Per model, per minute and per day: console.groq.com/settings/limits |
 | Google AI Studio (Gemini API) | `GEMINI_API_KEY` | aistudio.google.com > Get API key | Per project, per day; resets at midnight Pacific time |
 | OpenRouter | `OPENROUTER_API_KEY` | openrouter.ai > Keys | `:free` models only; about 50 requests a day in total |
-| Ollama on your computer | `OLLAMA_BASE_URL`, `OLLAMA_API_KEY` | Section 4 | Unlimited, but only while your computer is on |
+| Ollama on your computer | `OLLAMA_BASE_URL`, `OLLAMA_API_KEY` | Section 6 | Unlimited, but only while your computer is on |
 
 How a limit is handled:
 
@@ -73,7 +73,7 @@ soonest is free again. Scheduled jobs try again on their next run.
 |---|---|---|---|
 | Serper | `SERPER_API_KEY` | serper.dev > sign up (no card) | 2,500 searches once; then it rests for good |
 | SerpApi | `SERPAPI_API_KEY` | serpapi.com > sign up (no card) | 250 searches a month, at most 50 an hour |
-| SearXNG on your computer | `SEARXNG_URL` | Section 4 | No limit of its own, but Google may block it if it searches too often |
+| SearXNG on your computer | `SEARXNG_URL` | Section 6 | No limit of its own, but Google may block it if it searches too often |
 
 Brave Search is supported (`BRAVE_SEARCH_API_KEY`, add `brave` to `SERP_CHAIN`) but is left out: its free credit
 needs a card.
@@ -82,10 +82,74 @@ Serper and SerpApi fetch Google's results on their side and return them. SearXNG
 computer. Google's terms do not allow automated searches, so SearXNG is last and only used when the other two are
 at their limits.
 
-What `free` does not give: **keyword search volumes**. No free service has them. They stay unknown (`null`), never
-guessed. For our own site, Search Console impressions are the real demand figures, and RankPilot already uses them.
+Keyword search volumes come from their own chain (section 3).
 
-## 3. Backlinks (instead of a paid backlinks tool)
+## 3. Keyword volumes and long-tail ideas
+
+Every figure is kept with where it came from and when (MongoDB collection `keyword_volumes`), so a volume is never
+bought twice and two sources can be compared. A keyword no source knows stays unknown (`null`), never guessed.
+
+**Volumes, best first.** Your uploads are always read first. The services below are asked, in `KEYWORD_CHAIN` order
+(default `googleads,dataforseo,apify,bing`), only for keywords with no Google figure younger than
+`KEYWORD_VOLUME_TTL_DAYS` (60).
+
+| # | Source | Setup | What the figure is | Free limit |
+|---|---|---|---|---|
+| 1 | Your uploaded exports | none: `/analyze` > Keywords > Upload a keyword export (Keyword Planner's file as downloaded; Semrush, Ahrefs and others work too) | Google's own figure (Keyword Planner), or the other tool's | none |
+| 2 | Google Ads API (Keyword Planner) | `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_ADS_REFRESH_TOKEN` (and `GOOGLE_ADS_LOGIN_CUSTOMER_ID` if access is through a manager account), with the Google Cloud project of `GOOGLE_CLIENT_ID` given Basic access: docs/ops/handoff-access.md, task 10 | Google's own monthly average and the last 12 months | free, no ad spend |
+| 3 | DataForSEO | `DATAFORSEO_USERNAME`, `DATAFORSEO_PASSWORD` (dataforseo.com, sign up, no card) | Google Ads figures | $1 of credit once, roughly 16,000 keywords; then it rests |
+| 4 | Apify | `APIFY_TOKEN` (apify.com > Settings > API & Integrations, free plan, no card) | Keyword Planner figures, through the Actor in `APIFY_KEYWORD_ACTOR` | $5 of credit a month, about $0.30 per 1,000 keywords: roughly 15,000 a month |
+| 5 | Bing Webmaster Tools | `BING_WEBMASTER_API_KEY` (the same key as for backlinks) | Bing's own searches, scaled to an **estimate** of Google's | free |
+
+A service that is out of credit rests until its credit comes back (Apify: the 1st of next month), exactly like the
+other chains, and the next one answers.
+
+**Which figure is shown, and how sure it is.** Google's own figures (sources 1-4) always win; among them an uploaded
+Keyword Planner export first. When two of them agree (within 1.5x, the width of Keyword Planner's rounding) the
+volume is marked **cross-checked**; with one source it is **one source**; when they disagree it is marked
+**sources disagree** and both figures are shown, never averaged. Bing's figure is used only for a keyword no Google
+source knows, and is always marked an **estimate**. India searches on Google about 88 times as often as on Bing
+(StatCounter, October 2026); once 8 keywords have both a Google and a Bing figure, RankPilot learns the real ratio
+from them instead.
+
+**Short, medium and long tail.** Counted in meaningful words ("in", "for", "near" and the "2" of "2 bhk" do not
+count): 1-2 words is short tail ("flats in wakad"), 3 is medium ("2 bhk flats in wakad"), 4 or more, or any question,
+is long tail ("is wakad a good place to live"). A short-tail keyword is a page of its own; long-tail keywords and
+questions are sections of it, FAQs or blog posts.
+
+**Ideas** come from, in `KEYWORD_IDEAS_CHAIN` order (default `googleads,bing,google_suggest,ddg_suggest`): Google Ads
+keyword ideas (with their volumes, stored at once), Bing's related keywords, then Google and DuckDuckGo autocomplete
+(free, no key: what people actually type; each topic is asked as it is, with question words, and with each letter;
+at most `KEYWORD_SUGGEST_MAX_REQUESTS`, 60, per request).
+
+Where to use it: `/analyze` > **Keywords** (topics in, ideas with volume, tail and how sure out), research runs with
+`SEO_RESEARCH_PROVIDER=free`, and the API (`POST /api/v1/research/keyword-ideas`, `POST /api/v1/research/volumes/lookup`,
+`POST /api/v1/research/volumes/import`, `GET /api/v1/research/volumes/status`).
+
+For our own site, Search Console impressions remain the real demand figure; the checks below compare the two.
+
+## 4. Checks: is the data right?
+
+Everything RankPilot finds or writes is checked against something that can confirm it, and every result is kept
+(MongoDB collection `checks`) with the reason and the evidence. `/analyze` > **Checks** shows the totals and the
+latest problems; `GET /api/v1/checks/summary` and `GET /api/v1/checks` give the same.
+
+| What | Checked against | Fails when |
+|---|---|---|
+| Keyword volume | a second Google source; Search Console | two sources disagree by more than 3x; we were shown on page one more than twice as often a month as the volume allows |
+| Keyword volume age | `KEYWORD_VOLUME_TTL_DAYS` | (a warning) older than that |
+| Search results | their own structure; a second service for one search in `SERP_CROSSCHECK_EVERY` (20) | no results; the two services share under 30% of their top-10 sites |
+| Each page an audit read | the response | an error status, a bot-protection page (Cloudflare, Vercel Security Checkpoint and others), a redirect to another site, almost no text |
+| Each proposed change | the page, the re-audit, Google's guidance | a price, RERA number, distance or date the page does not state; words mostly not on the page; a word repeated 3 times in a title (keyword stuffing); the same title or description proposed for two pages; no actual change; the re-audit found it makes the page worse |
+
+Warnings (not failures): one source only, Bing estimate only, a title over about 60 characters or a description over
+about 160 (Google cuts them), hype words such as "guaranteed" or "#1", capitals, AI text that does not say what on the
+page it rests on.
+
+**The closed loop never publishes a change that fails a check**, nor any change for a page that was not read properly.
+They are named in the cycle's log. If the checks cannot run at all, nothing is published that cycle.
+
+## 5. Backlinks (instead of a paid backlinks tool)
 
 Easiest first. Each source adds to the same lists, and the link gap uses all of them.
 
@@ -120,7 +184,7 @@ First real run (release `cc-main-2026-sep-oct-nov`, 8 Dec 2026, about 8 minutes)
 1,097 sites link to two or more of these competitors and not to homzrealtor.com; 10 of them link to all six. Common
 Crawl sees only the pages it crawled, so a new site shows few links. Search Console and Bing fill that in.
 
-## 4. Your own computer (optional: Ollama and SearXNG)
+## 6. Your own computer (optional: Ollama and SearXNG)
 
 Only needed for the last entry of each chain. They work only while the computer is on.
 
@@ -139,12 +203,16 @@ Only needed for the last entry of each chain. They work only while the computer 
 
 The gateway forwards only those two paths, and only with the password. Nothing else on the computer can be reached.
 
-## 5. Guard rails: staying at ₹0
+## 7. Guard rails: staying at ₹0
 
 - Never add a card to Anthropic, Google Cloud billing (for the AI Studio project), OpenRouter or Brave. With no card,
   each one stops at its free limit instead of charging, and RankPilot moves to the next.
 - Do not buy OpenRouter credits: once an account holds credits, paid models can spend them.
 - Keep `AI_FREE_ONLY=true`.
 - Leave `SEO_RESEARCH_PROVIDER` at `free`, never `dataforseo`, unless someone decides to pay.
+- Never add a card to DataForSEO or Apify. Without one, each stops when its free credit is used up (DataForSEO's $1
+  once, Apify's $5 a month) and RankPilot moves to the next source.
+- The Google Ads account used for the Keyword Planner API needs no campaign and no payment method: create it without
+  a campaign and do not add billing.
 - All keys go into Vercel as **Sensitive** variables (`npm run setup:vercel` re-saves them that way), never into
   GitHub, chat or a committed file.

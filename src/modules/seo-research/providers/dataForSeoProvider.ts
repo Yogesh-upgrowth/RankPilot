@@ -89,11 +89,41 @@ abstract class DataForSeoBase {
   }
 
   protected async post(path: string, body: unknown): Promise<unknown[]> {
+    return firstResult('dataforseo', await this.postRaw(path, body));
+  }
+
+  protected async postRaw(path: string, body: unknown): Promise<unknown> {
     const { username, password, baseUrl } = config.research.dataforseo;
     if (!username || !password) throw new ProviderError('DataForSEO credentials are not configured', 'dataforseo', false);
     const auth = Buffer.from(`${username}:${password}`).toString('base64');
-    const raw = await requestJson('dataforseo', `${baseUrl}${path}`, { method: 'POST', headers: { authorization: `Basic ${auth}` }, body }, this.http);
-    return firstResult('dataforseo', raw);
+    return requestJson('dataforseo', `${baseUrl}${path}`, { method: 'POST', headers: { authorization: `Basic ${auth}` }, body }, this.http);
+  }
+}
+
+/** Google Ads search volumes only (one task of up to 1,000 keywords), for the free keyword chain's one-time credit. */
+export class DataForSeoVolumes extends DataForSeoBase {
+  async volumes(keywords: string[], target: TargetMarket): Promise<{ keyword: string; searchVolume: number | null; cpc: number | null; competitionIndex: number | null; monthly: { year: number; month: number; searches: number | null }[] }[]> {
+    const raw = (await this.postRaw('/v3/keywords_data/google_ads/search_volume/live', [{ keywords, location_name: locationName(target), language_code: target.language }])) as { status_code?: number; status_message?: string; tasks?: { status_code?: number; status_message?: string }[] };
+    // 402xx: the balance is used up (the free credit included); reported as 402 so the chain rests it
+    const code = raw?.tasks?.[0]?.status_code ?? raw?.status_code;
+    if (typeof code === 'number' && code >= 40200 && code < 40300) throw new ProviderError(`dataforseo: ${raw?.tasks?.[0]?.status_message ?? raw?.status_message ?? 'payment required'}`, 'dataforseo', false, 402);
+    const items = firstResult('dataforseo', raw);
+    const row = z
+      .object({ keyword: z.string(), search_volume: num, cpc: num, competition_index: num, monthly_searches: z.array(z.object({ year: num, month: num, search_volume: num }).passthrough()).nullish().catch(null) })
+      .passthrough();
+    const out = [];
+    for (const it of items) {
+      const p = row.safeParse(it);
+      if (!p.success) continue;
+      out.push({
+        keyword: p.data.keyword,
+        searchVolume: p.data.search_volume ?? null,
+        cpc: p.data.cpc ?? null,
+        competitionIndex: p.data.competition_index ?? null,
+        monthly: (p.data.monthly_searches ?? []).filter((m) => m.year && m.month).map((m) => ({ year: m.year!, month: m.month!, searches: m.search_volume ?? null })),
+      });
+    }
+    return out;
   }
 }
 

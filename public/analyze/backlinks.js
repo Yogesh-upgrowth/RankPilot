@@ -1,4 +1,4 @@
-/* RankPilot: the free services (AI chain, search results chain, backlink sources) and the backlinks card.
+/* RankPilot: the free services (AI chain, search results chain, keyword volumes, backlink sources) and the backlinks card.
    No dependencies. Everything that comes from the server is inserted with textContent, never as HTML. */
 (function () {
   'use strict';
@@ -60,6 +60,16 @@
       var sl = h('div', { class: 'checks' });
       s.order.forEach(function (x) { sl.appendChild(serviceRow(x.name, x.configured, x.restingUntil, x.missing ? x.missing + ' is not set.' : null, (x.free ? x.free + ' ' : '') + today(x.today))); });
       box.appendChild(sl);
+    }
+    var k = free.keywords;
+    if (k && k.volumes) {
+      box.appendChild(h('h3', { text: 'Keyword volumes: your uploads first, then these in order' }));
+      if (!k.selected) box.appendChild(h('p', { class: 'muted', text: 'Research runs use them only with SEO_RESEARCH_PROVIDER=free; the Keywords card uses them either way.' }));
+      var stored = k.stored && k.stored.bySource && k.stored.bySource.length ? k.stored.bySource.map(function (x) { return x.keywords + ' from ' + x.source; }).join(', ') : 'none yet';
+      box.appendChild(h('p', { class: 'muted', text: 'Stored volumes: ' + stored + '.' }));
+      var kl = h('div', { class: 'checks' });
+      k.volumes.concat(k.ideas.filter(function (x) { return x.name === 'google_suggest' || x.name === 'ddg_suggest'; })).forEach(function (x) { kl.appendChild(serviceRow(x.name, x.configured, x.restingUntil, x.missing ? x.missing + ' not set.' : null, (x.free ? x.free + ' ' : '') + today(x.today))); });
+      box.appendChild(kl);
     }
     var b = free.backlinks;
     if (b && b.sources) {

@@ -74,8 +74,9 @@ export async function syncBing(siteUrl: string, opts: { maxPages?: number; detai
 /** A small RFC 4180 reader (quoted fields, doubled quotes, commas and newlines inside quotes, tabs or commas). */
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, '');
-  const firstLine = src.slice(0, src.indexOf('\n') >= 0 ? src.indexOf('\n') : src.length);
-  const sep = (firstLine.match(/\t/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? '\t' : ',';
+  // a few lines, not just the first: some exports (Keyword Planner) start with a title line that has no separator
+  const head = src.split(/\r?\n/, 6).join('\n');
+  const sep = (head.match(/\t/g)?.length ?? 0) > (head.match(/,/g)?.length ?? 0) ? '\t' : ',';
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
