@@ -12,6 +12,8 @@
     { "source": "/docs/:path*", "destination": "/api/index" }
   ],
   "redirects": [
-    { "source": "/", "destination": "/analyze/", "permanent": false }
+    { "source": "/", "destination": "/analyze/", "permanent": false },
+    { "source": "/analyze", "destination": "/analyze/", "permanent": false },
+    { "source": "/audit", "destination": "/audit/", "permanent": false }
   ]
 }
