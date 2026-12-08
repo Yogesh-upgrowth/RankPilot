@@ -205,3 +205,15 @@ export async function getAccessToken(): Promise<string> {
 export async function latestSnapshot(siteUrl: string): Promise<LeanDoc | null> {
   return (await GscSnapshot.findOne({ siteUrl }).sort({ createdAt: -1 }).lean()) as LeanDoc | null;
 }
+
+/**
+ * Every (query, page) row Search Console has for a property over `days` (ending three days ago, when the data is
+ * complete), for demand mining. Read-only; nothing about the rows leaves this server.
+ */
+export async function queryDemand(siteUrl: string, days = 90): Promise<{ query: string; page: string; clicks: number; impressions: number; position: number }[]> {
+  const token = await accessToken();
+  const end = addDays(new Date(), -3);
+  const start = addDays(end, -(days - 1));
+  const rows = await gscRuntime.client.query(token, siteUrl, { startDate: iso(start), endDate: iso(end), dimensions: ['query', 'page'], rowLimit: 25000 });
+  return rows.filter((r) => r.keys[0] && r.keys[1]).map((r) => ({ query: r.keys[0]!, page: r.keys[1]!, clicks: r.clicks, impressions: r.impressions, position: r.position }));
+}

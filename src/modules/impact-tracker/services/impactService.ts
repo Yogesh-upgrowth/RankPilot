@@ -15,8 +15,9 @@ const validId = (id: string) => { if (!/^[a-f\d]{24}$/i.test(id)) throw new NotF
 export async function createImpact(body: CreateImpactBody): Promise<LeanDoc> {
   const pack = (await getHandoff(body.handoffId)).report;
   const pages: PageImpact[] = [];
+  const only = body.changeIds?.length ? new Set(body.changeIds) : null;
   for (const p of pack?.pages ?? []) {
-    const ch = (p.changes ?? []).filter((c: any) => c.decision === 'published');
+    const ch = (p.changes ?? []).filter((c: any) => c.decision === 'published' && (!only || only.has(c.changeId)));
     if (ch.length) pages.push({ pageUrl: p.pageUrl, changes: ch.map((c: any) => ({ changeId: c.changeId, type: c.type })), baseline: { clicks: 0, impressions: 0, ctr: 0, position: 0 }, after: null, delta: null, verdict: null, explanation: null });
   }
   if (!pages.length) throw new AppError(409, 'NO_PUBLISHED_CHANGES', 'No change in this hand-off pack is marked as published yet. Mark the changes you published first (PATCH /api/v1/handoff/:id/changes/:changeId with decision "published"), then start tracking.');

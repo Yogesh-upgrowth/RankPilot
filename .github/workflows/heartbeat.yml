@@ -1,0 +1,70 @@
+# A heartbeat for RankPilot on Vercel: calls the housekeeping tick every 15 minutes, so the job queue, the closed loop
+# and the URL inventory move on promptly even on a plan whose own cron runs once a day. Safe to run beside Vercel Cron
+# and an always-on worker: every action inside the tick claims its work atomically.
+#
+# Nothing to set up. The run proves who it is with GitHub's short-lived OpenID Connect token (id-token: write), and
+# RankPilot accepts it only from this repository's own heartbeat workflow on its production branch
+# (src/shared/security/githubOidc.ts). No secret is stored anywhere.
+#
+# Optional: a repository variable RANKPILOT_URL to point it at another deployment (default: the production address),
+# or a repository secret RANKPILOT_CRON_SECRET to use the CRON_SECRET instead of the OIDC token.
+# Only the HTTP status is printed: the response is never written to the log.
+name: Heartbeat
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+    # once a day: also keeps the schedule switched on (the keepalive job below)
+    - cron: '7 0 * * *'
+  workflow_dispatch: {}
+
+# nothing by default; each job asks for the one permission it needs
+permissions: {}
+
+concurrency:
+  group: rankpilot-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      id-token: write
+    steps:
+      - name: Call the tick
+        env:
+          RANKPILOT_URL: ${{ vars.RANKPILOT_URL || 'https://rankpilot-inky.vercel.app' }}
+          CRON_SECRET: ${{ secrets.RANKPILOT_CRON_SECRET }}
+        run: |
+          if [ -n "$CRON_SECRET" ]; then
+            auth="$CRON_SECRET"
+          else
+            auth=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=rankpilot" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          fi
+          echo "::add-mask::${auth}"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 330 -X POST \
+            -H "Authorization: Bearer ${auth}" "${RANKPILOT_URL%/}/api/v1/cron/tick" || echo 000)
+          echo "tick answered HTTP ${code}"
+          [ "${code}" -ge 200 ] && [ "${code}" -lt 300 ]
+
+  # GitHub turns off scheduled workflows in a public repository after 60 days without activity. RankPilot's own pull
+  # requests go to the website's repository, so this one can stay quiet for months: re-enabling the workflow through
+  # the API once a day keeps the schedule on. It changes nothing else, and the status page flags a heartbeat that stops.
+  keepalive:
+    if: github.event.schedule == '7 0 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the schedule on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/heartbeat.yml/enable" || echo 000)
+          echo "enable answered HTTP ${code}"
+          [ "${code}" -ge 200 ] && [ "${code}" -lt 300 ]

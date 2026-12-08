@@ -80,7 +80,7 @@ export async function getInventory(id: string, bucket?: Bucket) {
   return { id: String(d._id), status: d.status, progress: d.progress, summary: d.summary, notes: d.notes, urls, error: d.error ?? null };
 }
 
-const originOf = (siteUrl: string): string | null => {
+export const originOf = (siteUrl: string): string | null => {
   try {
     return siteUrl.startsWith('sc-domain:') ? `https://${siteUrl.slice('sc-domain:'.length)}` : new URL(siteUrl).origin;
   } catch {
@@ -89,11 +89,11 @@ const originOf = (siteUrl: string): string | null => {
 };
 
 /** Walks sitemaps (and sitemap indexes) a few levels deep. A sitemap that fails is noted, never fatal. */
-async function collectSitemapUrls(roots: string[], notes: string[]): Promise<string[]> {
+export async function collectSitemapUrls(roots: string[], notes: string[], maxSitemaps = inventoryDeps.maxSitemaps): Promise<string[]> {
   const seen = new Set<string>();
   const urls: string[] = [];
   let queue = roots.map((u) => ({ u, depth: 0 }));
-  while (queue.length && seen.size < inventoryDeps.maxSitemaps) {
+  while (queue.length && seen.size < maxSitemaps) {
     const { u, depth } = queue.shift()!;
     if (seen.has(u)) continue;
     seen.add(u);

@@ -28,6 +28,10 @@ export const upsertLoopBody = z.object({
   impactWindowDays: z.number().int().min(7).max(28).default(28),
   /** a check whose name contains this must pass before an automatic merge */
   requiredCheck: z.string().trim().min(2).max(60).default('vercel'),
+  /** open the preview deployment and check every changed page before an automatic merge */
+  previewCheck: z.boolean().default(true),
+  /** keep the URL inventory, the opportunity backlog and page quality up to date on a schedule */
+  discovery: z.boolean().default(true),
 });
 export type UpsertLoopBody = z.infer<typeof upsertLoopBody>;
 

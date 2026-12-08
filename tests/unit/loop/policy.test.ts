@@ -5,7 +5,8 @@ import { decideMerge, NO_CHECK_GRACE_MS, nextRunAfter, normalizeChecks, summariz
 const DATA = 'src/lib/rankpilot/overrides.json';
 const pr = (o: Partial<PrState> = {}): PrState => ({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: 'sha1', headRef: 'rankpilot/seo-loop-x', baseRef: 'main', mergeable: true, mergeableState: 'clean', files: [DATA], ...o });
 const checks = (o: Partial<CommitChecks> = {}): CommitChecks => ({ statuses: [{ context: 'Vercel', state: 'success' }], checkRuns: [{ name: 'Vercel Preview Comments', status: 'completed', conclusion: 'success' }], statusesForbidden: false, checksForbidden: false, ...o });
-const input = (o: Partial<MergeInput> = {}): MergeInput => ({ pr: pr(), expectedHeadSha: 'sha1', dataPath: DATA, changeTypes: ['replace_title', 'replace_meta_description'], checks: checks(), requiredCheck: 'vercel', openedAt: Date.now() - 60_000, now: Date.now(), ...o });
+const passed = { status: 'passed' as const, url: 'https://site-git-x.vercel.app', pages: [], note: 'All 2 changed pages show the new title and description on the preview.' };
+const input = (o: Partial<MergeInput> = {}): MergeInput => ({ pr: pr(), expectedHeadSha: 'sha1', dataPath: DATA, changeTypes: ['replace_title', 'replace_meta_description'], checks: checks(), requiredCheck: 'vercel', openedAt: Date.now() - 60_000, now: Date.now(), preview: passed, ...o });
 
 describe('auto-merge policy', () => {
   it('merges a data-only title/description pull request whose Vercel build passed', () => {
@@ -45,6 +46,18 @@ describe('auto-merge policy', () => {
   });
   it('merges with only one of the two check sources readable', () => {
     expect(decideMerge(input({ checks: checks({ checkRuns: [], checksForbidden: true }) }))).toEqual({ action: 'merge' });
+  });
+  it('never merges text with a price, RERA number or distance that a person has not approved', () => {
+    expect(decideMerge(input({ unapproved: ['CHG-002'] }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/price, a listing count, a RERA number, a distance.*CHG-002/) });
+    expect(decideMerge(input({ unapproved: [] }))).toEqual({ action: 'merge' });
+  });
+  it('checks the preview last: asks for it once everything else passed, and merges only when it passed', () => {
+    expect(decideMerge(input({ preview: undefined }))).toEqual({ action: 'verify_preview' });
+    // not asked for while something else is still wrong
+    expect(decideMerge(input({ preview: undefined, checks: checks({ statuses: [{ context: 'Vercel', state: 'pending' }] }) }))).toMatchObject({ action: 'wait' });
+    expect(decideMerge(input({ preview: { ...passed, status: 'failed', note: '1 of 2 pages did not show the change.' } }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/preview does not show/) });
+    expect(decideMerge(input({ preview: { ...passed, status: 'unavailable', note: 'The preview refused access (401).' } }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/could not be checked.*401/) });
+    expect(decideMerge(input({ preview: undefined, requirePreview: false }))).toEqual({ action: 'merge' });
   });
 });
 

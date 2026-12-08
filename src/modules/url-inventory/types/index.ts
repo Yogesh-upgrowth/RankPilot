@@ -12,6 +12,16 @@ export const discoverBody = z.object({
 });
 export type DiscoverBody = z.infer<typeof discoverBody>;
 
+export const siteQuery = z.object({ siteUrl: z.string().trim().min(3).max(500) });
+export const sitePagesQuery = z.object({
+  siteUrl: z.string().trim().min(3).max(500),
+  bucket: z.enum(['A', 'B', 'C', 'D', 'unknown']).optional(),
+  template: z.string().trim().max(300).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export const siteRefreshBody = z.object({ siteUrl: z.string().trim().min(3).max(500) });
+
 export const idParam = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id') });
 export const listQuery = z.object({ bucket: z.enum(['A', 'B', 'C', 'D', 'unknown']).optional() });
 

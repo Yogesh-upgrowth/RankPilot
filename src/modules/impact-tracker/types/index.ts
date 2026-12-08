@@ -6,6 +6,8 @@ export const createImpactBody = z.object({
   siteUrl: z.string().min(1).max(300),
   publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'Use an ISO date, e.g. 2026-11-20').optional(),
   windowDays: z.number().int().min(7).max(28).default(28),
+  /** track only these changes (a loop cycle tracks the changes its own pull request published) */
+  changeIds: z.array(z.string().min(1).max(40)).max(500).optional(),
 });
 export type CreateImpactBody = z.infer<typeof createImpactBody>;
 export const idParam = z.object({ id: oid });

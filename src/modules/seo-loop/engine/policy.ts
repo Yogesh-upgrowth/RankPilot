@@ -1,3 +1,4 @@
+import type { PreviewResult } from '../../github/services/previewService';
 import type { CommitChecks, PrState } from '../../github/services/prService';
 
 /**
@@ -8,8 +9,11 @@ import type { CommitChecks, PrState } from '../../github/services/prService';
  *     hook in the page code, always waits for a person),
  *   - every change in it is a title or a meta description,
  *   - nobody pushed to it after RankPilot (its head is still RankPilot's own commit),
+ *   - no change states a sensitive claim (a price, a listing count, a RERA number or status, a distance, a return, a
+ *     possession date) unless a person approved those exact words,
  *   - a check whose name contains `requiredCheck` (Vercel's preview build by default) passed, no check failed and none
- *     is still running, and GitHub says it can be merged.
+ *     is still running, and GitHub says it can be merged,
+ *   - the preview deployment of that commit shows every changed page with the expected title and description.
  * Anything else is left for a person, with the reason.
  */
 
@@ -28,12 +32,20 @@ export interface MergeInput {
   requiredCheck: string;
   openedAt: number;
   now: number;
+  /** applied changes that state a sensitive claim without a person's approval of those exact words */
+  unapproved?: string[];
+  /** open the preview and check the pages before merging (on by default) */
+  requirePreview?: boolean;
+  /** the preview check: undefined until it has run */
+  preview?: PreviewResult;
 }
 
 export type MergeDecision =
   | { action: 'merged' }
   | { action: 'closed' }
   | { action: 'merge' }
+  /** every other rule passed: open the preview deployment and check the changed pages, then decide again */
+  | { action: 'verify_preview' }
   | { action: 'wait'; reason: string }
   | { action: 'blocked'; reason: string };
 
@@ -58,6 +70,7 @@ export function decideMerge(i: MergeInput): MergeDecision {
   }
   const other = i.changeTypes.filter((t) => !AUTO_MERGE_TYPES.has(t));
   if (other.length) return { action: 'blocked', reason: `It contains changes other than titles and descriptions (${[...new Set(other)].join(', ').replace(/_/g, ' ')}), so a person must merge it.` };
+  if (i.unapproved?.length) return { action: 'blocked', reason: `${i.unapproved.length} change${i.unapproved.length === 1 ? ' states' : 's state'} a price, a listing count, a RERA number, a distance, a return or a possession date without a person's approval (${i.unapproved.join(', ')}), so a person must merge it.` };
   if (i.checks.statusesForbidden && i.checks.checksForbidden) return { action: 'blocked', reason: 'RankPilot cannot read the build checks. Give the GitHub App read access to "Commit statuses" and "Checks" (GitHub, app settings, Permissions), then accept the new permissions on the installation.' };
   const all = normalizeChecks(i.checks);
   const failing = all.filter((x) => x.state === 'failure');
@@ -72,6 +85,11 @@ export function decideMerge(i: MergeInput): MergeDecision {
   if (all.some((x) => x.state === 'pending')) return { action: 'wait', reason: 'Waiting for the preview build and the other checks to finish.' };
   if (i.pr.mergeable === false) return { action: 'blocked', reason: 'GitHub says the pull request cannot be merged (a conflict or a branch rule).' };
   if (i.pr.mergeable === null) return { action: 'wait', reason: 'GitHub is still working out whether the pull request can be merged.' };
+  if (i.requirePreview !== false) {
+    if (!i.preview) return { action: 'verify_preview' };
+    if (i.preview.status === 'failed') return { action: 'blocked', reason: `The preview does not show the change as expected, so it was not merged. ${i.preview.note}` };
+    if (i.preview.status === 'unavailable') return { action: 'blocked', reason: `The preview could not be checked, so it was not merged. ${i.preview.note}` };
+  }
   return { action: 'merge' };
 }
 

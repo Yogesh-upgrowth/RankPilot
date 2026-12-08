@@ -21,6 +21,9 @@ import { impactRouter } from './modules/impact-tracker/routes';
 import { handoffRouter } from './modules/handoff/routes';
 import { loopRouter } from './modules/seo-loop/routes';
 import { systemRouter } from './modules/system/routes';
+import { approvalsRouter } from './modules/approvals/routes';
+import { opportunitiesRouter } from './modules/opportunities/routes';
+import { qualityRouter } from './modules/content-intel/routes';
 import { openApiSpec } from './modules/scraper/routes/openapi';
 import { logger } from './shared/logger';
 import { errorHandler, notFoundHandler } from './shared/middleware';
@@ -87,6 +90,9 @@ export function createApp() {
   app.use('/api/v1/url-inventory', urlInventoryRouter);
   app.use('/api/v1/autopilot', autopilotRouter);
   app.use('/api/v1/loops', loopRouter);
+  app.use('/api/v1/approvals', approvalsRouter);
+  app.use('/api/v1/opportunities', opportunitiesRouter);
+  app.use('/api/v1/quality', qualityRouter);
   // Agent 1 UI: static, dependency-free files (the default helmet CSP applies: no inline scripts or styles).
   app.use('/audit', express.static(path.resolve(__dirname, '../public/seo-audit'), { index: 'index.html', maxAge: 0 }));
   // One-page flow: enter a URL, watch Agent 1 then Agent 2, read the recommendations.

@@ -1,5 +1,8 @@
 # Architecture
 
+This page covers the scraper (Module 1). For the whole system (the closed loop, approvals, the URL inventory, new pages,
+content intelligence and the job queue) see [system-overview.md](system-overview.md).
+
 ## Goals
 - Module 1 is self-contained under `src/modules/scraper`. Future agents become sibling modules (`src/modules/research`, …) that
   depend only on the **output contract** (`types/index.ts`, documented in [future-agents.md](future-agents.md)), never on scraper internals.
