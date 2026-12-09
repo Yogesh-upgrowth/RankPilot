@@ -9,7 +9,8 @@
  *   3. Creates the website project's "Protection Bypass for Automation" (or reuses one) and saves it in RankPilot as
  *      SITE_PREVIEW_BYPASS_SECRET (Sensitive), so the closed loop can open protected previews before it merges.
  *   3b. Optionally saves DataForSEO API credentials (DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD, both Sensitive; checked
- *      against DataForSEO first), so the competitor analysis can find the pages ranking on Google for each page's keyword.
+ *      against DataForSEO first): keyword volumes from its free credit, and Google results for the competitor analysis
+ *      when no free search service (Serper, SerpAPI) is set up.
  *   4. Optionally adds GitHub logins to ADMIN_GITHUB_LOGINS (the people allowed to sign in to RankPilot; not a secret).
  *      If the project does not expose Vercel's system variables, saves its repository id and production branch
  *      (TICK_OIDC_REPOSITORY_ID, TICK_OIDC_BRANCH; not secrets) so RankPilot can recognise its own heartbeat.
@@ -104,7 +105,7 @@ export function describeStep(s: Step): string {
     case 'replace_groq':
       return 'Replace GROQ_API_KEY with your new Groq key (Sensitive), and record today in GROQ_KEY_SET_AT';
     case 'dataforseo':
-      return 'Save your DataForSEO API login and password as DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD (Sensitive), for the competitor analysis';
+      return 'Save your DataForSEO API login and password as DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD (Sensitive)';
     case 'preview_bypass':
       return `${s.reuse ? 'Use the existing' : 'Create a'} Protection Bypass for Automation on "${s.website}" and save it as SITE_PREVIEW_BYPASS_SECRET (Sensitive)`;
     case 'allow_logins':
@@ -361,7 +362,7 @@ async function main(): Promise<void> {
     if (ok === false) throw new Error('Groq rejected that key. Nothing was changed.');
     console.log(ok ? 'Groq accepted the key.' : 'Groq could not be reached to check the key; it will be saved anyway.');
   }
-  const dfsLogin = await ask('DataForSEO API login, so the competitor analysis can see who ranks on Google (app.dataforseo.com > API Access; it is not your website password), or press Enter to skip: ');
+  const dfsLogin = await ask('DataForSEO API login (optional: with SERPER_API_KEY or SERPAPI_API_KEY set, the competitor analysis already gets Google results for free; DataForSEO is used for that only when no free service is set up or SEO_RESEARCH_PROVIDER=dataforseo). app.dataforseo.com > API Access, not your website password. Press Enter to skip: ');
   const dfsPassword = dfsLogin ? await ask('DataForSEO API password (hidden): ', true) : '';
   if (dfsLogin) {
     if (!dfsPassword) throw new Error('A DataForSEO login needs its API password. Nothing was changed.');

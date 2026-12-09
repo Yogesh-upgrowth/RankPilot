@@ -13,7 +13,7 @@ export const competitorBenchmarkPaths = {
       description:
         'Provide exactly one of `auditId` (a page audit) or `siteAuditId` (a site-sample audit; each audited page is analysed, up to COMPETITOR_MAX_PAGES). ' +
         "Per page: the keyword (what you send, else the audit's target keyword, else the top Search Console query, else the title without the brand), " +
-        'the top Google results for it in the market (default India, English) from DataForSEO when DATAFORSEO_USERNAME/PASSWORD are set, the top 5 competitor pages excluding your site, plus up to 5 `competitorUrls` you paste (single page only). ' +
+        'the top Google results for it in the market (default India, English) from DataForSEO when DATAFORSEO_USERNAME/PASSWORD are set, otherwise from the free search chain (SERP_CHAIN: Serper, SerpAPI, SearXNG; Brave is never used as Google), the top 5 competitor pages excluding your site, plus up to 5 `competitorUrls` you paste (single page only). ' +
         'Competitor pages are read only when robots.txt allows it; blocked pages are compared on their Google title and snippet only. Mock search data is never used. ' +
         'Runs in the background: returns 202 and the run, then poll GET /{id}. Returns 200 with `reused: true` for an identical request finished within COMPETITOR_REUSE_HOURS (send `refresh: true` to run again). ' +
         'With no Google results and no URLs the run is stored as `skipped` with the reason. Pass the id to POST /api/v1/seo-improvement-plans as `competitorBenchmarkId`.',

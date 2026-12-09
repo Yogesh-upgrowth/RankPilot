@@ -83,7 +83,7 @@ export async function createPlan(body: CreatePlanBody, actor = 'anonymous'): Pro
     competitorNote,
   });
   if (benchmark) {
-    const source = competitors ? (competitors.pages.some((b) => b.serp) ? 'dataforseo' : 'user_urls') : null;
+    const source = competitors ? (competitors.pages.find((b) => b.serp)?.serp?.provider ?? 'user_urls') : null;
     report.competitors = { benchmarkId: benchmark.id, status: benchmark.status, source, market: benchmark.market ?? null, used: !!competitors, note: competitors ? 'Competitor-backed recommendations carry evidence.competitors.' : (competitorNote ?? 'Not used.') };
   }
   if (loaded.skipped.length) report.notes.push(`${loaded.skipped.length} audited page${loaded.skipped.length === 1 ? ' was' : 's were'} left out (${loaded.skipped.slice(0, 3).map((s) => `${s.url}: ${s.reason}`).join('; ')}).`);

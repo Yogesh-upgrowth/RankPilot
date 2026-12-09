@@ -5,7 +5,7 @@ import { redactSecrets } from '../../seo-auditor/ai/redact';
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import { sanitizeText, untrusted } from '../../content-generation/utils/text';
 import type { BenchmarkPage, CompetitorEntry, PageProfile } from '../../competitor-benchmark/types';
-import { competitorPriority, type CompetitorContext } from '../engine/competitors';
+import { competitorPriority, sourceOf, type CompetitorContext } from '../engine/competitors';
 import { corpusOf } from '../engine/quality';
 import { clip, norm, type Draft, type PageInput } from '../engine/util';
 import { PROMPT_VERSION, type AiRunSummary, type CompetitorEvidence, type UserContext } from '../types';
@@ -160,7 +160,7 @@ export async function runCompetitorGapsAi(p: PageInput, bp: BenchmarkPage, exist
         benchmarkId: cctx.benchmarkId,
         keyword: bp.keyword ? clip(bp.keyword, 160) : null,
         market: { country: cctx.market.country, language: cctx.market.language, location: cctx.market.location },
-        source: bp.serp ? 'dataforseo' : 'user_urls',
+        source: sourceOf(bp),
         retrievedAt: bp.serp?.retrievedAt ?? null,
         ownPosition: bp.serp?.ownPosition ?? null,
         coverage: { count: coverage.count, of: coverage.of, includesTop1 },

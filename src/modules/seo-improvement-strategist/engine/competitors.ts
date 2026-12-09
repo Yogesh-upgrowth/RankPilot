@@ -56,7 +56,7 @@ export function validateCompetitorEvidence(ev: CompetitorEvidence | undefined, c
 }
 
 const readCount = (bp: BenchmarkPage) => bp.competitors.filter((c) => c.profile && c.fetch.status === 'ok').length;
-const sourceOf = (bp: BenchmarkPage): CompetitorEvidence['source'] => (bp.serp ? 'dataforseo' : 'user_urls');
+export const sourceOf = (bp: BenchmarkPage): CompetitorEvidence['source'] => (bp.serp ? bp.serp.provider : 'user_urls');
 
 function evidenceOf(f: GapFinding, bp: BenchmarkPage, ctx: CompetitorContext): CompetitorEvidence | undefined {
   const items = f.citations.slice(0, 6).map((c) => ({ position: c.position, domain: clip(c.domain, 200), url: c.url, source: c.source, observed: clip(oneLine(c.observed), 300) }));

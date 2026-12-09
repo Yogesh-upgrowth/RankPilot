@@ -281,11 +281,11 @@ export async function buildStatus(req: Request) {
     },
     {
       id: 'K',
-      title: 'The competitor analysis can find the pages that rank on Google (DataForSEO)',
+      title: 'The competitor analysis can find the pages that rank on Google',
       done: serp.configured,
       detail: serp.configured
-        ? `On: the top ${serp.topN} Google results for ${serp.market.location ?? serp.market.country} (${serp.market.language}) are compared with each analysed page. Check the account with npm run check:dataforseo.`
-        : `${serp.reason ?? 'Off.'} Create an account at dataforseo.com (API access, pay as you go), then save the API login and password with npm run setup:vercel. Without it, only competitor URLs you paste are compared.`,
+        ? `On, via ${serp.label}: the top ${serp.topN} Google results for ${serp.market.location ?? serp.market.country} (${serp.market.language}) are compared with each analysed page (one search per page, kept for ${config.research.cacheTtlDaysSerp} days).${serp.provider === 'dataforseo' ? ' Check the account with npm run check:dataforseo.' : ' The free searches are shared with research runs (docs/free-stack.md).'}`
+        : `${serp.reason ?? 'Off.'} Without it, only competitor URLs you paste are compared.`,
     },
   ];
   return {
@@ -321,8 +321,8 @@ export async function buildStatus(req: Request) {
           ? [...new Set((freeAi?.roles ?? []).flatMap((r) => r.entries.filter((e) => e.usable).map((e) => e.brand)))].map((b) => ({ name: `AI service: ${b}${b === 'ollama' ? ' (your own computer)' : ''}`, when: 'only when a run asks for AI, and only when the services before it in the chain are at their limits; page text, never source code unless AI_CODE_EDITS=true', enabled: config.privacy.aiEgress }))
           : [{ name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress }]),
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
-        { name: 'DataForSEO', when: 'Google results for the competitor analysis (the keyword and market are sent) and the keyword research module', enabled: serp.configured || config.research.provider === 'dataforseo' },
-        ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs: the keyword being researched (and the country) is sent', enabled: config.research.provider === 'free' && o.configured })),
+        { name: 'DataForSEO', when: 'keyword research module, and Google results for the competitor analysis when its login is set (the keyword and market are sent)', enabled: serp.provider === 'dataforseo' || config.research.provider === 'dataforseo' },
+        ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs and the competitor analysis: the keyword (and the country) is sent', enabled: o.configured && (config.research.provider === 'free' || (serp.provider === 'free' && serp.services.includes(o.name as never))) })),
         ...(freeKw?.volumes ?? []).filter((v) => v.name !== 'bing').map((v) => ({ name: `Keyword volumes: ${v.name}`, when: 'research runs: the keywords without a stored volume (and the country) are sent', enabled: config.research.provider === 'free' && v.configured })),
         ...(freeKw?.ideas ?? []).filter((v) => v.name === 'google_suggest' || v.name === 'ddg_suggest').map((v) => ({ name: `Keyword ideas: ${v.name === 'google_suggest' ? 'Google autocomplete' : 'DuckDuckGo autocomplete'}`, when: 'research runs: the seed keywords are sent, one short query at a time', enabled: config.research.provider === 'free' })),
         { name: 'Bing Webmaster Tools', when: "weekly: reads who links to our site (our site's address is sent); in research runs, keywords without a Google volume are sent", enabled: Boolean(config.backlinks.bingKey) },

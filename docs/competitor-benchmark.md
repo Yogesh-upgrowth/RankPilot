@@ -4,7 +4,8 @@
 (or each page of a site sample) it:
 
 1. chooses the page's **search keyword**;
-2. asks Google, through **DataForSEO**, for the top results in the chosen **market** (India, English by default);
+2. looks up Google's top results in the chosen **market** (India, English by default), through the free search services
+   (Serper, SerpAPI or your own SearXNG) or DataForSEO;
 3. takes the **top 5 organic results**, leaving out the user's own site, and adds up to 5 **competitor URLs the user
    pasted** ("added by you");
 4. **reads** those pages (and the user's page, with the same reader, so the comparison is like for like);
@@ -35,22 +36,38 @@ The form fills the keyword in when the URL field is left (`POST /competitor-benc
 where it came from; the user can change it. A site sample chooses one keyword per page (Search Console first, then the
 title) and shows them in the results.
 
-## Google results (DataForSEO)
+## Google results
 
-* Live organic results, depth 10, for `location_name` = the market's country (or `COMPETITOR_LOCATION`, e.g.
-  `Pune,Maharashtra,India`) and `language_code` = the market's language.
-* Responses are cached for 7 days (`MongoCacheStore`), so analysing the same keyword again costs nothing. Every request
-  is counted, and the cost DataForSEO reports (or `DATAFORSEO_USD_PER_REQUEST`) is stored with the run (`usage`).
+Where they come from (`services/serpSource.ts`, `COMPETITOR_SERP_PROVIDER=auto`):
+
+1. **DataForSEO**, if `SEO_RESEARCH_PROVIDER=dataforseo` (someone decided to pay for it);
+2. otherwise the **free search chain** of `docs/free-stack.md` (`SERP_CHAIN`: Serper, then SerpAPI, then your own
+   SearXNG). A service that is out of searches or failing rests and the next one answers. **Brave Search is never used
+   here**: it is its own index, not Google's;
+3. otherwise **DataForSEO** if `DATAFORSEO_USERNAME`/`DATAFORSEO_PASSWORD` are set. On the free stack that login is
+   there for its one-time keyword-volume credit, which is why the free chain comes first.
+
+`COMPETITOR_SERP_PROVIDER=free` or `dataforseo` forces one; `off` compares pasted URLs only. The service that answered
+is stored with each page (`serp.provider`) and named in the comparison card, the plan's notes, the markdown report and
+each recommendation's `evidence.competitors.source`.
+
+* Organic results, depth 10, for the market's country (or `COMPETITOR_LOCATION`) and language.
+* Responses are cached for 7 days (`MongoCacheStore`), so analysing the same keyword again costs nothing; the free
+  chain's cache is shared with research runs. Every request is counted with the run (`usage`): the free services cost
+  nothing, DataForSEO's cost is what it reports (or `DATAFORSEO_USD_PER_REQUEST`).
+* Free quota used: one search per analysed page (a site sample: one per page, at most `COMPETITOR_MAX_PAGES`, 10).
+  Serper gives 2,500 searches once and SerpAPI 250 a month (`docs/free-stack.md`).
+* A stored copy of a search that came from another engine (a research run on Brave) is refused, not compared.
 * The page's own position is recorded when it is in the results. When another page of the same site ranks instead,
   that is said too ("your site ranks 4th with another page").
-* **Mock data is never used here.** Without `DATAFORSEO_USERNAME` and `DATAFORSEO_PASSWORD` the step compares only the
-  pasted URLs, and says so; with neither credentials nor pasted URLs it is skipped with a note.
-* `npm run check:dataforseo -- "2 bhk flats in baner pune"` makes one live call through the same adapter and prints
-  the parsed results; use it once after adding the credentials.
+* **Mock data is never used here.** With no search service set up the step compares only the pasted URLs, and says
+  so; with neither a service nor pasted URLs it is skipped with a note.
+* `npm run check:dataforseo -- "2 bhk flats in baner pune"` makes one live DataForSEO call through the same adapter
+  and prints the parsed results.
 
-Credentials: create an account at dataforseo.com (API access), then save the API login and password as Sensitive
-variables with `npm run setup:vercel` (it checks them with DataForSEO first). The System status card lists this as
-setup item F.
+Keys: `SERPER_API_KEY` / `SERPAPI_API_KEY` as in `docs/free-stack.md`; DataForSEO (optional) through
+`npm run setup:vercel`, which checks the login first. The System status card lists this as setup item K and names the
+service in use.
 
 ## Reading competitor pages
 

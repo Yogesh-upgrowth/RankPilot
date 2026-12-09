@@ -18,7 +18,7 @@ import { compareWithCompetitors, type CompareOptions } from '../engine/compare';
 import { resolveKeyword } from '../engine/keyword';
 import { inferPageType } from '../engine/pageType';
 import { factsFromExtracted, factsFromSnapshot, profileOf } from '../engine/profile';
-import { hostKey, pickCompetitors, summarizeSerp } from '../engine/serp';
+import { hostKey, isGoogleService, pickCompetitors, summarizeSerp } from '../engine/serp';
 import { CompetitorBenchmark, type LeanDoc } from '../models';
 import { BENCHMARK_SCHEMA_VERSION, type BenchmarkPage, type CompetitorEntry, type FetchOutcome, type Market, type PageProfile, type StartBenchmarkBody } from '../types';
 import { fetchCompetitorPage, type FetchedPage } from './pageFetcher';
@@ -144,7 +144,7 @@ export async function startBenchmark(body: StartBenchmarkBody, actor = 'anonymou
   }
 
   const notes: string[] = [];
-  if (serpSource.configured) notes.push(`Competitors: the top ${c.topN} Google results for each page's keyword (${marketLabel(market)}), from DataForSEO, excluding your own site${userUrls.length ? `, plus ${userUrls.length} URL${userUrls.length === 1 ? '' : 's'} you added` : ''}.`);
+  if (serpSource.configured) notes.push(`Competitors: the top ${c.topN} Google results for each page's keyword (${marketLabel(market)}), from ${serpSource.label ?? 'a Google results service'}, excluding your own site${userUrls.length ? `, plus ${userUrls.length} URL${userUrls.length === 1 ? '' : 's'} you added` : ''}.`);
   else if (userUrls.length) notes.push(`Only the ${userUrls.length} URL${userUrls.length === 1 ? '' : 's'} you added ${userUrls.length === 1 ? 'is' : 'are'} compared: no Google results were used. ${serpSource.reason ?? ''}`.trim());
   notes.push('Only headings, counts and markup types of competitor pages are stored, never their text. Competitor presence is a signal, not proof of why a page ranks.');
   const base = {
@@ -308,11 +308,14 @@ async function runPage(
       try {
         const res = await serp.getSearchResults({ keyword: page.keyword, target: { country: market.country, language: market.language, ...(market.location ? { location: market.location } : {}) }, depth: c.serpDepth });
         const cached = tracker.summary().reduce((n, e) => n + e.cacheHits, 0) > before;
+        // a research run may have cached another engine's results under the same search; only Google's are compared
+        if (res.searchEngine !== 'google' || !isGoogleService(res.source)) throw new Error(`the stored results for this search came from ${res.source} (${res.searchEngine}), not Google, so they were not used`);
         page.serp = summarizeSerp(res, page.url, market, cached);
         if (cached) s.usage.serpCacheHits = (s.usage.serpCacheHits ?? 0) + 1;
         else {
           s.usage.serpRequests = (s.usage.serpRequests ?? 0) + 1;
-          const cost = res.costUsd ?? config.research.dataforseo.usdPerRequest ?? null;
+          // the free services cost nothing; DataForSEO reports its own price, else DATAFORSEO_USD_PER_REQUEST
+          const cost = res.source === 'dataforseo' ? (res.costUsd ?? config.research.dataforseo.usdPerRequest ?? null) : 0;
           if (cost === null) s.usage.costUnknown = true;
           else s.usage.estimatedCostUsd = Number(((s.usage.estimatedCostUsd ?? 0) + cost).toFixed(6));
         }

@@ -3,7 +3,7 @@ import type { SiteSummary } from '../../seo-auditor/types/site';
 import { runCompetitorGapsAi } from '../ai/competitorGapsAi';
 import { runGapsAi } from '../ai/gapsAi';
 import { attachResearch, type ResearchProvider } from '../research/provider';
-import { ENGINE_VERSION, PLAN_SCHEMA_VERSION, PRIORITIES, type AiRunSummary, type ImprovementPlanReport, type PagePlan, type UserContext } from '../types';
+import { COMPETITOR_SOURCE_LABEL, ENGINE_VERSION, PLAN_SCHEMA_VERSION, PRIORITIES, type AiRunSummary, type ImprovementPlanReport, type PagePlan, type UserContext } from '../types';
 import { interpretAudit } from './auditInterpreter';
 import { contentRecommendations } from './content';
 import { diagnose } from './diagnosis';
@@ -170,10 +170,10 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   const backed = recommendations.filter((r) => r.evidence.competitors).length;
   if (a.competitors) {
     const benched = pages.filter((p) => benchmarkPageFor(a.competitors, p)).length;
-    const live = a.competitors.pages.some((b) => b.serp);
+    const live = a.competitors.pages.find((b) => b.serp)?.serp?.provider;
     const m = a.competitors.market;
     notes.push(
-      `Competitor comparison: ${benched} of ${pages.length} page${pages.length === 1 ? '' : 's'} were compared with the pages ${live ? `ranking on Google (${m.location ?? m.country}, ${m.language}; live results via DataForSEO)` : 'you named (automatic discovery of Google results was off)'}. ${backed} recommendation${backed === 1 ? '' : 's'} rest on it${competitorAttached ? `, and ${competitorAttached} finding${competitorAttached === 1 ? ' was' : 's were'} added as evidence to existing items` : ''}. Competitor presence is a signal, not proof of why a page ranks; competitor text was used only to name what they cover, never copied.`,
+      `Competitor comparison: ${benched} of ${pages.length} page${pages.length === 1 ? '' : 's'} were compared with the pages ${live ? `ranking on Google (${m.location ?? m.country}, ${m.language}; live results via ${COMPETITOR_SOURCE_LABEL[live]})` : 'you named (automatic discovery of Google results was off)'}. ${backed} recommendation${backed === 1 ? '' : 's'} rest on it${competitorAttached ? `, and ${competitorAttached} finding${competitorAttached === 1 ? ' was' : 's were'} added as evidence to existing items` : ''}. Competitor presence is a signal, not proof of why a page ranks; competitor text was used only to name what they cover, never copied.`,
     );
   } else if (a.competitorNote) notes.push(a.competitorNote);
 

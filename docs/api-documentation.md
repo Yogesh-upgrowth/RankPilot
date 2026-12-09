@@ -69,7 +69,7 @@ Same protection as the audit routes. Details: `docs/competitor-benchmark.md`.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /competitor-benchmarks/providers` | Whether Google results are available (DataForSEO configured), the default market and limits; no secrets |
+| `GET /competitor-benchmarks/providers` | Whether Google results are available and from which service (free chain or DataForSEO), the default market and limits; no secrets |
 | `POST /competitor-benchmarks/keyword-suggestion` | `{url, gscSnapshotId?}` → `{keyword, source: search_console\|title\|h1, basis, alternatives, searchConsole}` |
 | `POST /competitor-benchmarks` | Exactly one of `auditId` / `siteAuditId`; optional `keyword`, `keywords: [{url, keyword}]`, `competitorUrls` (single page only, SSRF-checked), `contentType`, `market {country, language, location?}`, `gscSnapshotId`, `refresh`. **202** started, **200** `{reused: true}` for an identical recent run |
 | `GET /competitor-benchmarks/:id` | Status, progress and per page: keyword, Google results, your page and the competitors read (headings, counts, markup), the differences with citations, limitations |

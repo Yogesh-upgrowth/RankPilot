@@ -20,7 +20,7 @@ Source of truth: `src/modules/seo-improvement-strategist/types/index.ts` (Zod sc
     "quotes": ["What it costs"],          // verbatim from the page; quotes not found on the page are removed
     "competitors": {                      // optional: pages ranking for the keyword that have what this asks for
       "benchmarkId": "…", "keyword": "2 bhk flats in baner", "market": { "country": "IN", "language": "en", "location": null },
-      "source": "dataforseo" | "user_urls", "retrievedAt": "…", "ownPosition": null,
+      "source": "dataforseo" | "serper" | "serpapi" | "searxng" | "user_urls", "retrievedAt": "…", "ownPosition": null,
       "coverage": { "count": 3, "of": 4, "includesTop1": true },
       "items": [{ "position": 1, "domain": "…", "url": "…", "source": "serp" | "user", "observed": "Price Trends in Baner" }]  // ≤ 6
     }

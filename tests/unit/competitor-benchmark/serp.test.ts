@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickCompetitors, summarizeSerp } from '../../../src/modules/competitor-benchmark/engine/serp';
+import { isGoogleService, pickCompetitors, summarizeSerp } from '../../../src/modules/competitor-benchmark/engine/serp';
 import type { SerpResearchResult } from '../../../src/modules/seo-research/types';
 
 const market = { country: 'IN', language: 'en', location: null };
@@ -38,6 +38,15 @@ const results = [
 ];
 
 describe('summarizeSerp', () => {
+  it('records which service returned the Google results (the free chain reports its member)', () => {
+    expect(summarizeSerp(serp(results), OWN, market, false).provider).toBe('dataforseo');
+    expect(summarizeSerp(serp(results, { source: 'serpapi' }), OWN, market, false).provider).toBe('serpapi');
+    expect(summarizeSerp(serp(results, { source: 'serper' }), OWN, market, true)).toMatchObject({ provider: 'serper', cached: true });
+    expect(['dataforseo', 'serper', 'serpapi', 'searxng'].every(isGoogleService)).toBe(true);
+    expect(isGoogleService('brave')).toBe(false);
+    expect(isGoogleService('mock')).toBe(false);
+  });
+
   it('finds our exact page, de-duplicates People Also Ask and keeps the check URL', () => {
     const s = summarizeSerp(serp(results), OWN, market, false);
     expect(s.ownPosition).toBe(3);

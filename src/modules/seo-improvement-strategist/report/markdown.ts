@@ -1,4 +1,4 @@
-import type { ImprovementPlanReport, PagePlan, Recommendation, RecCategory } from '../types';
+import { COMPETITOR_SOURCE_LABEL, type ImprovementPlanReport, type PagePlan, type Recommendation, type RecCategory } from '../types';
 
 const bullet = (xs: string[]) => xs.map((x) => `- ${x}`).join('\n');
 const CONTENT: RecCategory[] = ['content_addition', 'content_update', 'content_rewrite', 'content_removal', 'heading_improvement'];
@@ -32,7 +32,7 @@ function recBlock(r: Recommendation): string {
 
 function competitorLine(c: NonNullable<Recommendation['evidence']['competitors']>): string {
   const who = c.items.map((i) => `${i.position !== null ? `#${i.position} ` : ''}${i.domain}${i.source === 'user' && i.position === null ? ' (added by you)' : ''}: ${i.observed}`);
-  const head = `${c.coverage.count} of ${c.coverage.of} competitor pages read${c.coverage.includesTop1 ? ', including the top result,' : ''} for "${c.keyword ?? 'this search'}" (${c.market.location ?? c.market.country}, ${c.market.language}${c.retrievedAt ? `, checked ${c.retrievedAt.slice(0, 10)}` : ''})`;
+  const head = `${c.coverage.count} of ${c.coverage.of} competitor pages read${c.coverage.includesTop1 ? ', including the top result,' : ''} for "${c.keyword ?? 'this search'}" (${c.market.location ?? c.market.country}, ${c.market.language}${c.source !== 'user_urls' ? `, Google results via ${COMPETITOR_SOURCE_LABEL[c.source]}` : ''}${c.retrievedAt ? `, checked ${c.retrievedAt.slice(0, 10)}` : ''})`;
   return `**Based on competitors.** ${head}:
 ${bullet(who)}`;
 }

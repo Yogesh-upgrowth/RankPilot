@@ -13,7 +13,7 @@ export interface Market {
   country: string;
   /** e.g. en */
   language: string;
-  /** DataForSEO location_name override (a city or region); null = the whole country */
+  /** a city or region passed to the results service (DataForSEO location_name, Serper/SerpAPI location); null = the whole country */
   location: string | null;
 }
 
@@ -89,10 +89,14 @@ export interface OwnEntry {
   fetch: FetchOutcome | null;
 }
 
+/** the service that returned the Google results: DataForSEO (paid) or one of the free search chain (SERP_CHAIN) */
+export type SerpService = 'dataforseo' | 'serper' | 'serpapi' | 'searxng';
+export const SERP_SERVICE_LABEL: Record<SerpService, string> = { dataforseo: 'DataForSEO', serper: 'Serper', serpapi: 'SerpAPI', searxng: 'SearXNG' };
+
 export interface SerpSummary {
   keyword: string;
   market: Market;
-  provider: 'dataforseo';
+  provider: SerpService;
   retrievedAt: string;
   cached: boolean;
   checkUrl: string | null;

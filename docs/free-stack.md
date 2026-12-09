@@ -82,6 +82,10 @@ Serper and SerpApi fetch Google's results on their side and return them. SearXNG
 computer. Google's terms do not allow automated searches, so SearXNG is last and only used when the other two are
 at their limits.
 
+The competitor analysis on `/analyze` uses this same chain to find the top Google results for each page it analyses:
+one search per page, cached 7 days and shared with research runs (Brave is never used there). It works even when
+`SEO_RESEARCH_PROVIDER` is not `free`. See `docs/competitor-benchmark.md`.
+
 Keyword search volumes come from their own chain (section 3).
 
 ## 3. Keyword volumes and long-tail ideas

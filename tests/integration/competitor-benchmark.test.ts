@@ -56,9 +56,9 @@ async function fakeFetch(url: string): Promise<FetchedPage> {
 }
 
 const serpCalls: string[] = [];
-function fakeSerp(): SerpProvider {
+function fakeSerp(over: Partial<SerpResearchResult> = {}, name: SerpProvider['name'] = 'dataforseo'): SerpProvider {
   return {
-    name: 'dataforseo',
+    name,
     cacheable: true,
     costPerRequestUsd: null,
     async getSearchResults(req: SerpResearchRequest): Promise<SerpResearchResult> {
@@ -82,13 +82,15 @@ function fakeSerp(): SerpProvider {
         retrievedAt: new Date().toISOString(),
         checkUrl: null,
         costUsd: 0.002,
+        ...over,
       };
     },
   };
 }
 
-const configured = { provider: 'dataforseo' as const, configured: true, reason: null, market: { country: 'IN', language: 'en', location: null }, topN: 5 };
-const off = { provider: null, configured: false, reason: 'Finding the pages that rank on Google needs a DataForSEO account.', market: { country: 'IN', language: 'en', location: null }, topN: 5 };
+const configured = { provider: 'dataforseo' as const, configured: true, services: ['dataforseo' as const], label: 'DataForSEO', reason: null, market: { country: 'IN', language: 'en', location: null }, topN: 5 };
+const freeChain = { provider: 'free' as const, configured: true, services: ['serper' as const], label: 'Serper', reason: null, market: { country: 'IN', language: 'en', location: null }, topN: 5 };
+const off = { provider: null, configured: false, services: [], label: null, reason: 'Finding the pages that rank on Google needs a search results service.', market: { country: 'IN', language: 'en', location: null }, topN: 5 };
 const realDeps = { ...benchmarkDeps };
 let cache = new MemoryCacheStore();
 
@@ -202,8 +204,19 @@ describe('POST /competitor-benchmarks (single page)', () => {
     const auditId = await seedAudit(OWN);
     const res = await run({ auditId });
     expect(res.body.status).toBe('skipped');
-    expect(res.body.limitations[0]).toMatch(/DataForSEO account.*No competitor URLs were added/);
+    expect(res.body.limitations[0]).toMatch(/search results service.*No competitor URLs were added/);
     expect(fetched).toEqual([]);
+  });
+
+  it('refuses stored results that are not Google\'s (a Brave Search copy) instead of comparing them', async () => {
+    benchmarkDeps.serpStatus = () => freeChain;
+    benchmarkDeps.serp = (d) => instrumentProviders({ serp: fakeSerp({ source: 'brave', searchEngine: 'brave' }, 'free') }, d).serp!;
+    const auditId = await seedAudit(OWN);
+    const res = await run({ auditId, keyword: '2 BHK flats in Baner', competitorUrls: ['https://builder.example/baner-project'] });
+    const b = await get(res.body.id);
+    expect(b.pages[0].serp).toBeNull();
+    expect(b.pages[0].serpError).toMatch(/came from brave \(brave\), not Google/);
+    expect(b.pages[0].competitors.every((c: any) => c.source === 'user')).toBe(true);
   });
 
   it('rejects private addresses, bad input and unfinished audits', async () => {
@@ -339,6 +352,28 @@ describe('improvement plan with a competitor analysis (Agent 2)', () => {
 
     const md = await request(app).get(plans(`/${withRivals.body.id}/report?format=markdown`));
     expect(md.text).toMatch(/Based on competitors/);
+  });
+
+  it('names the free service that answered (Serper) in the analysis, the evidence and the report, at no cost', async () => {
+    benchmarkDeps.serpStatus = () => freeChain;
+    benchmarkDeps.serp = (d) => instrumentProviders({ serp: fakeSerp({ source: 'serper', costUsd: undefined }, 'free') }, d).serp!;
+    const auditId = await seedAudit(OWN);
+    const b = await run({ auditId, keyword: '2 BHK flats in Baner' });
+    const done = await get(b.body.id);
+    expect(done.status).toBe('completed');
+    expect(done.pages[0].serp.provider).toBe('serper');
+    expect(done.notes.join(' ')).toMatch(/from Serper, excluding your own site/);
+    expect(done.usage).toMatchObject({ serpRequests: 1, estimatedCostUsd: 0 });
+
+    const plan = await request(app).post(plans()).send({ auditId, competitorBenchmarkId: b.body.id });
+    expect(plan.status).toBe(201);
+    const backed = plan.body.report.recommendations.filter((r: { evidence: { competitors?: unknown } }) => r.evidence.competitors);
+    expect(backed.length).toBeGreaterThan(0);
+    expect(backed.every((r: { evidence: { competitors: { source: string } } }) => r.evidence.competitors.source === 'serper')).toBe(true);
+    expect(plan.body.report.competitors).toMatchObject({ source: 'serper', used: true });
+    expect(plan.body.report.notes.join(' ')).toMatch(/live results via Serper/);
+    const md = await request(app).get(plans(`/${plan.body.id}/report?format=markdown`));
+    expect(md.text).toMatch(/Google results via Serper/);
   });
 
   it('refuses an analysis of another audit (400) or one still running (409)', async () => {

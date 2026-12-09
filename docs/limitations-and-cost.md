@@ -32,7 +32,7 @@ Per-job actuals are recorded: `CrawlJob.providerUsage`, `estimatedCredits`, `est
 ## Competitor analysis (`/analyze`)
 | Component | Estimate |
 |---|---|
-| **Google results (DataForSEO live SERP)** | One request per analysed page (a site sample: one per page, at most `COMPETITOR_MAX_PAGES`). Cached for 7 days, so the same keyword again is free. The price is your DataForSEO plan's; the cost DataForSEO reports for each request (or `DATAFORSEO_USD_PER_REQUEST`) is stored with the run. **Not yet run against the live API from this project**: run `npm run check:dataforseo` once after adding credentials. |
+| **Google results** | One search per analysed page (a site sample: one per page, at most `COMPETITOR_MAX_PAGES`). Cached for 7 days, so the same keyword again is free. From the free search chain ($0: Serper's 2,500 searches once, SerpAPI's 250 a month, shared with research runs) unless DataForSEO is chosen; then the cost DataForSEO reports (or `DATAFORSEO_USD_PER_REQUEST`) is stored with the run. The DataForSEO adapter has **not yet been run against the live API from this project** (`npm run check:dataforseo`). |
 | **Reading competitor pages** | $0 in API fees: up to 5 plain fetches per page (plus pasted URLs), cached 72 hours. Firecrawl only if `COMPETITOR_USE_FIRECRAWL=true`. |
 | **AI competitor pass** | Only with "Use AI": one extra model call per page the AI stage covers (at most 3 in a site plan). Tokens and cost are in the plan's `ai` block. |
 

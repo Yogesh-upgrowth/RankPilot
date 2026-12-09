@@ -177,11 +177,13 @@
     if (!pr) return [h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' })];
     return [h('td', { text: num(pr.wordCount) }), h('td', { text: String((pr.outline || []).length) }), h('td', { text: (pr.schemaTypes || []).join(', ') || 'none' }), h('td', { text: yn(pr.faq && pr.faq.present) }), h('td', { text: num(pr.tables) }), h('td', { text: num(pr.images) })];
   }
+  var SERP_LABEL = { dataforseo: 'DataForSEO', serper: 'Serper', serpapi: 'SerpAPI', searxng: 'SearXNG' };
   function benchPageEl(bp, market, dup) {
     var out = [];
     dup = dup || function () { return false; };
     var src = bp.keywordSource ? ' (' + (SOURCE[bp.keywordSource] || words(bp.keywordSource)) + ')' : '';
     out.push(h('p', null, h('strong', { text: 'Keyword: ' }), bp.keyword ? '"' + bp.keyword + '"' + src : 'none could be chosen', bp.serp ? ' · ' + bp.serp.ownNote : ''));
+    if (bp.serp) out.push(h('p', { class: 'muted', text: 'Google results via ' + (SERP_LABEL[bp.serp.provider] || bp.serp.provider) + (bp.serp.retrievedAt ? ', checked ' + String(bp.serp.retrievedAt).slice(0, 10) : '') + (bp.serp.cached ? ' (stored copy, no new search used)' : '') + '.' }));
     if (bp.serpError && !dup(bp.serpError)) out.push(h('p', { class: 'error', text: 'Google results: ' + bp.serpError }));
     if (bp.status === 'skipped' || bp.status === 'failed') out.push(h('p', { class: 'muted', text: (bp.error && bp.error.message) || bp.stage || 'Not compared.' }));
     var rows = [];
@@ -249,7 +251,7 @@
     var m = pv.defaults && pv.defaults.market, sel = $('market');
     if (m && sel.querySelector('option[value="' + m.country + '|' + m.language + '"]')) sel.value = m.country + '|' + m.language;
     $('comp-note').textContent = pv.serp && pv.serp.configured
-      ? 'The top ' + ((pv.defaults && pv.defaults.topN) || 5) + ' Google results for the keyword (your own site excluded) are read and compared with your page before the plan is made.'
+      ? 'The top ' + ((pv.defaults && pv.defaults.topN) || 5) + ' Google results for the keyword (your own site excluded, results via ' + (pv.serp.label || 'a search results service') + ') are read and compared with your page before the plan is made.'
       : (pv.serp && pv.serp.reason) || 'Automatic discovery of Google results is off on this server. Competitor pages you list here are still compared.';
   }).catch(function () { /* the note keeps its default text */ });
 

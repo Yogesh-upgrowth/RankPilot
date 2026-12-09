@@ -192,8 +192,12 @@ const schema = z.object({
   RESEARCH_MAX_COMPETITOR_PAGES: int(10),
 
   // --- Competitor analysis in /analyze (src/modules/competitor-benchmark) ---
-  /** auto = DataForSEO when DATAFORSEO_USERNAME/PASSWORD are set; independent of SEO_RESEARCH_PROVIDER. Never mock data. */
-  COMPETITOR_SERP_PROVIDER: z.enum(['auto', 'dataforseo', 'off']).default('auto'),
+  /**
+   * Where the Google results come from. auto = DataForSEO if SEO_RESEARCH_PROVIDER=dataforseo (someone chose to pay),
+   * otherwise the free search chain (SERP_CHAIN: Serper, SerpAPI, SearXNG; never Brave), otherwise DataForSEO if its
+   * login is set. dataforseo / free force one; off = only pasted URLs. Never mock data.
+   */
+  COMPETITOR_SERP_PROVIDER: z.enum(['auto', 'dataforseo', 'free', 'off']).default('auto'),
   COMPETITOR_COUNTRY: z.string().default('IN'),
   COMPETITOR_LANGUAGE: z.string().default('en'),
   /** DataForSEO location_name override, e.g. "Pune,Maharashtra,India" (default: the country's name) */

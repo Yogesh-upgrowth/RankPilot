@@ -100,12 +100,17 @@ export const verificationSchema = z.object({
  * engine 1.1.0. `observed` is what was seen on that page (a heading, "FAQPage in JSON-LD", "1,850 words"); competitor text
  * is never quoted beyond that, and `quotes` stays reserved for text from the page itself.
  */
+/** Where a competitor finding's pages came from: the service that returned the Google results, or only pages the user named. */
+export const COMPETITOR_SOURCES = ['dataforseo', 'serper', 'serpapi', 'searxng', 'user_urls'] as const;
+export type CompetitorSource = (typeof COMPETITOR_SOURCES)[number];
+export const COMPETITOR_SOURCE_LABEL: Record<CompetitorSource, string> = { dataforseo: 'DataForSEO', serper: 'Serper', serpapi: 'SerpAPI', searxng: 'SearXNG', user_urls: 'the pages you named' };
+
 export const competitorEvidenceSchema = z.object({
   benchmarkId: z.string(),
   keyword: z.string().max(160).nullable(),
   market: z.object({ country: z.string(), language: z.string(), location: z.string().nullable() }),
-  /** dataforseo = Google results; user_urls = only pages the user named */
-  source: z.enum(['dataforseo', 'user_urls']),
+  /** the service that returned the Google results (dataforseo, serper, serpapi, searxng); user_urls = only pages the user named */
+  source: z.enum(COMPETITOR_SOURCES),
   retrievedAt: z.string().nullable(),
   ownPosition: z.number().nullable(),
   coverage: z.object({ count: z.number(), of: z.number(), includesTop1: z.boolean() }),
@@ -222,7 +227,7 @@ export interface PageCompetition {
   keywordSource: string | null;
   ownPosition: number | null;
   ownNote: string | null;
-  source: 'dataforseo' | 'user_urls';
+  source: CompetitorSource;
   pagesCompared: number;
   pagesRead: number;
   /** pages that refused to be read, with the reason */
@@ -261,7 +266,7 @@ export interface ImprovementPlanReport {
   ai: AiRunSummary;
   research: ResearchSummary;
   /** the competitor analysis the plan used, if any */
-  competitors?: { benchmarkId: string; status: string; source: 'dataforseo' | 'user_urls' | null; market: { country: string; language: string; location: string | null } | null; used: boolean; note: string };
+  competitors?: { benchmarkId: string; status: string; source: CompetitorSource | null; market: { country: string; language: string; location: string | null } | null; used: boolean; note: string };
   notes: string[];
 }
 

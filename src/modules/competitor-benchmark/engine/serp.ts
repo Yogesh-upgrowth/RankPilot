@@ -1,7 +1,7 @@
 import { classifyResultFormat, type ResultFormat } from '../../seo-research/analyzers/serpAnalyzer';
 import type { SerpResearchResult } from '../../seo-research/types';
 import { normUrl } from '../../seo-improvement-strategist/engine/searchConsole';
-import type { CompetitorTarget, Market, SerpSummary } from '../types';
+import { SERP_SERVICE_LABEL, type CompetitorTarget, type Market, type SerpService, type SerpSummary } from '../types';
 
 export function hostKey(url: string): string | null {
   try {
@@ -17,6 +17,16 @@ export function sameSite(a: string, b: string): boolean {
 }
 
 const ordinal = (n: number) => `#${n}`;
+
+/** A service whose results are Google's (DataForSEO, Serper, SerpAPI, SearXNG asked for Google). Brave Search is not. */
+export function isGoogleService(source: string): source is SerpService {
+  return Object.prototype.hasOwnProperty.call(SERP_SERVICE_LABEL, source);
+}
+
+/** Which service answered (the free chain reports the member that did). The benchmark refuses other sources before this. */
+export function serpServiceOf(source: string): SerpService {
+  return isGoogleService(source) ? source : 'dataforseo';
+}
 
 /**
  * What Google showed for the keyword, with our own page's place in it. `organic` keeps every parsed result (up to the
@@ -46,7 +56,7 @@ export function summarizeSerp(serp: SerpResearchResult, ownUrl: string, market: 
   return {
     keyword: serp.keyword,
     market,
-    provider: 'dataforseo',
+    provider: serpServiceOf(serp.source),
     retrievedAt: serp.retrievedAt,
     cached,
     checkUrl: serp.checkUrl ?? null,
