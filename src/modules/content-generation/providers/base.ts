@@ -84,6 +84,8 @@ export abstract class BaseProvider implements LLMProvider {
   /** Waits for a rate limit that told us how long to wait. A wait longer than the cap (e.g. a daily limit) is not waited out. */
   maxRateLimitRetries = 4;
   maxRateLimitWaitMs = 45_000;
+  /** Off in the fallback chain: a rate limit there moves to the next service instead of backing off on this one. */
+  retryRateLimitsWithBackoff = true;
   maxStructuredRetries = config.content.structuredRetries;
   cache: ResponseCache | null = null;
 
@@ -123,7 +125,7 @@ export abstract class BaseProvider implements LLMProvider {
           await sleep(delay);
           continue;
         }
-        if (!retryable || attempt >= this.maxRetries) {
+        if (!retryable || attempt >= this.maxRetries || (!this.retryRateLimitsWithBackoff && err instanceof ProviderError && err.status === 429)) {
           if (err instanceof ProviderError || err instanceof AppError) throw err;
           throw new ProviderFailureError(`Provider request failed: ${(err as Error).message}`);
         }

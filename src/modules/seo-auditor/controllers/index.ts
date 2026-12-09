@@ -1,3 +1,4 @@
+import { describeChoice } from '../../content-generation/providers/factory';
 import type { Request, Response } from 'express';
 import { config } from '../../../config';
 import { auditProviderName } from '../ai/aiAssist';
@@ -41,8 +42,7 @@ export const knowledgeBase = async (_req: Request, res: Response) => {
 export const providers = async (_req: Request, res: Response) => {
   const name = auditProviderName();
   const a = config.audit;
-  const model = name === 'openai' ? (a.openaiModel ?? config.content.openai.model) : name === 'anthropic' ? (a.anthropicModel ?? config.content.anthropic.model) : 'mock-1';
-  const configured = name === 'mock' || (name === 'openai' ? !!(config.content.openai.apiKey && model) : !!(config.content.anthropic.apiKey && model));
+  const { model, configured } = describeChoice(name, { openai: a.openaiModel, anthropic: a.anthropicModel });
   res.json({ aiAssist: { provider: name, model: model ?? null, configured, synthetic: name === 'mock', note: 'AI-assisted checks run only when a request sets options.aiAssist. The mock provider output is never used as evidence.' }, pageSpeed: { enabledByDefault: a.psiEnabled, apiKeyConfigured: !!a.psiApiKey }, linkCheck: { enabledByDefault: a.linkCheckEnabled, maxLinks: a.linkCheckMax } });
 };
 

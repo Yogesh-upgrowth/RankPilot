@@ -104,6 +104,12 @@ const schema = z.object({
   /** Hosts a preview may be on (comma separated suffixes). The bypass secret is only ever sent to these, over https. */
   SITE_PREVIEW_HOSTS: z.string().default('vercel.app'),
 
+  // --- Your website's own firewall ---
+  /** Secret your WEBSITE's Vercel firewall rule checks in the x-rankpilot-token header, so audits of your own site are not challenged or rate limited. Store it as Sensitive. */
+  SITE_FETCH_TOKEN: z.string().optional(),
+  /** The website's own hosts (comma separated; subdomains included, e.g. example.com covers www.example.com). The token is only ever sent to these, over https. */
+  SITE_FETCH_HOSTS: z.string().default(''),
+
   // --- Discovery (URL inventory, opportunities, new pages) ---
   /** URL Inspection calls per property per day (Google allows 2,000; the rest is left for people). */
   INVENTORY_DAILY_INSPECTIONS: int(1500),
@@ -113,7 +119,49 @@ const schema = z.object({
   HOMZ_FEED_BASE: z.string().default('https://homz-scrape.vercel.app/feed'),
 
   // --- Module 2: SEO research ---
-  SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo']).default('mock'),
+  /** free = the ₹0 chain below (search results only; keyword volumes stay unknown). dataforseo is paid. */
+  SEO_RESEARCH_PROVIDER: z.enum(['mock', 'dataforseo', 'free']).default('mock'),
+  /** Google results services to try in order, easiest first; one at its limit or failing is skipped until it recovers. */
+  SERP_CHAIN: z.string().default('serper,serpapi,searxng'),
+  /** One search in this many is asked of a second service too, to check both see the same Google results (0 = never). */
+  SERP_CROSSCHECK_EVERY: int(20),
+  /** serper.dev: 2,500 free searches once, no card. */
+  SERPER_API_KEY: z.string().optional(),
+  /** serpapi.com: 250 free searches a month, no card. */
+  SERPAPI_API_KEY: z.string().optional(),
+  /** Your own SearXNG (open source, docker/searxng). https://user:password@host is accepted; the password is sent as Basic auth. */
+  SEARXNG_URL: z.string().optional(),
+  /** Which SearXNG engines to ask (google keeps the results comparable with the other services). */
+  SEARXNG_ENGINES: z.string().default('google'),
+  /** Brave Search API: $5 of free credit a month, but a card is required, so it is not in the default chain. */
+  BRAVE_SEARCH_API_KEY: z.string().optional(),
+  /**
+   * Keyword search volumes at ₹0: services tried in order for keywords with no fresh volume yet (uploaded Keyword Planner
+   * exports are always read first). googleads = Google Ads API Keyword Planner; dataforseo = its one-time free credit;
+   * apify = an Apify Keyword Planner Actor on the free monthly credit; bing = Bing Webmaster keyword data (an estimate).
+   */
+  KEYWORD_CHAIN: z.string().default('googleads,dataforseo,apify,bing'),
+  /** Where long-tail keyword ideas come from, in order. */
+  KEYWORD_IDEAS_CHAIN: z.string().default('googleads,bing,google_suggest,ddg_suggest'),
+  /** A volume older than this is asked for again (the old one is still shown if no service can answer). */
+  KEYWORD_VOLUME_TTL_DAYS: int(60),
+  /** Google searches per Bing search until RankPilot has calibrated its own ratio (StatCounter, India, Oct 2026: 98.06% / 1.11%). */
+  KEYWORD_BING_RATIO: z.coerce.number().positive().default(88),
+  /** Bing Webmaster keyword lookups per request (one call per keyword). */
+  KEYWORD_BING_MAX: int(60),
+  /** Autocomplete requests per keyword-ideas request (each returns up to 10 suggestions). */
+  KEYWORD_SUGGEST_MAX_REQUESTS: int(60),
+  /** Google Ads API (Keyword Planner). Needs Basic access for the Google Cloud project of GOOGLE_CLIENT_ID. */
+  GOOGLE_ADS_CUSTOMER_ID: z.string().optional(),
+  /** Only when access to GOOGLE_ADS_CUSTOMER_ID is through a manager account: that manager account's id. */
+  GOOGLE_ADS_LOGIN_CUSTOMER_ID: z.string().optional(),
+  /** OAuth refresh token with the https://www.googleapis.com/auth/adwords scope, for GOOGLE_CLIENT_ID. */
+  GOOGLE_ADS_REFRESH_TOKEN: z.string().optional(),
+  GOOGLE_ADS_API_VERSION: z.string().default('v26'),
+  /** apify.com API token (free plan: $5 of credit a month, no card). */
+  APIFY_TOKEN: z.string().optional(),
+  /** The Apify Actor that returns Keyword Planner volumes (username~actor-name). */
+  APIFY_KEYWORD_ACTOR: z.string().default('pomlabs~keyword-search-volume'),
   DATAFORSEO_USERNAME: z.string().optional(),
   DATAFORSEO_PASSWORD: z.string().optional(),
   DATAFORSEO_BASE_URL: z.string().default('https://api.dataforseo.com'),
@@ -143,8 +191,34 @@ const schema = z.object({
   RESEARCH_FETCH_COMPETITOR_PAGES: bool(false),
   RESEARCH_MAX_COMPETITOR_PAGES: int(10),
 
+  // --- Backlinks (free sources) ---
+  /** Bing Webmaster Tools API key (Settings > API access): who links to our verified site. Free. */
+  BING_WEBMASTER_API_KEY: z.string().optional(),
+  /** Pages whose links are re-checked per verify run (each is one fetch of someone else's page). */
+  BACKLINKS_VERIFY_MAX: int(25),
+
   // --- Module 3: content generation ---
-  CONTENT_AI_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'groq']).default('mock'),
+  /** chain = the free fallback chain (AI_CHAIN_BRAIN / AI_CHAIN_WRITER): the best service first, the next one when it hits a limit. */
+  CONTENT_AI_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'groq', 'chain']).default('mock'),
+  /**
+   * The AI chains, best first, as brand:model separated by commas. Brands: anthropic, groq, gemini, openrouter, ollama, openai.
+   * The brain does planning, audits and reviews; the writer does page text (empty = the brain chain). Models are never hard-coded.
+   */
+  AI_CHAIN_BRAIN: z.string().default(''),
+  AI_CHAIN_WRITER: z.string().default(''),
+  /** Refuse anything that can charge money: OpenAI, and OpenRouter models without :free. */
+  AI_FREE_ONLY: bool(true),
+  /** A rate limit that clears within this many ms is waited out once on the same service; longer ones move to the next. */
+  AI_CHAIN_WAIT_MS: int(5000),
+  /** Google AI Studio (Gemini API, OpenAI-compatible endpoint). Free tier; never enable billing on the project. */
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_BASE_URL: z.string().default('https://generativelanguage.googleapis.com/v1beta/openai/'),
+  /** OpenRouter: only models ending in :free are used while AI_FREE_ONLY is on. */
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
+  /** Ollama on your own computer, reached through a tunnel (scripts/ollama-gate.mjs). OLLAMA_API_KEY is the gate's password. */
+  OLLAMA_BASE_URL: z.string().optional(),
+  OLLAMA_API_KEY: z.string().optional(),
   /** Groq (OpenAI-compatible API). The model is never hard-coded: set GROQ_MODEL to a model id listed at console.groq.com/docs/models. */
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().optional(),
@@ -175,7 +249,7 @@ const schema = z.object({
 
   // --- Module 4: SEO validator ---
   /** inherit = use CONTENT_AI_PROVIDER. The semantic AI check is optional and OFF unless a request asks for it. */
-  VALIDATION_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic']).default('inherit'),
+  VALIDATION_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq', 'chain']).default('inherit'),
   /** Optional cheaper model for validation (model names are never hard-coded). Unset = the Module 3 model. */
   VALIDATION_OPENAI_MODEL: z.string().optional(),
   VALIDATION_ANTHROPIC_MODEL: z.string().optional(),
@@ -215,7 +289,7 @@ const schema = z.object({
   PAGESPEED_API_KEY: z.string().optional(),
   AUDIT_PSI_TIMEOUT_MS: int(60000),
   /** inherit = CONTENT_AI_PROVIDER. AI-assisted checks run only when a request sets options.aiAssist. */
-  AUDIT_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq']).default('inherit'),
+  AUDIT_AI_PROVIDER: z.enum(['inherit', 'mock', 'openai', 'anthropic', 'groq', 'chain']).default('inherit'),
   AUDIT_OPENAI_MODEL: z.string().optional(),
   AUDIT_ANTHROPIC_MODEL: z.string().optional(),
   AUDIT_AI_MAX_TOKENS: int(1800),
@@ -309,6 +383,10 @@ function load() {
       bypassSecret: e.SITE_PREVIEW_BYPASS_SECRET || undefined,
       hostSuffixes: list(e.SITE_PREVIEW_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '')),
     },
+    siteFetch: {
+      token: e.SITE_FETCH_TOKEN || undefined,
+      hosts: list(e.SITE_FETCH_HOSTS).map((h) => h.toLowerCase().replace(/^\*?\.?/, '').replace(/\.$/, '')).filter(Boolean),
+    },
     discovery: {
       dailyInspections: Math.min(2000, Math.max(0, e.INVENTORY_DAILY_INSPECTIONS)),
       maxNewPages: Math.min(25, Math.max(0, e.OPPORTUNITY_MAX_NEW_PAGES)),
@@ -316,6 +394,30 @@ function load() {
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,
+      serp: {
+        chain: list(e.SERP_CHAIN).map((x) => x.toLowerCase()),
+        crossCheckEvery: e.SERP_CROSSCHECK_EVERY,
+        serperKey: e.SERPER_API_KEY || undefined,
+        serpapiKey: e.SERPAPI_API_KEY || undefined,
+        searxngUrl: e.SEARXNG_URL || undefined,
+        searxngEngines: e.SEARXNG_ENGINES,
+        braveKey: e.BRAVE_SEARCH_API_KEY || undefined,
+      },
+      keywords: {
+        chain: list(e.KEYWORD_CHAIN).map((x) => x.toLowerCase()),
+        ideasChain: list(e.KEYWORD_IDEAS_CHAIN).map((x) => x.toLowerCase()),
+        ttlDays: e.KEYWORD_VOLUME_TTL_DAYS,
+        bingRatio: e.KEYWORD_BING_RATIO,
+        bingMax: e.KEYWORD_BING_MAX,
+        suggestMaxRequests: e.KEYWORD_SUGGEST_MAX_REQUESTS,
+        googleAds: {
+          customerId: e.GOOGLE_ADS_CUSTOMER_ID?.replace(/-/g, '') || undefined,
+          loginCustomerId: e.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '') || undefined,
+          refreshToken: e.GOOGLE_ADS_REFRESH_TOKEN || undefined,
+          version: e.GOOGLE_ADS_API_VERSION,
+        },
+        apify: { token: e.APIFY_TOKEN || undefined, actor: e.APIFY_KEYWORD_ACTOR },
+      },
       maxKeywords: e.RESEARCH_MAX_KEYWORDS,
       maxSerpRequests: e.RESEARCH_MAX_SERP_REQUESTS,
       providerTimeoutMs: e.RESEARCH_PROVIDER_TIMEOUT_MS,
@@ -338,6 +440,19 @@ function load() {
         refreshToken: e.GOOGLE_REFRESH_TOKEN || undefined,
         encryptionKey: e.GSC_ENCRYPTION_KEY || undefined,
       },
+    },
+    ai: {
+      chainBrain: e.AI_CHAIN_BRAIN,
+      chainWriter: e.AI_CHAIN_WRITER,
+      freeOnly: e.AI_FREE_ONLY,
+      waitMs: e.AI_CHAIN_WAIT_MS,
+      gemini: { apiKey: e.GEMINI_API_KEY || undefined, baseUrl: e.GEMINI_BASE_URL },
+      openrouter: { apiKey: e.OPENROUTER_API_KEY || undefined, baseUrl: e.OPENROUTER_BASE_URL },
+      ollama: { apiKey: e.OLLAMA_API_KEY || undefined, baseUrl: e.OLLAMA_BASE_URL || undefined },
+    },
+    backlinks: {
+      bingKey: e.BING_WEBMASTER_API_KEY || undefined,
+      verifyMax: Math.min(200, e.BACKLINKS_VERIFY_MAX),
     },
     content: {
       provider: e.CONTENT_AI_PROVIDER,

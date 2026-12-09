@@ -10,7 +10,37 @@ export const OPPORTUNITY_SCORING_VERSION = 'rankpilot_research_v1';
 
 // ------------------------------------------------------------------ shared
 export type SearchIntent = 'informational' | 'navigational' | 'commercial' | 'transactional' | 'local' | 'uncertain';
-export type ProviderName = 'mock' | 'dataforseo' | 'google_search_console' | 'site_content' | 'user' | 'serp' | 'competitor';
+export type ProviderName =
+  | 'mock' | 'dataforseo' | 'google_search_console' | 'site_content' | 'user' | 'serp' | 'competitor'
+  | 'free' | 'serper' | 'serpapi' | 'searxng' | 'brave'
+  | 'googleads' | 'apify' | 'bing' | 'import' | 'google_suggest' | 'ddg_suggest';
+
+/** Short tail: 1-2 words; medium: 3; long tail: 4 or more (or a question). */
+export type KeywordTail = 'short' | 'medium' | 'long';
+
+/** One service's answer for one keyword, kept with where and when it came from. */
+export interface VolumeObservation {
+  /** googleads, dataforseo, apify, bing, or import:<what was uploaded> */
+  source: string;
+  /** average monthly searches; for bing, Bing's own searches (not Google's) */
+  value: number | null;
+  /** a range instead of a number (Keyword Planner shows "1K-10K" to accounts without ad spend) */
+  low: number | null;
+  high: number | null;
+  measuredAt: string;
+}
+
+/** How a keyword's volume was arrived at, and whether independent sources agree. */
+export interface VolumeDetail {
+  /** measured: Google's own figure; range: Google gave only a range; estimate: from Bing, scaled; none */
+  kind: 'measured' | 'range' | 'estimate' | 'none';
+  low: number | null;
+  high: number | null;
+  /** agree: two independent Google figures match; single: one Google figure, not cross-checked yet; disagree; estimate_only; none */
+  agreement: 'agree' | 'single' | 'disagree' | 'estimate_only' | 'none';
+  detail: string;
+  observations: VolumeObservation[];
+}
 export type Priority = 'high' | 'medium' | 'low';
 
 export interface TargetMarket {
@@ -29,6 +59,9 @@ export interface KeywordMetrics {
   /** Which provider produced these numbers; null when no provider returned data. */
   source: ProviderName | null;
   retrievedAt: string | null;
+  /** Where the volume came from and how far it is cross-checked (free keyword chain only). */
+  volume?: VolumeDetail;
+  tail?: KeywordTail;
 }
 
 export const EMPTY_METRICS: KeywordMetrics = {
@@ -92,7 +125,8 @@ export interface SerpResearchRequest {
 
 export interface SerpResearchResult {
   keyword: string;
-  searchEngine: 'google';
+  /** google, except Brave's own index (the last, optional link of the free chain) */
+  searchEngine: 'google' | 'brave';
   country: string;
   language: string;
   location: string | null;

@@ -59,12 +59,14 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Keep the schedule on
+      - name: Keep the schedules on (heartbeat, monthly backlinks)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
-            -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/heartbeat.yml/enable" || echo 000)
-          echo "enable answered HTTP ${code}"
-          [ "${code}" -ge 200 ] && [ "${code}" -lt 300 ]
+          for wf in heartbeat.yml backlinks-commoncrawl.yml; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT \
+              -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable" || echo 000)
+            echo "${wf}: enable answered HTTP ${code}"
+            if [ "${wf}" = heartbeat.yml ] && { [ "${code}" -lt 200 ] || [ "${code}" -ge 300 ]; }; then exit 1; fi
+          done

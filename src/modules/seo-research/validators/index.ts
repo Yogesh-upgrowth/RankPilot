@@ -88,3 +88,11 @@ export const listQuery = z.object({ ...paging });
 export const clustersQuery = z.object({ ...paging, intent: intent.optional() });
 export const mappingQuery = z.object({ ...paging, search: z.string().trim().max(100).optional() });
 export const outputQuery = z.object({ maxKeywords: z.coerce.number().int().min(1).max(5000).default(1000) });
+
+// ------------------------------------------------------------------ keyword volumes (free chain)
+const market = { country: z.string().trim().length(2).transform((c) => c.toUpperCase()).default('IN'), language: z.string().trim().min(2).max(5).transform((l) => l.toLowerCase()).default('en') };
+/** A keyword export as text (Keyword Planner, Semrush, Ahrefs, ...). Large files are sent in parts by the UI. */
+export const volumeImportBody = z.object({ csv: z.string().min(1).max(900_000), tool: z.string().trim().max(40).regex(/^[a-z0-9_ -]+$/i).optional(), ...market });
+/** fetch=true asks the free services for keywords with no stored volume (spends their free allowance); otherwise stored figures only. */
+export const volumeLookupBody = z.object({ keywords: z.array(keyword).min(1).max(500), fetch: z.boolean().default(false), ...market });
+export const keywordIdeasBody = z.object({ seeds: z.array(keyword).min(1).max(10), limit: z.number().int().min(1).max(300).default(100), volumes: z.boolean().default(true), ...market });

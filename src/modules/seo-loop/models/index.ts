@@ -42,6 +42,8 @@ const cycleSchema = new Schema(
     changeIds: { type: [String], default: undefined },
     /** changes that state a sensitive claim and wait for a person (never published by this cycle) */
     held: { type: [String], default: [] },
+    /** changes that failed a check (src/modules/verification): never published by this cycle */
+    blocked: { type: [String], default: [] },
     /** the site's title template suffix used when the pull request was written (for the preview check) */
     titleSuffix: { type: String, default: null },
     /** the last preview check: { status, url, note, pages, checkedAt } */

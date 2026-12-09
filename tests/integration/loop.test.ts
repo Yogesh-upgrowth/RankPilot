@@ -166,6 +166,13 @@ describe('closed loop', () => {
     expect(gh.publishCalls).toHaveLength(1);
     expect(gh.publishCalls[0]).toMatchObject({ types: ['replace_title', 'replace_meta_description'], dryRun: false, repo: 'acme/site' });
     expect(gh.publishCalls[0].branch).toMatch(/^rankpilot\/seo-loop-[a-f\d]{8}$/);
+    // every change and page of the pack was checked before publishing; a change that failed a check was left out
+    const checks = (await request(app).get(`/api/v1/checks?handoffId=${c.handoffId}&limit=200`).expect(200)).body;
+    const changeChecks = checks.items.filter((x: any) => x.subjectType === 'change');
+    expect(new Set(changeChecks.map((x: any) => x.context.changeId)).size).toBeGreaterThan(0);
+    expect(checks.items.some((x: any) => x.subjectType === 'page' && x.checkId === 'page.real_content' && x.status === 'pass')).toBe(true);
+    const failedTitles = new Set(changeChecks.filter((x: any) => x.status === 'fail' && ['replace_title', 'replace_meta_description'].includes(x.context.type)).map((x: any) => x.context.changeId));
+    expect(gh.publishCalls[0].excludeChangeIds).toEqual(expect.arrayContaining([...failedTitles]));
     expect(gh.merged).toEqual([c.pullRequest.number]);
     expect(c.pullRequest.mergedAt).toBeTruthy();
     expect(c.impactId && c.measureAfter).toBeTruthy();

@@ -1,5 +1,5 @@
+import { describeChoice } from '../../content-generation/providers/factory';
 import type { Request, Response } from 'express';
-import { config } from '../../../config';
 import { auditProviderName } from '../../seo-auditor/ai/aiAssist';
 import { createDraft, getDraft, getDraftMarkdown, listDrafts, serializeDraft, setChangeStatus } from '../services/draftService';
 import { ENGINE_VERSION, PROMPT_VERSION } from '../types';
@@ -21,6 +21,6 @@ export const patchChange = async (req: Request, res: Response) => res.json(await
 /** Which model would write the AI drafts (no secrets). */
 export const providers = async (_req: Request, res: Response) => {
   const name = auditProviderName();
-  const model = name === 'groq' ? config.content.groq.model : name === 'openai' ? config.content.openai.model : name === 'anthropic' ? config.content.anthropic.model : 'mock-1';
+  const { model } = describeChoice(name);
   res.json({ engineVersion: ENGINE_VERSION, promptVersion: PROMPT_VERSION, ai: { provider: name, model: model ?? null, synthetic: name === 'mock', note: 'The AI stage runs only when a request sets useAi. Mock output is never used as a draft.' } });
 };

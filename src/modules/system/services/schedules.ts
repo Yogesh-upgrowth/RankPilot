@@ -4,6 +4,7 @@ import { SeoLoop } from '../../seo-loop/models';
 // importing these registers their jobs (inventory.refresh; opportunities.refresh and opportunities.follow)
 import '../../url-inventory/services/siteInventoryService';
 import '../../opportunities/services/opportunityService';
+import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
 
 /**
  * What runs on a schedule, as jobs in the durable queue (src/shared/jobs/queue.ts). Each is added once per period,
@@ -13,6 +14,8 @@ import '../../opportunities/services/opportunityService';
  *   opportunities.refresh   weekly, per loop with discovery on: new pages, inventory work items, weak-quality templates
  *   opportunities.follow    daily: pull requests of published hubs (merged = live)
  *   approvals.expire        daily: approvals left undecided for 21 days expire
+ *   backlinks.bing          weekly, per loop, when BING_WEBMASTER_API_KEY is set: who links to us, from Bing
+ *   backlinks.verify        daily: re-check the linking pages we know of
  */
 
 const DAY = 86_400_000;
@@ -30,5 +33,6 @@ export async function enqueueSchedules(now = Date.now()): Promise<number> {
     // weekly, half a day after the inventory's daily turn, so the work items read a fresh inventory
     count(await enqueuePeriodic('opportunities.refresh', { siteUrl: l.siteUrl }, { scope: l.siteUrl, everyMs: 7 * DAY, now, offsetMs: DAY / 2 }));
   }
+  n += await enqueueBacklinkJobs(now);
   return n;
 }
