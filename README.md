@@ -168,9 +168,18 @@ curl "localhost:3000/api/v1/seo-improvement-plans/<id>/report?format=markdown"
 curl -X PATCH localhost:3000/api/v1/seo-improvement-plans/<id>/recommendations/REC-001 -H 'content-type: application/json' -d '{"status":"approved"}'
 ```
 
+## Competitor analysis (`/api/v1/competitor-benchmarks`)
+
+Before Agent 2 recommends anything, `/analyze` finds who ranks for the page's search and compares them with the page. The keyword is filled in from Search Console or the page title (editable); DataForSEO returns the top Google results for the market (India, English by default); the top 5 (your own site excluded) and up to 5 URLs you paste are read politely (robots.txt respected) and compared on sections, questions, markup, tables, images, length, title and H1. Agent 2 then adds recommendations that name those pages, e.g. *"3 of 4 pages read, including #1, have a section on price trends; this page does not"*. Without DataForSEO credentials only pasted URLs are compared; mock data is never used. Only headings, counts and markup types of competitor pages are stored, never their text. Set up with `npm run setup:vercel` (DataForSEO login, saved as Sensitive) and check with `npm run check:dataforseo -- "your keyword"`. Details: [docs/competitor-benchmark.md](docs/competitor-benchmark.md).
+
+```bash
+curl -X POST localhost:3000/api/v1/competitor-benchmarks -H 'content-type: application/json' -d '{"auditId":"<audit id>","keyword":"2 bhk flats in baner"}'
+curl -X POST localhost:3000/api/v1/seo-improvement-plans -H 'content-type: application/json' -d '{"auditId":"<audit id>","competitorBenchmarkId":"<benchmark id>"}'
+```
+
 ## Search Console connector (`/api/v1/gsc`) and the one-page UI (`/analyze`)
 
-Read-only Google Search Console access (scope `webmasters.readonly`): connect once with Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`; the refresh token is stored encrypted), pull per-page clicks, impressions, CTR, position and queries for 1 to 90 days, rank the pages that already get impressions (`low CTR`, `near the first page`, `declining`) and start Agent 1 on the top ones. The click estimates use an assumed CTR-by-position curve: they order pages, they are not forecasts. `/analyze` runs the whole flow in one page: URL or Search Console, Agent 1 progress, Agent 2 recommendations, approve or reject, then drafts.
+Read-only Google Search Console access (scope `webmasters.readonly`): connect once with Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`; the refresh token is stored encrypted), pull per-page clicks, impressions, CTR, position and queries for 1 to 90 days, rank the pages that already get impressions (`low CTR`, `near the first page`, `declining`) and start Agent 1 on the top ones. The click estimates use an assumed CTR-by-position curve: they order pages, they are not forecasts. `/analyze` runs the whole flow in one page: URL or Search Console, Agent 1 progress, the competitor analysis, Agent 2 recommendations, approve or reject, then drafts.
 
 ## Module 3: Page Draft Generator (`/api/v1/page-drafts`)
 
@@ -259,6 +268,7 @@ docs/ instructions/ scripts/
 
 - Module 2 (SEO research): [docs/module-2-seo-research.md](docs/module-2-seo-research.md)
 - Module 3 (content generation): [docs/module-3-content-generation.md](docs/module-3-content-generation.md)
+- Competitor analysis (who ranks, and what they have): [docs/competitor-benchmark.md](docs/competitor-benchmark.md)
 [architecture](docs/architecture.md) · [scraper workflow](docs/scraper-workflow.md) · [SEO scoring](docs/seo-scoring.md) ·
 [API](docs/api-documentation.md) · [database schema](docs/database-schema.md) · [future agents / JSON contract](docs/future-agents.md) ·
 [test results & coverage](docs/test-results.md) · [limitations & cost](docs/limitations-and-cost.md) ·

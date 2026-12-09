@@ -8,6 +8,8 @@
  *      and records the day in GROQ_KEY_SET_AT (not a secret) so the status page can tell the key was replaced.
  *   3. Creates the website project's "Protection Bypass for Automation" (or reuses one) and saves it in RankPilot as
  *      SITE_PREVIEW_BYPASS_SECRET (Sensitive), so the closed loop can open protected previews before it merges.
+ *   3b. Optionally saves DataForSEO API credentials (DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD, both Sensitive; checked
+ *      against DataForSEO first), so the competitor analysis can find the pages ranking on Google for each page's keyword.
  *   4. Optionally adds GitHub logins to ADMIN_GITHUB_LOGINS (the people allowed to sign in to RankPilot; not a secret).
  *      If the project does not expose Vercel's system variables, saves its repository id and production branch
  *      (TICK_OIDC_REPOSITORY_ID, TICK_OIDC_BRANCH; not secrets) so RankPilot can recognise its own heartbeat.
@@ -17,7 +19,7 @@
  *
  * Needs a Vercel access token (vercel.com/account/tokens, scoped to the team that owns the projects): pass it as
  * VERCEL_TOKEN or type it when asked (hidden). No value is ever printed, written to disk or sent anywhere but Vercel
- * (and Groq, to check a new Groq key). Flags: --dry-run (show the plan only).
+ * (and Groq or DataForSEO, to check a new key). Flags: --dry-run (show the plan only).
  * Project names can be changed with RANKPILOT_PROJECT, WEBSITE_PROJECT and VERCEL_TEAM_ID.
  */
 import readline from 'node:readline';
@@ -45,6 +47,8 @@ export interface PlanInput {
   /** other projects that deploy the same repository and have no custom domain, in any scope the token can see */
   duplicates: Duplicate[];
   replaceGroqKey: boolean;
+  /** DataForSEO API credentials were typed (saved as DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD) */
+  saveDataForSeo?: boolean;
   /** GitHub logins to add to ADMIN_GITHUB_LOGINS (the people allowed to sign in) */
   allowLogins?: string[];
   /** RankPilot's own repository, for the heartbeat check; it only needs saving when Vercel does not expose it */
@@ -62,6 +66,7 @@ export interface Duplicate {
 export type Step =
   | { kind: 'make_sensitive'; key: string; id: string; target: string[]; gitBranch?: string }
   | { kind: 'replace_groq' }
+  | { kind: 'dataforseo' }
   | { kind: 'preview_bypass'; website: string; reuse: boolean }
   | { kind: 'heartbeat_repo'; repoId: string; branch: string }
   | { kind: 'allow_logins'; logins: string[] }
@@ -75,10 +80,12 @@ export function planSetup(i: PlanInput): Step[] {
     const secret = (SECRET_KEYS as readonly string[]).includes(e.key) || Boolean(e.securityIssues?.includes('readable-secret'));
     if (!secret || e.type === 'sensitive') continue;
     if (e.key === 'GROQ_API_KEY' && i.replaceGroqKey) continue; // replaced below, as Sensitive
+    if ((e.key === 'DATAFORSEO_PASSWORD' || e.key === 'DATAFORSEO_USERNAME') && i.saveDataForSeo) continue; // replaced below
     const target = e.target.filter((t) => t === 'production' || t === 'preview');
     if (target.length) steps.push({ kind: 'make_sensitive', key: e.key, id: e.id, target, ...(e.gitBranch ? { gitBranch: e.gitBranch } : {}) });
   }
   if (i.replaceGroqKey) steps.push({ kind: 'replace_groq' });
+  if (i.saveDataForSeo) steps.push({ kind: 'dataforseo' });
   const hasBypass = i.envs.some((e) => e.key === 'SITE_PREVIEW_BYPASS_SECRET');
   if (i.website?.protectedPreviews && !hasBypass) steps.push({ kind: 'preview_bypass', website: i.website.name, reuse: i.website.bypassCount > 0 });
   if (i.allowLogins?.length) steps.push({ kind: 'allow_logins', logins: i.allowLogins });
@@ -94,6 +101,8 @@ export function describeStep(s: Step): string {
       return `Re-save ${s.key} as Sensitive (${s.target.join(' + ')})`;
     case 'replace_groq':
       return 'Replace GROQ_API_KEY with your new Groq key (Sensitive), and record today in GROQ_KEY_SET_AT';
+    case 'dataforseo':
+      return 'Save your DataForSEO API login and password as DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD (Sensitive), for the competitor analysis';
     case 'preview_bypass':
       return `${s.reuse ? 'Use the existing' : 'Create a'} Protection Bypass for Automation on "${s.website}" and save it as SITE_PREVIEW_BYPASS_SECRET (Sensitive)`;
     case 'allow_logins':
@@ -262,6 +271,19 @@ async function checkGroqKey(key: string, fetchImpl: typeof fetch = fetch): Promi
   }
 }
 
+/** true = DataForSEO accepted the login (a free account call), false = it rejected it, null = it could not be reached. */
+export async function checkDataForSeo(login: string, password: string, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
+  try {
+    const res = await fetchImpl('https://api.dataforseo.com/v3/appendix/user_data', { headers: { authorization: `Basic ${Buffer.from(`${login}:${password}`).toString('base64')}` }, signal: AbortSignal.timeout(15_000) });
+    if (res.status === 401 || res.status === 403) return false;
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { status_code?: number } | null;
+    return body?.status_code === 20000 ? true : body?.status_code === 40100 ? false : null;
+  } catch {
+    return null;
+  }
+}
+
 // ------------------------------------------------------------------------------------------------------ prompts
 
 // One reader for the whole run, with a queue: answers typed, pasted or piped ahead wait for their question instead of
@@ -337,6 +359,14 @@ async function main(): Promise<void> {
     if (ok === false) throw new Error('Groq rejected that key. Nothing was changed.');
     console.log(ok ? 'Groq accepted the key.' : 'Groq could not be reached to check the key; it will be saved anyway.');
   }
+  const dfsLogin = await ask('DataForSEO API login, so the competitor analysis can see who ranks on Google (app.dataforseo.com > API Access; it is not your website password), or press Enter to skip: ');
+  const dfsPassword = dfsLogin ? await ask('DataForSEO API password (hidden): ', true) : '';
+  if (dfsLogin) {
+    if (!dfsPassword) throw new Error('A DataForSEO login needs its API password. Nothing was changed.');
+    const ok = await checkDataForSeo(dfsLogin, dfsPassword);
+    if (ok === false) throw new Error('DataForSEO rejected that login. Nothing was changed.');
+    console.log(ok ? 'DataForSEO accepted the login.' : 'DataForSEO could not be reached to check the login; it will be saved anyway.');
+  }
   const loginsIn = (await ask('GitHub logins to allow into RankPilot, comma separated (e.g. a new teammate), or press Enter to skip: ')).split(',').map((x) => x.trim()).filter(Boolean);
   const badLogin = loginsIn.find((l) => !isGithubLogin(l));
   if (badLogin) throw new Error(`"${badLogin}" is not a GitHub login. Nothing was changed.`);
@@ -345,6 +375,7 @@ async function main(): Promise<void> {
     website: web ? { name: web.name, protectedPreviews: Boolean(web.ssoProtection || web.passwordProtection), bypassCount: Object.values(web.protectionBypass ?? {}).filter((v) => v.scope === 'automation-bypass').length } : null,
     duplicates: dups.deletable,
     replaceGroqKey: Boolean(groq),
+    saveDataForSeo: Boolean(dfsLogin && dfsPassword),
     allowLogins: loginsIn,
     heartbeat: rp.link?.type === 'github' ? { exposesSystemEnvs: rp.autoExposeSystemEnvs !== false, repoId: rp.link.repoId != null ? String(rp.link.repoId) : null, branch: rp.link.productionBranch || 'main' } : null,
   });
@@ -372,6 +403,9 @@ async function main(): Promise<void> {
       else if (s.kind === 'replace_groq') {
         await saveVar(api, rp.id, envs, 'GROQ_API_KEY', groq, 'sensitive', ['production', 'preview']);
         await upsertSetting(api, rp.id, 'GROQ_KEY_SET_AT', new Date().toISOString().slice(0, 10), ['production', 'preview'], envs);
+      } else if (s.kind === 'dataforseo') {
+        await saveVar(api, rp.id, envs, 'DATAFORSEO_USERNAME', dfsLogin, 'sensitive', ['production', 'preview']);
+        await saveVar(api, rp.id, envs, 'DATAFORSEO_PASSWORD', dfsPassword, 'sensitive', ['production', 'preview']);
       } else if (s.kind === 'allow_logins') {
         await allowLogins(api, rp.id, envs, s.logins);
       } else if (s.kind === 'heartbeat_repo') {

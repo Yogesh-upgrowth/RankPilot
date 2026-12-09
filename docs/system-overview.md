@@ -32,6 +32,7 @@ and every risky step stays with a person. This page is the map; each part has it
 | Module | What it owns |
 |---|---|
 | `seo-auditor`, `seo-improvement-strategist`, `page-draft-generator`, `draft-reauditor`, `handoff`, `impact-tracker`, `autopilot` | Agents 1 to 6: audit, plan, draft, re-audit, change pack, impact. |
+| `competitor-benchmark` | Who ranks for each audited page's keyword (DataForSEO) plus pasted URLs: reads and compares them before Agent 2 plans. See `docs/competitor-benchmark.md`. |
 | `seo-loop` | The closed loop: cycles, the merge policy (`engine/policy.ts`), approved cycles, preview checks, reverts. |
 | `approvals` | The inbox for text that states a price, a listing count, a RERA number or status, a distance, a return or a possession date. |
 | `content-intel` | Claims (`engine/claims.ts`), number parsing, grounding, originality, the page quality model, quality scores. |

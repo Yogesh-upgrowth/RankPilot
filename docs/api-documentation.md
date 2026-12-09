@@ -55,13 +55,24 @@ Same API-key protection and rate limit as the audit routes. Full schema: `docs/s
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /seo-improvement-plans` | Body: exactly one of `auditId` / `siteAuditId`; optional `regenerate`, `userContext`, `options: { useAi, research }`. **201** new plan, **200** `{reused: true}` when one exists for the audit. **409** if the audit is not completed |
+| `POST /seo-improvement-plans` | Body: exactly one of `auditId` / `siteAuditId`; optional `regenerate`, `gscSnapshotId`, `competitorBenchmarkId`, `userContext`, `options: { useAi, research }`. **201** new plan, **200** `{reused: true}` when one exists for the audit with the same snapshot and competitor analysis (or neither). **409** if the audit is not completed or the competitor analysis is still running; **400** `BENCHMARK_MISMATCH` for an analysis of another audit |
 | `GET /seo-improvement-plans` | List plans (no reports); `?url=` |
 | `GET /seo-improvement-plans/:id` | The plan; filter recommendations with `?priority=&category=&status=&pageUrl=` |
 | `GET /seo-improvement-plans/:id/report` | `?format=json` or `markdown` (sections A to K) |
 | `GET /seo-improvement-plans/audit/:auditId` | All plans for one audit |
 | `PATCH /seo-improvement-plans/:id/recommendations/:recommendationId` | `{status: pending\|approved\|rejected, note?}`; `implemented` / `verified` are reserved for a future module |
 | `GET /seo-improvement-plans/providers` | AI and research provider status, no secrets |
+
+## Competitor analysis (`/api/v1/competitor-benchmarks`)
+
+Same protection as the audit routes. Details: `docs/competitor-benchmark.md`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /competitor-benchmarks/providers` | Whether Google results are available (DataForSEO configured), the default market and limits; no secrets |
+| `POST /competitor-benchmarks/keyword-suggestion` | `{url, gscSnapshotId?}` → `{keyword, source: search_console\|title\|h1, basis, alternatives, searchConsole}` |
+| `POST /competitor-benchmarks` | Exactly one of `auditId` / `siteAuditId`; optional `keyword`, `keywords: [{url, keyword}]`, `competitorUrls` (single page only, SSRF-checked), `contentType`, `market {country, language, location?}`, `gscSnapshotId`, `refresh`. **202** started, **200** `{reused: true}` for an identical recent run |
+| `GET /competitor-benchmarks/:id` | Status, progress and per page: keyword, Google results, your page and the competitors read (headings, counts, markup), the differences with citations, limitations |
 
 ## Agent 1: Google SEO & AIO Auditor (`/api/v1/seo-audits`)
 

@@ -6,6 +6,7 @@ import { accessMode, authenticate } from '../../../shared/security/access';
 import { heartbeatPolicy } from '../../../shared/security/githubOidc';
 import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
+import { competitorSerpStatus } from '../../competitor-benchmark/services/serpSource';
 import { appJwt, ghRequest, githubConfigured } from '../../github/services/githubApi';
 import { getStatus as gscStatus } from '../../search-console/services/gscService';
 import { queueStats } from '../../../shared/jobs/queue';
@@ -147,6 +148,7 @@ export async function buildStatus(req: Request) {
   const loopList = loops as { github?: unknown }[];
   const aiOk = ai.provider !== 'mock' && ai.keyAccepted === true && ai.modelAvailable !== false;
   const groqReplaced = ai.provider !== 'groq' || Boolean(config.content.groq.keySetAt);
+  const serp = competitorSerpStatus();
   /** The setup tasks of the pull request, lettered the same way, each with whether this server can see it done. */
   const setup = [
     {
@@ -165,6 +167,14 @@ export async function buildStatus(req: Request) {
     { id: 'D', title: 'Search Console is connected', done: Boolean(g.connected && !g.needsReconnect), detail: g.needsReconnect ? 'The sign-in expired: reconnect, and publish the Google OAuth app so it lasts.' : g.connected ? 'Connected (read-only). If the Google OAuth app is still in Testing, publish it so the sign-in does not expire after 7 days.' : 'Press Connect Search Console below.' },
     { id: 'E', title: 'The heartbeat runs every 15 minutes', done: heartbeatRecent, detail: heartbeatRecent ? `Last run: ${new Date(lastRecurring!.at).toISOString()} (${lastRecurring!.source}).` : !heartbeatPolicy() ? 'This server does not know its repository. On Vercel, keep "Automatically expose System Environment Variables" on (project Settings > Environment Variables), or set TICK_OIDC_REPOSITORY=owner/name.' : lastRecurring ? `No heartbeat since ${new Date(lastRecurring.at).toISOString()}: open the repository's Actions tab, Heartbeat, and enable it or read the last run's log.` : 'Starts by itself once the pull request is merged (GitHub Actions, no secret needed).' },
     { id: 'E', title: 'The closed loop is set up', done: loopList.length > 0, detail: loopList.length ? `${loopList.length} loop${loopList.length === 1 ? '' : 's'}.` : 'Set it up in the Closed loop card below.' },
+    {
+      id: 'F',
+      title: 'The competitor analysis can find the pages that rank on Google (DataForSEO)',
+      done: serp.configured,
+      detail: serp.configured
+        ? `On: the top ${serp.topN} Google results for ${serp.market.location ?? serp.market.country} (${serp.market.language}) are compared with each analysed page. Check the account with npm run check:dataforseo.`
+        : `${serp.reason ?? 'Off.'} Create an account at dataforseo.com (API access, pay as you go), then save the API login and password with npm run setup:vercel. Without it, only competitor URLs you paste are compared.`,
+    },
   ];
   return {
     generatedAt: new Date().toISOString(),
@@ -195,7 +205,8 @@ export async function buildStatus(req: Request) {
         { name: 'GitHub', when: 'pull requests on the repository you chose', enabled: Boolean(github.configured) },
         { name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress },
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
-        { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
+        { name: 'DataForSEO', when: 'Google results for the competitor analysis (the keyword and market are sent) and the keyword research module', enabled: serp.configured || config.research.provider === 'dataforseo' },
+        { name: 'Competitor websites', when: 'the competitor analysis reads the public pages that rank, and any you paste (robots.txt respected; only headings, counts and markup types are kept)', enabled: true },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
         { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },
         { name: 'GitHub Actions (public keys)', when: "reads GitHub's published signing keys to check a heartbeat's token (nothing is sent)", enabled: Boolean(heartbeatPolicy()) },
