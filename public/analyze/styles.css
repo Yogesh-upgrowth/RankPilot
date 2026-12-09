@@ -1,9 +1,8 @@
 :root { --bg:#F4F5F2; --card:#fff; --ink:#111827; --muted:#4B5563; --line:#E3E6E1; --line2:#EEF0EC; --accent:#0B6B4F; --accent-soft:#E6F2ED; --ok:#166534; --bad:#B91C1C; --run:#B45309;
   --in:#0B6B4F; --out:#D97706; --unk:#9CA3AF; --link:#1D4ED8;
   --critical:#B91C1C; --high:#C2410C; --medium:#92400E; --low:#1D4ED8; --optional:#4B5563; }
-@media (prefers-color-scheme: dark) { :root { --bg:#111513; --card:#1A201D; --ink:#E8ECE9; --muted:#A3ADA7; --line:#2C3530; --line2:#242B27; --accent:#3FB68B; --accent-soft:#1E3A30; --ok:#56C38B; --bad:#FF8A80; --run:#F0B050;
-  --in:#3FB68B; --out:#F59E0B; --unk:#6B7280; --link:#8AB4FF;
-  --critical:#ff8a80; --high:#ff9b6b; --medium:#e6b84d; --low:#8AB4FF; --optional:#A3ADA7; } }
+/* The design is light only (RankPilot UI redesign.pdf). The old dark palette followed the visitor's system setting, so it is switched off. */
+:root { color-scheme: light; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif; }
 a { color:var(--link); }
@@ -129,6 +128,7 @@ table.mini td.ok { color:var(--ok); } table.mini td.warn { color:var(--run); fon
 .count[hidden] { display:none; }
 .site-pick { margin-left:auto; display:flex; align-items:center; gap:8px; }
 .site-pick select, .site-pick input { min-height:40px; max-width:260px; }
+.site-pick input { min-width:240px; border:2px solid var(--accent); background:var(--card); }
 .live-dot { width:8px; height:8px; border-radius:99px; background:#16A34A; flex:0 0 8px; }
 .app { max-width:1240px; margin:0 auto; padding:24px 24px 48px; }
 .view[hidden] { display:none; }

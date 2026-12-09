@@ -8,11 +8,11 @@
   var h = RP.h, clear = RP.clear, api = RP.api, num = RP.num;
   var box = document.getElementById('camp-body');
   var STEPS = [
-    ['Choose pages', 'Which pages to improve'],
-    ['See who wins', 'Who ranks above you, and why'],
-    ['Pick changes', 'What RankPilot may change'],
-    ['Check drafts', 'Read every change first'],
-    ['Publish', 'Pull request, then tell Google'],
+    ['Choose pages', 'Which pages'],
+    ['See who wins', 'Who ranks #1, and why'],
+    ['Pick changes', 'What we change'],
+    ['Check drafts', 'You check figures'],
+    ['Publish', 'Tell Google'],
   ];
   var CAMPAIGN = /^[a-f\d]{24}$/i;
   var site, shown = false, camp = null, poll = null, fixTypes = null, ticket = 0;
@@ -90,9 +90,9 @@
   function stepPages() {
     var preset = RP.newCampaign || {}; RP.newCampaign = null;
     var st = { source: preset.source || 'template', template: preset.template || null, urls: [], filter: 'all', page: 1, rows: [], total: 0, shown: 0, counts: null, all: true, picked: {}, except: {} };
-    var body = frame(1, 'New campaign', 'Step 1: choose the pages. Pages Google already shows but on page 2 are listed first: they gain the most from a small push.');
+    var body = frame(1, 'Which pages should we improve?', 'Pick a group. Pages with the best chance come first; untick any you want to leave out.');
     var src = h('div', { class: 'seg', role: 'group', 'aria-label': 'Where the pages come from' });
-    var SRC = [['template', 'A group of pages'], ['gsc', 'Page 2 in Google'], ['paste', 'Paste a list']];
+    var SRC = [['template', 'A category'], ['gsc', 'Best chances in Search Console'], ['paste', 'My own list of links']];
     var cats = h('div', { class: 'pills', style: 'margin-top:14px' });
     var paste = h('div', { hidden: true, style: 'margin-top:14px' });
     var filters = h('div', { class: 'filters', style: 'margin:18px 0 10px' });
@@ -107,7 +107,7 @@
     });
     body.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Where do the pages come from?' }), src, cats, paste));
     body.appendChild(filters); body.appendChild(table);
-    var stickyCost = 'Free: ₹0';
+    var stickyCost = '₹0 · free AI models';
     body.appendChild(h('div', { class: 'sticky-foot' }, h('div', { class: 'in' }, h('div', { class: 'sum' }, sumTitle, sumText), h('span', { class: 'cost', text: stickyCost }), next)));
 
     var ta = h('textarea', { class: 'textarea', rows: 6, 'aria-label': 'Page addresses, one per line', placeholder: 'https://www.homzrealtor.com/buy-property/gurgaon/sector-57\nhttps://www.homzrealtor.com/...' });
@@ -130,7 +130,7 @@
         clear(cats).appendChild(h('span', { class: 'note', text: 'Loading the groups…' }));
         api('/api/v1/campaigns/categories?siteUrl=' + encodeURIComponent(site)).then(function (d) {
           clear(cats);
-          if (!d.groups.length) { cats.appendChild(h('p', { class: 'empty', text: 'No groups yet: the sitemap has not been read. Open Pages in Google and read it once, or use "Page 2 in Google" or "Paste a list".' })); return; }
+          if (!d.groups.length) { cats.appendChild(h('p', { class: 'empty', text: 'No groups yet: the sitemap has not been read. Open Pages in Google and read it once, or use "Best chances in Search Console" or "My own list of links".' })); return; }
           if (!st.template || !d.groups.some(function (g) { return g.template === st.template; })) st.template = d.groups[0].template;
           d.groups.forEach(function (g) {
             cats.appendChild(h('button', { type: 'button', class: 'cat', 'aria-pressed': String(g.template === st.template), title: g.template, onclick: function () {
@@ -359,7 +359,7 @@
     go.addEventListener('click', function () {
       busy(go, 'Starting…', api('/api/v1/campaigns/' + camp.id + '/drafts', 'POST', {})).then(function (c) { camp = c; RP.go('#campaign/' + camp.id + '/4'); }).catch(function (e) { alert(e.message); });
     });
-    if (!locked) body.appendChild(h('div', { class: 'sticky-foot' }, h('div', { class: 'in' }, h('div', { class: 'sum' }, sumTitle, sumText), h('span', { class: 'cost', text: 'Free: ₹0' }), go)));
+    if (!locked) body.appendChild(h('div', { class: 'sticky-foot' }, h('div', { class: 'in' }, h('div', { class: 'sum' }, sumTitle, sumText), h('span', { class: 'cost', text: '₹0 · free AI models' }), go)));
   }
 
   // ------------------------------------------------------------ step 4: check drafts
@@ -480,7 +480,7 @@
       var submit = {}; SUBMIT.forEach(function (s) { submit[s[0]] = !!camp.submit[s[0]]; });
       busy(go, 'Opening pull requests…', api('/api/v1/campaigns/' + camp.id + '/publish', 'POST', { installationId: r.installationId, repo: r.fullName, submit: submit })).then(function (c) { camp = c; stepPublish(); RP.approvalsBadge(); }).catch(function (e) { alert(e.message); });
     });
-    body.appendChild(foot(pub ? 'Already published' : 'Ready to publish', pub ? 'Publishing again only opens pull requests for runs that have none yet.' : 'Pull requests first; Google is told once they are merged and live.', 'Free: ₹0', go));
+    body.appendChild(foot(pub ? 'Already published' : 'Ready to publish', pub ? 'Publishing again only opens pull requests for runs that have none yet.' : 'Pull requests first; Google is told once they are merged and live.', '₹0 · free AI models', go));
   }
 
   // ------------------------------------------------------------ routing
