@@ -304,3 +304,64 @@ describe('keyword suggestion and providers', () => {
     expect(r.body.serp).toHaveProperty('configured');
   });
 });
+
+describe('improvement plan with a competitor analysis (Agent 2)', () => {
+  const plans = (p = '') => `/api/v1/seo-improvement-plans${p}`;
+
+  it('adds competitor-backed recommendations and keys plan reuse on the analysis', async () => {
+    const auditId = await seedAudit(OWN);
+    const b = await run({ auditId, keyword: '2 BHK flats in Baner' });
+    expect((await get(b.body.id)).status).toBe('completed');
+
+    const plain = await request(app).post(plans()).send({ auditId });
+    expect(plain.status).toBe(201);
+    expect(plain.body.report.recommendations.some((r: { evidence: { competitors?: unknown } }) => r.evidence.competitors)).toBe(false);
+
+    const withRivals = await request(app).post(plans()).send({ auditId, competitorBenchmarkId: b.body.id });
+    // the plain plan must not be reused for a request with a competitor analysis
+    expect(withRivals.status).toBe(201);
+    expect(withRivals.body.competitorBenchmarkId).toBe(b.body.id);
+    const backed = withRivals.body.report.recommendations.filter((r: { evidence: { competitors?: unknown } }) => r.evidence.competitors);
+    expect(backed.length).toBeGreaterThan(0);
+    const trend = backed.find((r: { title: string }) => /price trend/i.test(r.title));
+    expect(trend.evidence.competitors.items.map((i: { domain: string }) => i.domain)).toContain('99acres.example');
+    expect(withRivals.body.report.competitors).toMatchObject({ benchmarkId: b.body.id, status: 'completed', source: 'dataforseo', used: true });
+    expect(withRivals.body.report.pages[0].competition).toMatchObject({ keyword: '2 bhk flats in baner', pagesNotRead: [{ domain: 'housing.example', status: 'blocked' }] });
+    // competitor body text is never copied into the plan
+    expect(JSON.stringify(withRivals.body)).not.toContain(SECRET_SENTENCE);
+
+    const again = await request(app).post(plans()).send({ auditId, competitorBenchmarkId: b.body.id });
+    expect(again.status).toBe(200);
+    expect(again.body.reused).toBe(true);
+    expect(again.body.id).toBe(withRivals.body.id);
+    const plainAgain = await request(app).post(plans()).send({ auditId });
+    expect(plainAgain.body.id).toBe(plain.body.id);
+
+    const md = await request(app).get(plans(`/${withRivals.body.id}/report?format=markdown`));
+    expect(md.text).toMatch(/Based on competitors/);
+  });
+
+  it('refuses an analysis of another audit (400) or one still running (409)', async () => {
+    const auditId = await seedAudit(OWN);
+    const other = await seedAudit(OWN2, doc({ title: '2 BHK Flats in Wakad | Homz', h1: 'Wakad', body: `<p>${prose(5, 'Wakad')}</p>` }));
+    const b = await run({ auditId, keyword: '2 BHK flats in Baner' });
+    const mismatch = await request(app).post(plans()).send({ auditId: other, competitorBenchmarkId: b.body.id });
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.body.error.code).toBe('BENCHMARK_MISMATCH');
+    await CompetitorBenchmark.updateOne({ _id: b.body.id }, { $set: { status: 'running' } });
+    const busy = await request(app).post(plans()).send({ auditId, competitorBenchmarkId: b.body.id, regenerate: true });
+    expect(busy.status).toBe(409);
+    expect(busy.body.error.code).toBe('BENCHMARK_NOT_READY');
+  });
+
+  it('a skipped analysis only adds a note', async () => {
+    benchmarkDeps.serpStatus = () => off;
+    const auditId = await seedAudit(OWN);
+    const b = await run({ auditId });
+    expect((await get(b.body.id)).status).toBe('skipped');
+    const plan = await request(app).post(plans()).send({ auditId, competitorBenchmarkId: b.body.id });
+    expect(plan.status).toBe(201);
+    expect(plan.body.report.competitors).toMatchObject({ used: false, status: 'skipped' });
+    expect(plan.body.report.notes.join(' ')).toMatch(/competitor analysis was not used/);
+  });
+});

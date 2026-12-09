@@ -16,6 +16,8 @@ const planSchema = new Schema(
     auditId: { type: String, default: null, index: true },
     siteAuditId: { type: String, default: null, index: true },
     gscSnapshotId: { type: String, default: null },
+    /** the competitor analysis the plan was built with (engine 1.1.0+) */
+    competitorBenchmarkId: { type: String, default: null },
     url: { type: String, required: true, index: true },
     domain: { type: String, default: '' },
     knowledgeBaseVersion: { type: String, default: null },

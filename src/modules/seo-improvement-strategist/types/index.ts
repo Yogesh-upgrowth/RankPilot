@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Bump when the shape of a plan or the generation logic changes in a way consumers must know about. */
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 export const PLAN_SCHEMA_VERSION = '1.0';
 export const PROMPT_VERSION = 'strategist-gaps-1.0';
 
@@ -94,6 +94,27 @@ export const verificationSchema = z.object({
   expectedTextPresent: z.array(text(200)).max(6).default([]),
 });
 
+/**
+ * Pages ranking for the page's keyword that have what the recommendation asks for (from a competitor analysis). Additive in
+ * engine 1.1.0. `observed` is what was seen on that page (a heading, "FAQPage in JSON-LD", "1,850 words"); competitor text
+ * is never quoted beyond that, and `quotes` stays reserved for text from the page itself.
+ */
+export const competitorEvidenceSchema = z.object({
+  benchmarkId: z.string(),
+  keyword: z.string().max(160).nullable(),
+  market: z.object({ country: z.string(), language: z.string(), location: z.string().nullable() }),
+  /** dataforseo = Google results; user_urls = only pages the user named */
+  source: z.enum(['dataforseo', 'user_urls']),
+  retrievedAt: z.string().nullable(),
+  ownPosition: z.number().nullable(),
+  coverage: z.object({ count: z.number(), of: z.number(), includesTop1: z.boolean() }),
+  items: z
+    .array(z.object({ position: z.number().nullable(), domain: z.string().max(200), url: z.string().url(), source: z.enum(['serp', 'user']), observed: text(300) }))
+    .min(1)
+    .max(6),
+});
+export type CompetitorEvidence = z.infer<typeof competitorEvidenceSchema>;
+
 export const recommendationSchema = z.object({
   id: z.string().regex(/^REC-\d{3,4}$/),
   scope: z.enum(['page', 'site']),
@@ -121,6 +142,8 @@ export const recommendationSchema = z.object({
         days: z.number().nullable().default(null),
       })
       .optional(),
+    /** pages ranking for the keyword that have what this recommendation asks for (present only when the plan was made with a competitor analysis) */
+    competitors: competitorEvidenceSchema.optional(),
   }),
   whyItMatters: text(700),
   recommendedAction: text(900),
@@ -192,11 +215,26 @@ export interface ResearchSummary {
   note: string;
 }
 
+/** What the competitor analysis found for one page (present only when the plan was made with one). */
+export interface PageCompetition {
+  keyword: string | null;
+  keywordSource: string | null;
+  ownPosition: number | null;
+  ownNote: string | null;
+  source: 'dataforseo' | 'user_urls';
+  pagesCompared: number;
+  pagesRead: number;
+  /** pages that refused to be read, with the reason */
+  pagesNotRead: { domain: string; status: string }[];
+  findings: number;
+}
+
 export interface PagePlan {
   url: string;
   auditId: string;
   diagnosis: Diagnosis;
   overview: PagePlanOverview;
+  competition?: PageCompetition;
 }
 
 export interface ImprovementPlanReport {
@@ -221,6 +259,8 @@ export interface ImprovementPlanReport {
   roadmap: RoadmapGroup[];
   ai: AiRunSummary;
   research: ResearchSummary;
+  /** the competitor analysis the plan used, if any */
+  competitors?: { benchmarkId: string; status: string; source: 'dataforseo' | 'user_urls' | null; market: { country: string; language: string; location: string | null } | null; used: boolean; note: string };
   notes: string[];
 }
 
@@ -243,6 +283,8 @@ export const createPlanBody = z
     regenerate: z.boolean().default(false),
     /** optional Search Console snapshot (from POST /search-console/sync): adds the page's real impressions/clicks to the evidence and orders by them */
     gscSnapshotId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+    /** a finished competitor analysis of the same audit (POST /competitor-benchmarks): adds recommendations backed by the pages that rank */
+    competitorBenchmarkId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     userContext: userContextSchema,
     options: z
       .object({
