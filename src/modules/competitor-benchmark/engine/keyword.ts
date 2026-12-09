@@ -10,9 +10,10 @@ const NOT_A_TARGET = /^(home|homepage|welcome|contact( us)?|about( us)?|blog|new
 /** The site's own name, as words: from the host ("homzrealtor.co.in" -> "homzrealtor") and og:site_name ("Homz Realtor"). */
 export function brandTokens(host: string, siteName?: string | null): string[] {
   const labels = host.toLowerCase().replace(/^www\./, '').split('.').filter(Boolean);
-  // drop the public suffix: "example.co.in" -> example, "blog.example.com" -> example
-  while (labels.length > 1 && (labels[labels.length - 1]!.length <= 3 || SECOND_LEVEL.has(labels[labels.length - 1]!))) labels.pop();
-  const main = labels[labels.length - 1] ?? '';
+  // the label before the public suffix: "example.co.in" -> example, "blog.example.com" -> example, "homz.realty" -> homz
+  const n = labels.length;
+  const twoPart = n >= 3 && SECOND_LEVEL.has(labels[n - 2]!) && labels[n - 1]!.length === 2;
+  const main = (n === 1 ? labels[0] : twoPart ? labels[n - 3] : labels[n - 2]) ?? '';
   const out = new Set<string>();
   if (main.length >= 3) out.add(main.replace(/-/g, ''));
   for (const w of normalizeKeyword(siteName ?? '').split(' ')) if (w.length >= 3) out.add(w);

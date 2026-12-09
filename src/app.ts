@@ -10,6 +10,7 @@ import { validationRouter } from './modules/seo-validator/routes';
 import { researchRouter } from './modules/seo-research/routes';
 import { auditRouter } from './modules/seo-auditor/routes';
 import { strategistRouter } from './modules/seo-improvement-strategist/routes';
+import { competitorBenchmarkRouter } from './modules/competitor-benchmark/routes';
 import { gscRouter } from './modules/search-console/routes';
 import { githubRouter } from './modules/github/routes';
 import { draftRouter } from './modules/page-draft-generator/routes';
@@ -80,6 +81,7 @@ export function createApp() {
   app.use('/api/v1/validation', validationRouter);
   app.use('/api/v1/seo-audits', auditRouter);
   app.use('/api/v1/seo-improvement-plans', strategistRouter);
+  app.use('/api/v1/competitor-benchmarks', competitorBenchmarkRouter);
   app.use('/api/v1/gsc', gscRouter);
   app.use('/api/v1/github', githubRouter);
   app.use('/api/v1/page-drafts', draftRouter);

@@ -2,6 +2,7 @@ import { drainJobs, type DrainResult } from '../../../shared/jobs/queue';
 import { logger } from '../../../shared/logger';
 import { hasTime, workDeadline } from '../../../shared/runtime/background';
 import { recoverInterruptedRuns } from '../../autopilot/services/autopilotService';
+import { recoverInterruptedBenchmarks } from '../../competitor-benchmark/services/benchmarkService';
 import { recoverInterruptedScans } from '../../search-gaps/services/searchGapService';
 import { recoverInterruptedAudits } from '../../seo-auditor/services/auditService';
 import { progressOpenSites, recoverInterruptedSites } from '../../seo-auditor/services/siteAuditService';
@@ -14,7 +15,7 @@ export interface TickResult {
   source: string;
   at: string;
   tookMs: number;
-  recovered: { audits: number; siteAudits: number; runs: number; scans: number; inventories: number };
+  recovered: { audits: number; siteAudits: number; runs: number; scans: number; inventories: number; benchmarks: number };
   siteAuditsProgressed: number;
   cyclesStarted: number;
   cyclesAdvanced: number;
@@ -35,7 +36,7 @@ export interface TickResult {
 export async function runTick(source: string): Promise<TickResult> {
   const started = Date.now();
   const deadline = workDeadline();
-  const r: TickResult = { source, at: new Date().toISOString(), tookMs: 0, recovered: { audits: 0, siteAudits: 0, runs: 0, scans: 0, inventories: 0 }, siteAuditsProgressed: 0, cyclesStarted: 0, cyclesAdvanced: 0, scheduled: 0, jobs: null, errors: [] };
+  const r: TickResult = { source, at: new Date().toISOString(), tookMs: 0, recovered: { audits: 0, siteAudits: 0, runs: 0, scans: 0, inventories: 0, benchmarks: 0 }, siteAuditsProgressed: 0, cyclesStarted: 0, cyclesAdvanced: 0, scheduled: 0, jobs: null, errors: [] };
   const step = async (name: string, f: () => Promise<void>) => {
     try {
       await f();
@@ -50,6 +51,7 @@ export async function runTick(source: string): Promise<TickResult> {
   await step('autopilot', async () => void (r.recovered.runs = await recoverInterruptedRuns()));
   await step('scans', async () => void (r.recovered.scans = await recoverInterruptedScans()));
   await step('inventories', async () => void (r.recovered.inventories = await recoverInterruptedInventories()));
+  await step('competitor analyses', async () => void (r.recovered.benchmarks = await recoverInterruptedBenchmarks()));
   await step('loop schedule', async () => void (r.cyclesStarted = (await startDueCycles(deadline)).length));
   await step('loop cycles', async () => void (r.cyclesAdvanced = await advanceDueCycles(deadline)));
   // scheduled work goes through the durable job queue; the loop above always comes first
