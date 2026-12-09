@@ -3,7 +3,8 @@ import { z } from 'zod';
 /** Bump when the shape of a plan or the generation logic changes in a way consumers must know about. */
 export const ENGINE_VERSION = '1.1.0';
 export const PLAN_SCHEMA_VERSION = '1.0';
-export const PROMPT_VERSION = 'strategist-gaps-1.0';
+/** 1.1 adds the competitor comparison prompt (ai/competitorGapsAi.ts), used only with a competitor analysis */
+export const PROMPT_VERSION = 'strategist-gaps-1.1';
 
 export const CATEGORIES = [
   'metadata_improvement',

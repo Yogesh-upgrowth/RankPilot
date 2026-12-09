@@ -1,5 +1,6 @@
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import type { SiteSummary } from '../../seo-auditor/types/site';
+import { runCompetitorGapsAi } from '../ai/competitorGapsAi';
 import { runGapsAi } from '../ai/gapsAi';
 import { attachResearch, type ResearchProvider } from '../research/provider';
 import { ENGINE_VERSION, PLAN_SCHEMA_VERSION, PRIORITIES, type AiRunSummary, type ImprovementPlanReport, type PagePlan, type UserContext } from '../types';
@@ -100,10 +101,12 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   if (a.options.useAi) {
     const targets = [...pages].sort((x, y) => (x.report.overview.overallSeoScore ?? 101) - (y.report.overview.overallSeoScore ?? 101)).slice(0, a.mode === 'page' ? 1 : AI_MAX_PAGES);
     const costs: (number | null)[] = [];
-    for (const p of targets) {
-      const existing = drafts.filter((d) => d.pageUrl === p.url).map((d) => d.title);
-      const run = await runGapsAi(p, existing, a.userContext, a.aiProvider);
+    const add = (run: { drafts: Draft[]; usage: AiRunSummary }) => {
       drafts.push(...run.drafts);
+      if (!run.usage.requested) {
+        ai.note = [ai.note, run.usage.note].filter(Boolean).join(' ') || null;
+        return;
+      }
       ai.ran ||= run.usage.ran;
       ai.provider = run.usage.provider;
       ai.model = run.usage.model;
@@ -115,6 +118,13 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
       ai.proposed += run.usage.proposed;
       ai.rejected.push(...run.usage.rejected);
       ai.note = [ai.note, run.usage.note].filter(Boolean).join(' ') || null;
+    };
+    for (const p of targets) {
+      const existing = () => drafts.filter((d) => d.pageUrl === p.url).map((d) => d.title);
+      add(await runGapsAi(p, existing(), a.userContext, a.aiProvider));
+      // with a competitor analysis, a second pass compares the page with the competitor pages that were read
+      const bench = benchmarkPageFor(a.competitors, p);
+      if (bench && a.competitors) add(await runCompetitorGapsAi(p, bench, existing(), a.userContext, a.competitors, a.aiProvider));
     }
     ai.estimatedCostUsd = costs.length && costs.every((c): c is number => c !== null) ? Math.round(costs.reduce((x, y) => x + y, 0) * 1e6) / 1e6 : null;
     if (a.mode === 'site' && pages.length > AI_MAX_PAGES) ai.note = `${ai.note ?? ''} Only the ${AI_MAX_PAGES} lowest-scoring pages were sent to the AI stage (cost limit).`.trim();
