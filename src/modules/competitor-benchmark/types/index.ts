@@ -39,6 +39,20 @@ export interface PageProfile {
   schemaTypes: string[];
   /** ItemList numberOfItems or itemListElement length, when the page declares one */
   itemCount: number | null;
+  /** headings dropped as repeated listing cards (six or more near-identical headings): a sign of a listing page */
+  repeatedHeadings: number;
+}
+
+/** A page to read and compare: a Google result or a URL the user pasted. */
+export interface CompetitorTarget {
+  url: string;
+  domain: string;
+  source: 'serp' | 'user';
+  alsoAddedByUser: boolean;
+  position: number | null;
+  serpTitle: string | null;
+  serpSnippet: string | null;
+  format: ResultFormat | null;
 }
 
 export interface FetchOutcome {
@@ -82,6 +96,7 @@ export interface SerpSummary {
   retrievedAt: string;
   cached: boolean;
   checkUrl: string | null;
+  /** every organic result parsed, up to the requested depth (10 by default) */
   organic: { position: number; url: string; domain: string; title: string; snippet: string | null; format: ResultFormat }[];
   ownPosition: number | null;
   ownRankedUrl: string | null;

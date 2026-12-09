@@ -17,9 +17,11 @@ export const STOPWORDS = new Set(
 
 /** Words that say nothing about what a page should state: on a property site, nearly every query has them. */
 export const GENERIC_TERMS = new Set(
-  'property properties real estate realty flat home house sale buy rent price prices cost rate rates new best top latest list ' +
-  'gurgaon delhi ncr india online website site page near nearby located location area city good cheap affordable ' +
-  'project projects society societies option options available'.split(' '),
+  (
+    'property properties real estate realty flat home house sale buy rent price prices cost rate rates new best top latest list ' +
+    'gurgaon delhi ncr india online website site page near nearby located location area city good cheap affordable ' +
+    'project projects society societies option options available'
+  ).split(' '),
 );
 
 const SYNONYMS: [RegExp, string][] = [
