@@ -166,7 +166,7 @@
     });
   }
 
-  var SOURCE = { user: 'typed by you', search_console: 'your top Search Console query', title: 'the page title', h1: 'the main heading' };
+  var SOURCE = { user: 'from the form', search_console: 'your top Search Console query', title: 'the page title', h1: 'the main heading' };
   var STATUS = { ok: 'read', blocked: 'refused automated reading', robots_disallowed: 'robots.txt does not allow it', not_html: 'not a web page', failed: 'could not be read', skipped_budget: 'not read (time limit)', pending: 'not read yet' };
   function marketName(m) { var o = $('market').querySelector('option[value="' + (m.country + '|' + m.language) + '"]'); return m.location || (o ? o.textContent : m.country + ', ' + m.language); }
   function safeLink(url, text) { return /^https?:\/\//i.test(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer nofollow', text: text }) : document.createTextNode(text); }
