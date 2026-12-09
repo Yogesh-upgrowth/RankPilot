@@ -6,6 +6,8 @@
   "functions": { "api/index.ts": { "maxDuration": 300, "memory": 1024 } },
   "crons": [{ "path": "/api/v1/cron/tick", "schedule": "17 3 * * *" }],
   "rewrites": [
+    { "source": "/audit/", "destination": "/seo-audit/index.html" },
+    { "source": "/audit/:path+", "destination": "/seo-audit/:path+" },
     { "source": "/api/v1/:path*", "destination": "/api/index" },
     { "source": "/health", "destination": "/api/index" },
     { "source": "/openapi.json", "destination": "/api/index" },

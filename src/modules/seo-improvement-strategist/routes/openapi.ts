@@ -13,7 +13,8 @@ export const strategistPaths = {
     post: op('Generate an improvement plan from a completed Agent 1 audit', {
       description:
         'Provide exactly one of `auditId` (a page audit) or `siteAuditId` (a site-sample audit). The stored audit report is read; nothing is fetched or re-audited and the audit is never modified. ' +
-        'Returns 201 with the new plan, or 200 with `reused: true` if a plan for this audit already exists (send `regenerate: true` to add a new one; history is kept). ' +
+        'Returns 201 with the new plan, or 200 with `reused: true` if a plan for this audit (with the same `gscSnapshotId` and `competitorBenchmarkId`, or neither) already exists (send `regenerate: true` to add a new one; history is kept). ' +
+        'With `competitorBenchmarkId` (a finished competitor analysis of the same audit, from POST /api/v1/competitor-benchmarks), recommendations backed by the pages that rank are added, each naming them in `evidence.competitors`; 400 BENCHMARK_MISMATCH if it belongs to another audit, 409 BENCHMARK_NOT_READY while it runs. ' +
         'Every recommendation is tied to audit evidence or quoted page text, starts as `pending`, and proposes a change only: nothing on any website is edited. ' +
         'The AI content-gap stage (`options.useAi`) is off by default and its output is checked against the page; mock output is never used.',
       requestBody: {
@@ -26,6 +27,8 @@ export const strategistPaths = {
                 auditId: oid,
                 siteAuditId: oid,
                 regenerate: { type: 'boolean', default: false },
+                gscSnapshotId: { ...oid, description: 'A stored Search Console snapshot: adds impressions, clicks and position to recommendations.' },
+                competitorBenchmarkId: { ...oid, description: 'A finished competitor analysis of the same audit.' },
                 userContext: { type: 'object', properties: { targetKeyword: { type: 'string' }, targetAudience: { type: 'string' }, contentType: { type: 'string' }, businessDescription: { type: 'string' }, contentGoals: { type: 'array', items: { type: 'string' } } } },
                 options: { type: 'object', properties: { useAi: { type: 'boolean', default: false }, research: { type: 'boolean', default: false, description: 'Needs a configured research provider; otherwise recommendations stay marked as requiring research.' } } },
               },

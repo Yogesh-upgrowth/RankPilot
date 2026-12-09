@@ -1,14 +1,16 @@
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import type { SiteSummary } from '../../seo-auditor/types/site';
+import { runCompetitorGapsAi } from '../ai/competitorGapsAi';
 import { runGapsAi } from '../ai/gapsAi';
 import { attachResearch, type ResearchProvider } from '../research/provider';
-import { ENGINE_VERSION, PLAN_SCHEMA_VERSION, PRIORITIES, type AiRunSummary, type ImprovementPlanReport, type PagePlan, type UserContext } from '../types';
+import { COMPETITOR_SOURCE_LABEL, ENGINE_VERSION, PLAN_SCHEMA_VERSION, PRIORITIES, type AiRunSummary, type ImprovementPlanReport, type PagePlan, type UserContext } from '../types';
 import { interpretAudit } from './auditInterpreter';
 import { contentRecommendations } from './content';
 import { diagnose } from './diagnosis';
 import { freshnessRecommendations } from './freshness';
 import { internalLinkRecommendations } from './internalLinks';
 import { metadataRecommendations } from './metadata';
+import { benchmarkPageFor, competitionSummary, competitorRecommendations, type CompetitorContext } from './competitors';
 import { buildRoadmap, countBy, finalize, priorityCounts } from './quality';
 import { gscIndex, normUrl, type GscContext } from './searchConsole';
 import { qualityRecommendations } from '../../content-intel/engine/recommendations';
@@ -29,6 +31,10 @@ export interface PlanArgs {
   now?: number;
   /** Search Console page metrics (from a stored snapshot); omitted = nothing changes */
   searchConsole?: GscContext;
+  /** a finished competitor analysis of the same audit; omitted = nothing changes */
+  competitors?: CompetitorContext | null;
+  /** why a requested competitor analysis was not used (failed, skipped), for the notes */
+  competitorNote?: string | null;
 }
 
 /** At most this many pages are sent to the AI stage in a site plan (the lowest-scoring), to bound cost. */
@@ -61,6 +67,7 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   const drafts: Draft[] = [...site.drafts];
   // how specific each query word is on this site (every page's queries are one document): the general query-term check
   const siteTerms = a.searchConsole ? siteTermStats(a.searchConsole.pages) : null;
+  let competitorAttached = 0;
   for (const p of pages) {
     const gscPage = a.searchConsole ? (gscIndex(a.searchConsole).get(normUrl(p.url)) ?? null) : null;
     const per = [...interpretAudit(p, covered), ...metadataRecommendations(p), ...contentRecommendations(p), ...visualRecommendations(p), ...freshnessRecommendations(p, a.now), ...internalLinkRecommendations(p, pages), ...qualityRecommendations(p, pages, gscPage, siteTerms ?? undefined)];
@@ -72,6 +79,13 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
         per.push(...searchAwareRecommendations(p, m, [...per], siteTerms ?? undefined));
         per.push(...queryGapRecommendations(p, m, [...per], siteTerms ?? undefined));
       }
+    }
+    // competitor-backed items, only with a finished competitor analysis; evidence for something already proposed is attached to it
+    const bench = benchmarkPageFor(a.competitors, p);
+    if (bench && a.competitors) {
+      const c = competitorRecommendations(p, bench, per, a.competitors);
+      per.push(...c.drafts);
+      competitorAttached += c.attached;
     }
     const kept = per.filter((d) => !(d.evidence.sourceRuleIds.length > 0 && d.evidence.sourceRuleIds.every((id) => covered.has(id))));
     // in a site plan, say which page a page-level item belongs to (the titles of different pages would otherwise be identical)
@@ -87,10 +101,12 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   if (a.options.useAi) {
     const targets = [...pages].sort((x, y) => (x.report.overview.overallSeoScore ?? 101) - (y.report.overview.overallSeoScore ?? 101)).slice(0, a.mode === 'page' ? 1 : AI_MAX_PAGES);
     const costs: (number | null)[] = [];
-    for (const p of targets) {
-      const existing = drafts.filter((d) => d.pageUrl === p.url).map((d) => d.title);
-      const run = await runGapsAi(p, existing, a.userContext, a.aiProvider);
+    const add = (run: { drafts: Draft[]; usage: AiRunSummary }) => {
       drafts.push(...run.drafts);
+      if (!run.usage.requested) {
+        ai.note = [ai.note, run.usage.note].filter(Boolean).join(' ') || null;
+        return;
+      }
       ai.ran ||= run.usage.ran;
       ai.provider = run.usage.provider;
       ai.model = run.usage.model;
@@ -102,13 +118,20 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
       ai.proposed += run.usage.proposed;
       ai.rejected.push(...run.usage.rejected);
       ai.note = [ai.note, run.usage.note].filter(Boolean).join(' ') || null;
+    };
+    for (const p of targets) {
+      const existing = () => drafts.filter((d) => d.pageUrl === p.url).map((d) => d.title);
+      add(await runGapsAi(p, existing(), a.userContext, a.aiProvider));
+      // with a competitor analysis, a second pass compares the page with the competitor pages that were read
+      const bench = benchmarkPageFor(a.competitors, p);
+      if (bench && a.competitors) add(await runCompetitorGapsAi(p, bench, existing(), a.userContext, a.competitors, a.aiProvider));
     }
     ai.estimatedCostUsd = costs.length && costs.every((c): c is number => c !== null) ? Math.round(costs.reduce((x, y) => x + y, 0) * 1e6) / 1e6 : null;
     if (a.mode === 'site' && pages.length > AI_MAX_PAGES) ai.note = `${ai.note ?? ''} Only the ${AI_MAX_PAGES} lowest-scoring pages were sent to the AI stage (cost limit).`.trim();
   }
 
   // ---- one quality gate for all of it
-  const { recommendations, rejected } = finalize(drafts, pages, 'deterministic', 0, a.searchConsole);
+  const { recommendations, rejected } = finalize(drafts, pages, 'deterministic', 0, a.searchConsole, a.competitors);
   ai.accepted = recommendations.filter((r) => r.origin === 'ai').length;
   ai.rejected.push(...rejected.filter((r) => drafts.some((d) => d.origin === 'ai' && d.title.slice(0, 120) === r.title)));
 
@@ -118,11 +141,14 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   const pagePlans: PagePlan[] = pages.map((p) => {
     const mine = recommendations.filter((r) => r.pageUrl === p.url || r.affectedUrls.includes(p.url));
     const issues = p.report.ruleResults.filter((r) => !r.synthetic && (r.status === 'failed' || r.status === 'warning') && r.severity !== 'informational').length;
+    const bench = benchmarkPageFor(a.competitors, p);
+    const keyword = a.userContext.targetKeyword ?? p.report.overview.inputs.targetKeyword ?? bench?.keyword ?? undefined;
     return {
       url: p.url,
       auditId: p.auditId,
-      diagnosis: diagnose(p, mine.length, a.userContext.targetKeyword ?? p.report.overview.inputs.targetKeyword ?? undefined),
+      diagnosis: diagnose(p, mine.length, keyword, bench, a.competitors?.market),
       overview: { url: p.url, auditId: p.auditId, pageTitle: p.report.overview.pageTitle, seoScore: p.report.overview.overallSeoScore, aioScore: p.report.overview.aioReadinessScore, issuesDiagnosed: issues, recommendations: mine.length, byPriority: priorityCounts(mine.map((r) => r.priority)) },
+      ...(bench ? { competition: competitionSummary(bench, bench.gaps.length) } : {}),
     };
   });
 
@@ -141,6 +167,15 @@ export async function buildImprovementPlan(a: PlanArgs): Promise<ImprovementPlan
   if (a.mode === 'site' && covered.size) notes.push(`${covered.size} rule${covered.size === 1 ? '' : 's'} repeated across many pages and were reported once as site-wide recommendations instead of once per page.`);
   if (a.searchConsole) notes.push('Search Console numbers (impressions, clicks, position) were added to recommendations for pages listed in the snapshot. They order items inside a priority tier and move an item up at most one tier.');
   if (pages.length === 1) notes.push('Only one page was audited, so internal-link suggestions that name other pages are not possible and site-wide patterns cannot be assessed.');
+  const backed = recommendations.filter((r) => r.evidence.competitors).length;
+  if (a.competitors) {
+    const benched = pages.filter((p) => benchmarkPageFor(a.competitors, p)).length;
+    const live = a.competitors.pages.find((b) => b.serp)?.serp?.provider;
+    const m = a.competitors.market;
+    notes.push(
+      `Competitor comparison: ${benched} of ${pages.length} page${pages.length === 1 ? '' : 's'} were compared with the pages ${live ? `ranking on Google (${m.location ?? m.country}, ${m.language}; live results via ${COMPETITOR_SOURCE_LABEL[live]})` : 'you named (automatic discovery of Google results was off)'}. ${backed} recommendation${backed === 1 ? '' : 's'} rest on it${competitorAttached ? `, and ${competitorAttached} finding${competitorAttached === 1 ? ' was' : 's were'} added as evidence to existing items` : ''}. Competitor presence is a signal, not proof of why a page ranks; competitor text was used only to name what they cover, never copied.`,
+    );
+  } else if (a.competitorNote) notes.push(a.competitorNote);
 
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,

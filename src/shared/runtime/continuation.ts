@@ -10,7 +10,7 @@ import { logger } from '../logger';
  * cron tick or manual resume picks it up.
  */
 
-export type ContinuationKind = 'autopilot' | 'cycle';
+export type ContinuationKind = 'autopilot' | 'cycle' | 'benchmark';
 
 /** The address of this deployment, plus any header needed to pass Vercel deployment protection. Null when unknown. */
 export function selfTarget(): { baseUrl: string; headers: Record<string, string> } | null {

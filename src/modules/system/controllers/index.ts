@@ -7,6 +7,7 @@ import { hasCronSecret } from '../../../shared/runtime/continuation';
 import { accessMode, authenticate } from '../../../shared/security/access';
 import { heartbeatPolicy, isGithubHeartbeat } from '../../../shared/security/githubOidc';
 import { continueAutopilot } from '../../autopilot/services/autopilotService';
+import { continueBenchmark } from '../../competitor-benchmark/services/benchmarkService';
 import { githubConfigured } from '../../github/services/githubApi';
 import { advanceCycle } from '../../seo-loop/services/loopService';
 import { buildStatus } from '../services/status';
@@ -35,7 +36,7 @@ export const tick = async (req: Request, res: Response) => {
   res.json(await runTick(viaCron ? 'cron' : viaHeartbeat ? 'heartbeat' : 'manual'));
 };
 
-const continueBody = z.object({ kind: z.enum(['autopilot', 'cycle']), id: z.string().regex(/^[a-f\d]{24}$/i) });
+const continueBody = z.object({ kind: z.enum(['autopilot', 'cycle', 'benchmark']), id: z.string().regex(/^[a-f\d]{24}$/i) });
 
 /** A job handing off to a fresh invocation (src/shared/runtime/continuation.ts). Answers at once; the work runs after. */
 export const continueJob = async (req: Request, res: Response) => {
@@ -43,6 +44,7 @@ export const continueJob = async (req: Request, res: Response) => {
   const b = continueBody.parse(req.body);
   void runInBackground(`continue-${b.kind}`, async () => {
     if (b.kind === 'autopilot') await continueAutopilot(b.id);
+    else if (b.kind === 'benchmark') await continueBenchmark(b.id);
     else await advanceCycle(b.id, workDeadline(), { force: true });
   });
   res.status(202).json({ accepted: true });

@@ -29,6 +29,17 @@ Only the numbers marked *measured* come from this project; the rest are formulas
 
 Per-job actuals are recorded: `CrawlJob.providerUsage`, `estimatedCredits`, `estimatedCostUsd`.
 
+## Competitor analysis (`/analyze`)
+| Component | Estimate |
+|---|---|
+| **Google results** | One search per analysed page (a site sample: one per page, at most `COMPETITOR_MAX_PAGES`). Cached for 7 days, so the same keyword again is free. From the free search chain ($0: Serper's 2,500 searches once, SerpAPI's 250 a month, shared with research runs) unless DataForSEO is chosen; then the cost DataForSEO reports (or `DATAFORSEO_USD_PER_REQUEST`) is stored with the run. The DataForSEO adapter has **not yet been run against the live API from this project** (`npm run check:dataforseo`). |
+| **Reading competitor pages** | $0 in API fees: up to 5 plain fetches per page (plus pasted URLs), cached 72 hours. Firecrawl only if `COMPETITOR_USE_FIRECRAWL=true`. |
+| **AI competitor pass** | Only with "Use AI": one extra model call per page the AI stage covers (at most 3 in a site plan). Tokens and cost are in the plan's `ai` block. |
+
+Limitations: rankings are checked once for a whole country (or `COMPETITOR_LOCATION`), not per city, device or day; only
+the top 10 are parsed and the top 5 read; portals that refuse automated reading are compared on their Google title only;
+backlinks and authority are not measured. See `docs/competitor-benchmark.md`.
+
 ## Remaining work (not part of Module 1 scope or deferred)
 BullMQ run against real Redis · cancel/pause endpoints · API auth · real-site accuracy study · link-target verification ·
 conditional requests · off-page provider implementations · AI semantic analyzer · event emission for downstream agents.

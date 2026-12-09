@@ -61,6 +61,15 @@ The SEO Research Agent (Module 2) now exists. Its versioned `SeoResearchOutput` 
 - `PageProvider` interface for new scraping providers - `providers/types.ts`.
 - `scorePage(page, site, overrides)` for per-project scoring rules.
 
+## Competitor benchmark contract v1.0
+
+`GET /api/v1/competitor-benchmarks/:id` (source of truth: `src/modules/competitor-benchmark/types/index.ts`). Per page:
+`keyword` and where it came from, `serp` (organic results, own position, People also ask, result formats), `own` and
+`competitors[]` (each with `fetch.status` and a `profile` of headings, counts and markup types, or `null` when it could not
+be read), `gaps[]` (each with `strength`, `coverage {count, of, includesTop1}` and `citations[]` naming the pages and what
+was seen on them) and `limitations`. Competitor body text is never stored. Agent 2 copies the citations into
+`evidence.competitors` of its recommendations (engine 1.1.0). Additive changes keep `1.x`.
+
 ## Agent 1 (Google SEO & AIO auditor) and Agent 2
 
 Agent 1 (`src/modules/seo-auditor`) is implemented. It produces `SeoAuditReport` v1.0 (see [seo/agent-1-report-contract.md](seo/agent-1-report-contract.md)),

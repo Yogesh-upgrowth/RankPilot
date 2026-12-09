@@ -152,6 +152,45 @@
           <select id="pages"><option>3</option><option>5</option><option selected>10</option></select>
         </label>
       </div>
+      <fieldset id="comp-opts" class="compbox">
+        <legend>Competitors: who ranks for this page's search</legend>
+        <div id="kw-wrap">
+          <label for="kw">Search keyword <span id="kw-hint" class="muted"></span></label>
+          <input id="kw" type="text" maxlength="160" placeholder="Filled in from the page when you leave the URL field (you can change it)">
+        </div>
+        <p id="kw-site-note" class="muted" hidden>For a website sample, each page's keyword is chosen automatically (its top Search Console query, else its title) and shown in the results.</p>
+        <div class="row opts">
+          <label class="radio" id="ctype-wrap">Page type
+            <select id="ctype">
+              <option value="">Detect automatically</option>
+              <option value="category_page">Category or listing page</option>
+              <option value="blog_article">Article or blog post</option>
+              <option value="guide">Guide</option>
+              <option value="product_page">Product page</option>
+              <option value="service_page">Service page</option>
+              <option value="landing_page">Landing page</option>
+              <option value="homepage">Home page</option>
+            </select>
+          </label>
+          <label class="radio">Market
+            <select id="market">
+              <option value="IN|en" selected>India (English)</option>
+              <option value="US|en">United States (English)</option>
+              <option value="GB|en">United Kingdom (English)</option>
+              <option value="AE|en">United Arab Emirates (English)</option>
+              <option value="SG|en">Singapore (English)</option>
+              <option value="AU|en">Australia (English)</option>
+              <option value="CA|en">Canada (English)</option>
+            </select>
+          </label>
+          <label class="radio"><input type="checkbox" id="use-ai"> Use AI for content gaps and the competitor comparison</label>
+        </div>
+        <div id="comp-urls-wrap">
+          <label for="comp-urls">Competitor pages to compare as well (optional, one URL per line, up to 5)</label>
+          <textarea id="comp-urls" rows="3" placeholder="https://competitor.example/similar-page"></textarea>
+        </div>
+        <p id="comp-note" class="muted">The top 5 Google results for the keyword (your own site excluded) are read and compared with your page before the plan is made.</p>
+      </fieldset>
       <details>
         <summary>API key (only if your server requires one)</summary>
         <input id="apikey" type="password" placeholder="x-api-key">
@@ -163,7 +202,8 @@
       <summary><strong>How the agents work</strong> (who does what, and where AI is used)</summary>
       <ol class="agents">
         <li><strong>Agent 1: auditor.</strong> Fetches the page and checks it against Google's rules with fixed code checks. AI is used only for optional extra checks. Reads only; changes nothing.</li>
-        <li><strong>Agent 2: strategist.</strong> Turns the stored audit (and Search Console data, if connected) into a prioritized plan. No new scan.</li>
+        <li><strong>Competitor analysis.</strong> Finds the top 5 Google results for the page's keyword (from the free search services, or DataForSEO if set up; India by default) plus any pages you name, reads them politely (robots.txt respected) and compares their sections, questions, markup, tables and length with your page. Fixed code checks; AI only if you tick the box. Competitor text is never copied.</li>
+        <li><strong>Agent 2: strategist.</strong> Turns the stored audit, the competitor comparison (and Search Console data, if connected) into a prioritized plan. Items based on competitors name the pages they rest on. No new scan of your page.</li>
         <li><strong>Agent 3: draft writer.</strong> Drafts the changes you approved. Titles, descriptions and links come from the plan; new sections and headings use AI only if you tick the box. Figures it cannot find on the page are flagged for you to confirm.</li>
         <li><strong>Agent 4: re-auditor.</strong> Audits the page again with your accepted changes applied, using the same checks, so each change is marked verified, unverified or worse. Nothing is published.</li>
         <li><strong>Agent 5: hand-off.</strong> Packs the exact text and HTML of each change and lists what still needs a person. No AI.</li>
@@ -228,12 +268,23 @@
       <h2>What is happening</h2>
       <ol class="steps">
         <li id="step1" class="step"><span class="ico">○</span><div><strong>Agent 1: audit</strong><span class="det" id="d1">Waiting</span></div></li>
+        <li id="stepc" class="step"><span class="ico">○</span><div><strong>Competitor analysis: who ranks for the keyword</strong><span class="det" id="dc">Waiting</span></div></li>
         <li id="step2" class="step"><span class="ico">○</span><div><strong>Agent 2: improvement plan</strong><span class="det" id="d2">Waiting</span></div></li>
       </ol>
       <div id="pages-box"></div>
       <h3>Activity</h3>
       <ul id="log" class="log" aria-live="polite"></ul>
       <p id="run-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="competition" class="card" hidden>
+      <h2 id="comp-title">Who ranks for this search</h2>
+      <div id="comp-body"></div>
+      <div id="comp-rerun" class="draftbox" hidden>
+        <p class="muted">Change the keyword or the competitor pages in the form above, then compare again. The audit is reused; the plan is rebuilt with the new comparison.</p>
+        <button type="button" id="comp-rerun-go">Compare again and rebuild the plan</button>
+      </div>
+      <p id="comp-error" class="error" role="alert"></p>
     </section>
 
     <section id="results" class="card" hidden>

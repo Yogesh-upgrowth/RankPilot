@@ -1,4 +1,4 @@
-import type { ImprovementPlanReport, Recommendation, RecCategory } from '../types';
+import { COMPETITOR_SOURCE_LABEL, type ImprovementPlanReport, type PagePlan, type Recommendation, type RecCategory } from '../types';
 
 const bullet = (xs: string[]) => xs.map((x) => `- ${x}`).join('\n');
 const CONTENT: RecCategory[] = ['content_addition', 'content_update', 'content_rewrite', 'content_removal', 'heading_improvement'];
@@ -12,6 +12,7 @@ function recBlock(r: Recommendation): string {
     '',
     `**Issue.** ${r.issue}`,
     `**Evidence.** ${r.evidence.observed}${r.evidence.sourceRuleIds.length ? ` (rules: ${r.evidence.sourceRuleIds.join(', ')})` : ''}${r.evidence.quotes.length ? `  Quoted: ${r.evidence.quotes.map((q) => `"${q}"`).join(' · ')}` : ''}`,
+    ...(r.evidence.competitors ? [competitorLine(r.evidence.competitors)] : []),
     `**Why it matters.** ${r.whyItMatters}`,
     `**Recommended action.** ${r.recommendedAction}`,
     `**Why this priority.** ${r.priorityReason}`,
@@ -29,6 +30,21 @@ function recBlock(r: Recommendation): string {
   return lines.join('\n');
 }
 
+function competitorLine(c: NonNullable<Recommendation['evidence']['competitors']>): string {
+  const who = c.items.map((i) => `${i.position !== null ? `#${i.position} ` : ''}${i.domain}${i.source === 'user' && i.position === null ? ' (added by you)' : ''}: ${i.observed}`);
+  const head = `${c.coverage.count} of ${c.coverage.of} competitor pages read${c.coverage.includesTop1 ? ', including the top result,' : ''} for "${c.keyword ?? 'this search'}" (${c.market.location ?? c.market.country}, ${c.market.language}${c.source !== 'user_urls' ? `, Google results via ${COMPETITOR_SOURCE_LABEL[c.source]}` : ''}${c.retrievedAt ? `, checked ${c.retrievedAt.slice(0, 10)}` : ''})`;
+  return `**Based on competitors.** ${head}:
+${bullet(who)}`;
+}
+
+function competitionBlock(pg: PagePlan): string {
+  const c = pg.competition;
+  if (!c) return '';
+  const pos = c.ownPosition !== null ? `This page ranks #${c.ownPosition}.` : (c.ownNote ?? (c.source === 'user_urls' ? 'Google results were not checked (automatic discovery was off).' : 'Not in the results checked.'));
+  const notRead = c.pagesNotRead.length ? ` Not read: ${c.pagesNotRead.map((x) => `${x.domain} (${x.status.replace(/_/g, ' ')})`).join(', ')}.` : '';
+  return `**Who ranks for "${c.keyword ?? 'n/a'}"${c.keywordSource ? ` (keyword from ${c.keywordSource.replace(/_/g, ' ')})` : ''}.** ${pos} ${c.pagesRead} of ${c.pagesCompared} competitor pages were read and compared; ${c.findings} difference${c.findings === 1 ? '' : 's'} found.${notRead}`;
+}
+
 /** The plan as Markdown, in the order of the report contract (A overview … K verification). */
 export function planToMarkdown(p: ImprovementPlanReport): string {
   const recs = p.recommendations;
@@ -44,7 +60,7 @@ export function planToMarkdown(p: ImprovementPlanReport): string {
     bullet([`Pages: ${p.overview.pages}`, `Average SEO score ${p.overview.averageSeoScore ?? 'n/a'} · AIO ${p.overview.averageAioScore ?? 'n/a'}`, `Priorities: ${Object.entries(p.overview.byPriority).map(([k, v]) => `${v} ${k}`).join(', ')}`]),
     '',
     '## B. Page diagnosis',
-    ...p.pages.map((pg) => [`### ${pg.overview.pageTitle ?? pg.url}`, `${pg.url} · SEO ${pg.overview.seoScore ?? 'n/a'} · AIO ${pg.overview.aioScore ?? 'n/a'} · ${pg.overview.issuesDiagnosed} issues, ${pg.overview.recommendations} recommendations`, pg.diagnosis.summary, pg.diagnosis.strengths.length ? `**Strengths**\n${bullet(pg.diagnosis.strengths)}` : '', pg.diagnosis.weaknesses.length ? `**Weaknesses**\n${bullet(pg.diagnosis.weaknesses)}` : '', `**Likely intent (an inference, not a fact):** ${pg.diagnosis.inferredIntent.intent.replace(/_/g, ' ')}. ${pg.diagnosis.inferredIntent.basis}`, `**Not assessed**\n${bullet(pg.diagnosis.notAssessed)}`].filter(Boolean).join('\n\n')),
+    ...p.pages.map((pg) => [`### ${pg.overview.pageTitle ?? pg.url}`, `${pg.url} · SEO ${pg.overview.seoScore ?? 'n/a'} · AIO ${pg.overview.aioScore ?? 'n/a'} · ${pg.overview.issuesDiagnosed} issues, ${pg.overview.recommendations} recommendations`, pg.diagnosis.summary, pg.diagnosis.strengths.length ? `**Strengths**\n${bullet(pg.diagnosis.strengths)}` : '', pg.diagnosis.weaknesses.length ? `**Weaknesses**\n${bullet(pg.diagnosis.weaknesses)}` : '', competitionBlock(pg), `**Likely intent (an inference, not a fact):** ${pg.diagnosis.inferredIntent.intent.replace(/_/g, ' ')}. ${pg.diagnosis.inferredIntent.basis}`, `**Not assessed**\n${bullet(pg.diagnosis.notAssessed)}`].filter(Boolean).join('\n\n')),
     '',
     section('C. Content improvement plan', by(CONTENT), 'No content change is supported by the evidence.'),
     '',

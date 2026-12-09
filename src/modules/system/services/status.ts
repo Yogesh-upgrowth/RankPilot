@@ -6,6 +6,7 @@ import { accessMode, authenticate } from '../../../shared/security/access';
 import { heartbeatPolicy } from '../../../shared/security/githubOidc';
 import { egressSummary } from '../../../shared/security/egress';
 import { providerStatus } from '../../content-generation/providers/factory';
+import { competitorSerpStatus } from '../../competitor-benchmark/services/serpSource';
 import { chainStatus } from '../../content-generation/providers/chainProvider';
 import { freeKeywordStatus } from '../../seo-research/providers/freeKeywords';
 import { freeSerpStatus } from '../../seo-research/providers/freeSerp';
@@ -212,6 +213,7 @@ export async function buildStatus(req: Request) {
   const loopList = loops as { github?: unknown }[];
   const aiOk = ai.provider !== 'mock' && ai.keyAccepted === true && ai.modelAvailable !== false;
   const groqReplaced = ai.provider !== 'groq' || Boolean(config.content.groq.keySetAt);
+  const serp = competitorSerpStatus();
   /** The setup tasks of the pull request, lettered the same way, each with whether this server can see it done. */
   const setup = [
     {
@@ -277,6 +279,14 @@ export async function buildStatus(req: Request) {
         ? `Stored: ${kwStore.bySource.map((x) => `${x.keywords} from ${x.source}`).join(', ')}. ${freeKw?.volumes.map((v) => `${v.name}: ${v.configured ? (v.restingUntil ? `resting (${v.reason})` : 'ready') : 'not set'}`).join(', ') ?? ''}.`
         : 'No volumes yet. Quickest: in Google Ads > Keyword Planner, download the keyword ideas for your topics and upload the file in the Keywords card. For it to run on its own: the Google Ads API (docs/ops/handoff-access.md, task 10).',
     },
+    {
+      id: 'K',
+      title: 'The competitor analysis can find the pages that rank on Google',
+      done: serp.configured,
+      detail: serp.configured
+        ? `On, via ${serp.label}: the top ${serp.topN} Google results for ${serp.market.location ?? serp.market.country} (${serp.market.language}) are compared with each analysed page (one search per page, kept for ${config.research.cacheTtlDaysSerp} days).${serp.provider === 'dataforseo' ? ' Check the account with npm run check:dataforseo.' : ' The free searches are shared with research runs (docs/free-stack.md).'}`
+        : `${serp.reason ?? 'Off.'} Without it, only competitor URLs you paste are compared.`,
+    },
   ];
   return {
     generatedAt: new Date().toISOString(),
@@ -311,12 +321,13 @@ export async function buildStatus(req: Request) {
           ? [...new Set((freeAi?.roles ?? []).flatMap((r) => r.entries.filter((e) => e.usable).map((e) => e.brand)))].map((b) => ({ name: `AI service: ${b}${b === 'ollama' ? ' (your own computer)' : ''}`, when: 'only when a run asks for AI, and only when the services before it in the chain are at their limits; page text, never source code unless AI_CODE_EDITS=true', enabled: config.privacy.aiEgress }))
           : [{ name: `AI provider (${ai.provider})`, when: 'only when a run asks for AI; page text, never source code unless AI_CODE_EDITS=true', enabled: ai.provider !== 'mock' && config.privacy.aiEgress }]),
         { name: 'Firecrawl', when: 'fallback page fetching', enabled: Boolean(config.firecrawl.apiKey && config.extraction.enableFirecrawl) },
-        { name: 'DataForSEO', when: 'keyword research module', enabled: config.research.provider === 'dataforseo' },
-        ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs: the keyword being researched (and the country) is sent', enabled: config.research.provider === 'free' && o.configured })),
+        { name: 'DataForSEO', when: 'keyword research module, and Google results for the competitor analysis when its login is set (the keyword and market are sent)', enabled: serp.provider === 'dataforseo' || config.research.provider === 'dataforseo' },
+        ...(freeSerp?.order ?? []).map((o) => ({ name: `Search results: ${o.name}`, when: 'research runs and the competitor analysis: the keyword (and the country) is sent', enabled: o.configured && (config.research.provider === 'free' || (serp.provider === 'free' && serp.services.includes(o.name as never))) })),
         ...(freeKw?.volumes ?? []).filter((v) => v.name !== 'bing').map((v) => ({ name: `Keyword volumes: ${v.name}`, when: 'research runs: the keywords without a stored volume (and the country) are sent', enabled: config.research.provider === 'free' && v.configured })),
         ...(freeKw?.ideas ?? []).filter((v) => v.name === 'google_suggest' || v.name === 'ddg_suggest').map((v) => ({ name: `Keyword ideas: ${v.name === 'google_suggest' ? 'Google autocomplete' : 'DuckDuckGo autocomplete'}`, when: 'research runs: the seed keywords are sent, one short query at a time', enabled: config.research.provider === 'free' })),
         { name: 'Bing Webmaster Tools', when: "weekly: reads who links to our site (our site's address is sent); in research runs, keywords without a Google volume are sent", enabled: Boolean(config.backlinks.bingKey) },
         { name: 'Pages that link to us', when: 'daily re-check: reads each known linking page once (nothing is sent)', enabled: Boolean(backlinks?.held.links && Object.keys(backlinks.held.links).length) },
+        { name: 'Competitor websites', when: 'the competitor analysis reads the public pages that rank, and any you paste (robots.txt respected; only headings, counts and markup types are kept)', enabled: true },
         { name: 'PageSpeed Insights', when: 'Core Web Vitals in audits', enabled: config.audit.psiEnabled },
         { name: "Your website's listings feed", when: 'reads the public feed to count listings for proposed pages (nothing is sent)', enabled: (loops as { siteUrl: string }[]).some((l) => /homzrealtor\.com/i.test(l.siteUrl)) },
         { name: 'GitHub Actions (public keys)', when: "reads GitHub's published signing keys to check a heartbeat's token (nothing is sent)", enabled: Boolean(heartbeatPolicy()) },

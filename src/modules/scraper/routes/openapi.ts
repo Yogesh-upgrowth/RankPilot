@@ -1,6 +1,7 @@
 import { validationPaths } from '../../seo-validator/routes/openapi';
 import { auditPaths } from '../../seo-auditor/routes/openapi';
 import { strategistPaths } from '../../seo-improvement-strategist/routes/openapi';
+import { competitorBenchmarkPaths } from '../../competitor-benchmark/routes/openapi';
 import { contentPaths } from '../../content-generation/routes/openapi';
 import { researchPaths, researchSecuritySchemes } from '../../seo-research/routes/openapi';
 const idParam = (name: string) => ({ name, in: 'path', required: true, schema: { type: 'string', pattern: '^[a-f0-9]{24}$' } });
@@ -62,6 +63,7 @@ export const openApiSpec = {
     ...validationPaths,
     ...auditPaths,
     ...strategistPaths,
+    ...competitorBenchmarkPaths,
     '/health': { get: { summary: 'Liveness probe', responses: { 200: { description: 'OK' } } } },
   },
   components: {
