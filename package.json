@@ -22,7 +22,8 @@
     "script:verify-sources": "tsx scripts/verify-google-sources.ts",
     "script:ingest-sd": "tsx scripts/ingest-structured-data.ts",
     "script:coverage-map": "tsx scripts/build-coverage-map.ts",
-    "script:publish-pr": "tsx scripts/publish-pr.ts"
+    "script:publish-pr": "tsx scripts/publish-pr.ts",
+    "check:dataforseo": "tsx scripts/check-dataforseo.ts"
   },
   "engines": {
     "node": ">=20"

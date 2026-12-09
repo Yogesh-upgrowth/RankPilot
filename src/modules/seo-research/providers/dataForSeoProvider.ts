@@ -44,7 +44,7 @@ const envelope = z
   })
   .passthrough();
 
-function firstResult(provider: string, raw: unknown): unknown[] {
+function firstTask(provider: string, raw: unknown): { result: unknown[]; cost: number | null } {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success) throw new ProviderError(`${provider} returned an unexpected response shape`, provider, false);
   const task = parsed.data.tasks?.[0];
@@ -52,7 +52,9 @@ function firstResult(provider: string, raw: unknown): unknown[] {
   if (task.status_code !== undefined && task.status_code !== 20000) {
     throw new ProviderError(`${provider} task failed: ${task.status_message ?? task.status_code}`, provider, false);
   }
-  return task.result ?? [];
+  // the price DataForSEO itself charged for this task (USD), when it reports one
+  const cost = typeof (task as { cost?: unknown }).cost === 'number' ? ((task as { cost: number }).cost) : null;
+  return { result: task.result ?? [], cost };
 }
 
 const monthly = z.array(z.object({ search_volume: num }).passthrough()).nullish().catch(null);
@@ -89,11 +91,15 @@ abstract class DataForSeoBase {
   }
 
   protected async post(path: string, body: unknown): Promise<unknown[]> {
+    return (await this.postTask(path, body)).result;
+  }
+
+  protected async postTask(path: string, body: unknown): Promise<{ result: unknown[]; cost: number | null }> {
     const { username, password, baseUrl } = config.research.dataforseo;
     if (!username || !password) throw new ProviderError('DataForSEO credentials are not configured', 'dataforseo', false);
     const auth = Buffer.from(`${username}:${password}`).toString('base64');
     const raw = await requestJson('dataforseo', `${baseUrl}${path}`, { method: 'POST', headers: { authorization: `Basic ${auth}` }, body }, this.http);
-    return firstResult('dataforseo', raw);
+    return firstTask('dataforseo', raw);
   }
 }
 
@@ -155,11 +161,12 @@ const serpItem = z
 
 export class DataForSeoSerpProvider extends DataForSeoBase implements SerpProvider {
   async getSearchResults(req: { keyword: string; target: TargetMarket; depth: number }): Promise<SerpResearchResult> {
-    const result = await this.post('/v3/serp/google/organic/live/advanced', [
+    const { result, cost } = await this.postTask('/v3/serp/google/organic/live/advanced', [
       { keyword: req.keyword, location_name: locationName(req.target), language_code: req.target.language, depth: req.depth },
     ]);
-    const top = z.object({ items: z.array(z.unknown()).nullish() }).passthrough().safeParse(result[0]);
+    const top = z.object({ items: z.array(z.unknown()).nullish(), check_url: z.string().nullish().catch(null) }).passthrough().safeParse(result[0]);
     const items = top.success ? (top.data.items ?? []) : [];
+    const checkUrl = top.success && top.data.check_url && /^https:\/\/www\.google\./.test(top.data.check_url) ? top.data.check_url : null;
     const results: SerpResult[] = [];
     const questions: string[] = [];
     const related: string[] = [];
@@ -181,7 +188,11 @@ export class DataForSeoSerpProvider extends DataForSeoBase implements SerpProvid
           if (t.success && t.data.title) questions.push(t.data.title);
         }
       } else if (it.type === 'related_searches') {
-        for (const q of it.items ?? []) if (typeof q === 'string') related.push(q);
+        // documented as strings; objects with a title are accepted too, so a shape change does not silently drop them
+        for (const q of it.items ?? []) {
+          if (typeof q === 'string') related.push(q);
+          else if (q && typeof (q as { title?: unknown }).title === 'string') related.push((q as { title: string }).title);
+        }
       }
     }
     return {
@@ -197,6 +208,8 @@ export class DataForSeoSerpProvider extends DataForSeoBase implements SerpProvid
       serpFeatures: [...features],
       source: 'dataforseo',
       retrievedAt: new Date().toISOString(),
+      checkUrl,
+      costUsd: cost,
     };
   }
 }
