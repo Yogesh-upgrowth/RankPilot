@@ -2,11 +2,11 @@
    No dependencies. Everything derived from a scanned page is inserted with textContent, never as HTML. */
 (function () {
   'use strict';
-  var A1 = '/api/v1/seo-audits', A2 = '/api/v1/seo-improvement-plans';
+  var A1 = '/api/v1/seo-audits', A2 = '/api/v1/seo-improvement-plans', CB = '/api/v1/competitor-benchmarks';
   var $ = function (id) { return document.getElementById(id); };
   var run = 0; // a new run cancels the polling of an older one
   var PRIORITIES = ['critical', 'high', 'medium', 'low', 'optional'];
-  var plan = null, filter = 'all', gscRun = false, snapshotId = null;
+  var plan = null, filter = 'all', gscRun = false, snapshotId = null, bench = null, kwTouched = false;
 
   function h(tag, attrs) {
     var el = document.createElement(tag);
@@ -69,6 +69,10 @@
   function startAgent1(url, site, pages, token) {
     step(1, 'running', 'Submitting…'); log('Agent 1 started for ' + url + (site ? ' (website sample, up to ' + pages + ' pages)' : ' (single page)'));
     var body = site ? { url: url, pages: pages } : { url: url };
+    // the keyword and page type let the audit run its search-intent checks; a site sample has one keyword per page, chosen later
+    var kw = $('kw').value.trim(), ct = $('ctype').value;
+    if (!site && kw) body.targetKeyword = kw;
+    if (!site && ct) body.contentType = ct;
     return api(A1, site ? '/site' : '', { method: 'POST', headers: headers(true), body: JSON.stringify(body) }).then(function (doc) {
       return pollAudit(doc.id, site, token);
     });
@@ -100,14 +104,154 @@
   }
 
   // ------------------------------------------------------------ Agent 2
-  function startAgent2(audit, site) {
-    step(1, 'done', site ? 'All pages audited' : 'Audit complete'); log('Agent 1 finished. Agent 2 started: building the improvement plan from the stored audit (no new scan).');
+  function startAgent2(audit, site, b) {
+    log('Agent 2 started: building the improvement plan from the stored audit' + (b && b.status === 'completed' ? ' and the competitor comparison' : '') + ' (no new scan).');
     step(2, 'running', 'Reading the audit and building recommendations…');
     var body = site ? { siteAuditId: audit.id } : { auditId: audit.id };
     // plans built from Search Console pages carry the snapshot, so recommendations can use what people actually search for
     if (gscRun && snapshotId) body.gscSnapshotId = snapshotId;
+    if (b && b.id && b.status !== 'queued' && b.status !== 'running') body.competitorBenchmarkId = b.id;
+    if ($('use-ai').checked) body.options = { useAi: true };
     return api(A2, '', { method: 'POST', headers: headers(true), body: JSON.stringify(body) });
   }
+
+  // ------------------------------------------------------------ competitor analysis (between Agent 1 and Agent 2)
+  function marketValue() { var m = $('market').value.split('|'); return { country: m[0], language: m[1] }; }
+  function pastedUrls() { return $('comp-urls').value.split(/\s+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  /** Starts the comparison for a finished audit and waits for it. Never rejects: a failed comparison must not lose the audit or the plan. */
+  function startBenchmark(audit, site, token, refresh) {
+    step(1, 'done', site ? 'All pages audited' : 'Audit complete');
+    step('c', 'running', 'Finding the pages that rank…'); log('Agent 1 finished. Competitor analysis started.');
+    var body = site ? { siteAuditId: audit.id } : { auditId: audit.id };
+    var kw = $('kw').value.trim(), urls = pastedUrls(), ct = $('ctype').value;
+    if (!site && kw) body.keyword = kw;
+    if (!site && urls.length) body.competitorUrls = urls.slice(0, 10);
+    if (ct && !site) body.contentType = ct;
+    body.market = marketValue();
+    if (gscRun && snapshotId) body.gscSnapshotId = snapshotId;
+    if (refresh) body.refresh = true;
+    return api(CB, '', { method: 'POST', headers: headers(true), body: JSON.stringify(body) })
+      .then(function (b) { return b.status === 'queued' || b.status === 'running' ? pollBenchmark(b.id, token) : b; })
+      .then(function (b) {
+        if (!b || token !== run) return b;
+        bench = b; renderCompetition(b);
+        var p = b.progress || {};
+        if (b.status === 'completed') {
+          var gaps = (b.pages || []).reduce(function (n, x) { return n + (x.gaps || []).length; }, 0);
+          step('c', 'done', p.done + ' of ' + p.pages + ' page' + (p.pages === 1 ? '' : 's') + ' compared · ' + gaps + ' difference' + (gaps === 1 ? '' : 's') + ' found');
+          log('Competitor analysis finished: ' + gaps + ' differences found.');
+        } else if (b.status === 'skipped') { step('c', 'done', 'Skipped: ' + ((b.notes || [])[0] || 'nothing to compare with')); log('Competitor analysis skipped.'); }
+        else { step('c', 'failed', (b.error && b.error.message) || 'The comparison failed.'); log('Competitor analysis failed; the plan is built without it.'); }
+        return b;
+      })
+      .catch(function (e) {
+        if (token !== run) return null;
+        step('c', 'failed', e.message); log('Competitor analysis could not run (' + e.message + '); the plan is built without it.');
+        return null;
+      });
+  }
+  function pollBenchmark(id, token) {
+    return new Promise(function (resolve, reject) {
+      (function tick() {
+        if (token !== run) return resolve(null);
+        api(CB, '/' + id, { headers: headers() }).then(function (b) {
+          if (token !== run) return resolve(null);
+          var p = b.progress || {};
+          var det = (p.current || 'Working') + '…' + (p.pages > 1 ? ' (' + p.done + ' of ' + p.pages + ' pages done)' : '');
+          step('c', 'running', det); log(det);
+          if (b.status !== 'queued' && b.status !== 'running') return resolve(b);
+          setTimeout(tick, 1500);
+        }).catch(reject);
+      })();
+    });
+  }
+
+  var SOURCE = { user: 'typed by you', search_console: 'your top Search Console query', title: 'the page title', h1: 'the main heading' };
+  var STATUS = { ok: 'read', blocked: 'refused automated reading', robots_disallowed: 'robots.txt does not allow it', not_html: 'not a web page', failed: 'could not be read', skipped_budget: 'not read (time limit)', pending: 'not read yet' };
+  function marketName(m) { var o = $('market').querySelector('option[value="' + (m.country + '|' + m.language) + '"]'); return m.location || (o ? o.textContent : m.country + ', ' + m.language); }
+  function safeLink(url, text) { return /^https?:\/\//i.test(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer nofollow', text: text }) : document.createTextNode(text); }
+  function who(c) { return (c.position != null ? '#' + c.position + ' ' : '') + c.domain + (c.source === 'user' && c.position == null ? ' (added by you)' : ''); }
+  function yn(v) { return v == null ? '–' : v ? 'yes' : 'no'; }
+  function num(v) { return v == null ? '–' : String(v); }
+  function profileCells(pr) {
+    if (!pr) return [h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' }), h('td', { text: '–' })];
+    return [h('td', { text: num(pr.wordCount) }), h('td', { text: String((pr.outline || []).length) }), h('td', { text: (pr.schemaTypes || []).join(', ') || 'none' }), h('td', { text: yn(pr.faq && pr.faq.present) }), h('td', { text: num(pr.tables) }), h('td', { text: num(pr.images) })];
+  }
+  function benchPageEl(bp, market, dup) {
+    var out = [];
+    dup = dup || function () { return false; };
+    var src = bp.keywordSource ? ' (' + (SOURCE[bp.keywordSource] || words(bp.keywordSource)) + ')' : '';
+    out.push(h('p', null, h('strong', { text: 'Keyword: ' }), bp.keyword ? '"' + bp.keyword + '"' + src : 'none could be chosen', bp.serp ? ' · ' + bp.serp.ownNote : ''));
+    if (bp.serpError && !dup(bp.serpError)) out.push(h('p', { class: 'error', text: 'Google results: ' + bp.serpError }));
+    if (bp.status === 'skipped' || bp.status === 'failed') out.push(h('p', { class: 'muted', text: (bp.error && bp.error.message) || bp.stage || 'Not compared.' }));
+    var rows = [];
+    var ownPos = bp.serp ? (bp.serp.ownPosition != null ? '#' + bp.serp.ownPosition : 'not in top ' + Math.min(10, bp.serp.organic.length)) : '–';
+    if (bp.own) rows.push(h('tr', { class: 'own' }, h('td', { text: ownPos }), h('td', { class: 'dom' }, 'Your page'), profileCells(bp.own.profile), h('td', { text: bp.own.basis === 'fetched' ? 'read' : 'from the audit' })));
+    (bp.competitors || []).forEach(function (c) {
+      var st = STATUS[c.fetch.status] || words(c.fetch.status);
+      rows.push(h('tr', null, h('td', { text: c.position != null ? '#' + c.position : '–' }), h('td', { class: 'dom' }, safeLink(c.url, c.domain + (c.source === 'user' && c.position == null ? ' (added by you)' : '')), c.serpTitle ? h('div', { class: 'meta muted', text: c.serpTitle }) : null), profileCells(c.profile), h('td', { class: c.fetch.status === 'ok' ? '' : 'no', text: st, title: c.fetch.detail || '' })));
+    });
+    if (rows.length) out.push(h('div', { class: 'ctable-wrap' }, h('table', { class: 'ctable' }, h('thead', null, h('tr', null, ['Position', 'Page', 'Words', 'Headings', 'Markup', 'FAQ', 'Tables', 'Images', 'Read'].map(function (t) { return h('th', { scope: 'col', text: t }); }))), h('tbody', null, rows))));
+    if (bp.serp && bp.serp.peopleAlsoAsk && bp.serp.peopleAlsoAsk.length) out.push(h('p', { class: 'muted' }, h('strong', { text: 'People also ask: ' }), bp.serp.peopleAlsoAsk.join(' · ')));
+    if ((bp.gaps || []).length) {
+      var onlyListed = (bp.competitors || []).every(function (c) { return c.source === 'user'; });
+      out.push(h('h3', { text: onlyListed ? "What the pages you listed have that yours doesn't" : "What the top pages have that yours doesn't" }));
+      bp.gaps.forEach(function (g) {
+        out.push(h('div', { class: 'gap ' + g.strength },
+          h('strong', { text: g.label }), h('span', { class: 'meta muted', text: ' · ' + g.strength + ' evidence' }),
+          h('p', { text: g.summary }),
+          (g.citations || []).length ? h('ul', null, g.citations.slice(0, 6).map(function (c) { return h('li', null, safeLink(c.url, who(c)), ': ' + c.observed); })) : null));
+      });
+    } else if (bp.status === 'done') out.push(h('p', { class: 'muted', text: 'No clear difference: the pages compared do not share anything this page lacks. That is a valid result.' }));
+    var lim = (bp.limitations || []).filter(function (l) { return !dup(l); });
+    if (lim.length) out.push(h('ul', { class: 'muted' }, lim.map(function (l) { return h('li', { text: l }); })));
+    return out;
+  }
+  function renderCompetition(b) {
+    var box = $('comp-body'); clear(box); $('comp-error').textContent = '';
+    $('competition').hidden = false;
+    var pages = b.pages || [];
+    var kw = pages.length === 1 && pages[0].keyword ? '"' + pages[0].keyword + '"' : 'each page\'s search';
+    $('comp-title').textContent = 'Who ranks for ' + kw + ' in ' + marketName(b.market);
+    // the reason Google results were not checked is shown once, not on every line that mentions it
+    var reason = b.serpSource && !b.serpSource.provider ? (b.serpSource.reason || 'Automatic discovery of Google results is off on this server; only the pages you listed are compared.') : null;
+    var dup = function (t) { return !!reason && String(t).indexOf(reason) >= 0; };
+    if (reason) box.appendChild(h('p', { class: 'muted', text: 'Google results were not checked. ' + reason }));
+    if (b.status === 'skipped' || b.status === 'failed') box.appendChild(h('p', { class: b.status === 'failed' ? 'error' : 'muted', text: (b.error && b.error.message) || (b.notes || []).join(' ') || 'The comparison did not run.' }));
+    if (pages.length === 1) benchPageEl(pages[0], b.market, dup).forEach(function (el) { box.appendChild(el); });
+    else pages.forEach(function (bp, i) {
+      box.appendChild(h('details', { open: i === 0 ? '' : null }, h('summary', { text: bp.url + (bp.keyword ? ' · "' + bp.keyword + '"' : '') + ' · ' + (bp.gaps || []).length + ' differences' }), benchPageEl(bp, b.market, dup)));
+    });
+    (b.notes || []).forEach(function (n) { var t = reason ? n.replace(reason, '').trim() : n; if (b.status === 'completed' && t) box.appendChild(h('p', { class: 'muted', text: t })); });
+    $('comp-rerun').hidden = !plan && !b.auditId && !b.siteAuditId;
+  }
+  $('comp-rerun-go').addEventListener('click', function () {
+    var src = plan || bench; if (!src) return;
+    var auditId = src.auditId, siteAuditId = src.siteAuditId;
+    if (!auditId && !siteAuditId) return;
+    runPipeline(function () { return Promise.resolve({ id: auditId || siteAuditId }); }, !!siteAuditId, true);
+  });
+
+  // ------------------------------------------------------------ keyword suggestion (the form)
+  function suggestKeyword() {
+    var url = $('url').value.trim(), site = document.querySelector('input[name="scope"]:checked').value === 'site';
+    if (!url || site || kwTouched) return;
+    $('kw-hint').textContent = '(looking it up…)';
+    api(CB, '/keyword-suggestion', { method: 'POST', headers: headers(true), body: JSON.stringify({ url: url }) }).then(function (r) {
+      if (kwTouched || $('url').value.trim() !== url) return;
+      $('kw').value = r.keyword || '';
+      $('kw-hint').textContent = r.keyword ? '(from ' + (SOURCE[r.source] || words(r.source)) + '; you can change it)' : '(none found: type the search you want this page to rank for)';
+    }).catch(function () { if (!kwTouched) $('kw-hint').textContent = '(type the search you want this page to rank for)'; });
+  }
+  $('url').addEventListener('change', suggestKeyword);
+  $('kw').addEventListener('input', function () { kwTouched = !!$('kw').value.trim(); if (!kwTouched) $('kw-hint').textContent = ''; });
+  api(CB, '/providers', { headers: headers() }).then(function (pv) {
+    var m = pv.defaults && pv.defaults.market, sel = $('market');
+    if (m && sel.querySelector('option[value="' + m.country + '|' + m.language + '"]')) sel.value = m.country + '|' + m.language;
+    $('comp-note').textContent = pv.serp && pv.serp.configured
+      ? 'The top ' + ((pv.defaults && pv.defaults.topN) || 5) + ' Google results for the keyword (your own site excluded) are read and compared with your page before the plan is made.'
+      : (pv.serp && pv.serp.reason) || 'Automatic discovery of Google results is off on this server. Competitor pages you list here are still compared.';
+  }).catch(function () { /* the note keeps its default text */ });
 
   // ------------------------------------------------------------ results
   function renderResults() {
@@ -134,6 +278,11 @@
     $('links').appendChild(document.createTextNode(' · '));
     $('links').appendChild(h('a', { href: '/audit/', target: '_blank', rel: 'noopener', text: 'Open the full audit UI' }));
   }
+  function basedOn(c) {
+    if (!c) return null;
+    var head = 'Based on competitors: ' + c.coverage.count + ' of ' + c.coverage.of + ' pages read' + (c.coverage.includesTop1 ? ', including the top result,' : '') + ' for "' + (c.keyword || 'this search') + '"' + (c.source === 'user_urls' ? ' (pages you listed)' : '');
+    return h('div', { class: 'based' }, h('strong', { text: head }), h('ul', null, c.items.map(function (i) { return h('li', null, safeLink(i.url, who(i)), ': ' + i.observed); })));
+  }
   function recCard(r) {
     var ev = r.evidence || {};
     var d = h('details', null, h('summary', { text: 'Evidence and how to verify' }),
@@ -149,7 +298,8 @@
       h('p', { class: 'meta', text: words(r.category) + ' · ' + (r.scope === 'site' ? 'whole site' : r.pageUrl) + ' · effort ' + r.effort + (r.developerAction ? ' · developer work' : '') }),
       h('p', null, h('strong', { text: 'Issue: ' }), r.issue),
       h('p', null, h('strong', { text: 'Do this: ' }), r.recommendedAction),
-      h('p', { class: 'meta', text: 'Why this priority: ' + r.priorityReason }), d, reviewButtons(r));
+      basedOn(ev.competitors),
+      h('p', { class: 'meta', text: 'Why this priority: ' + r.priorityReason + (r.origin === 'ai' ? ' · AI suggestion: review before use' : '') }), d, reviewButtons(r));
   }
 
   // ---- human approval (step 4): records the decision on the plan; nothing is changed on any website
@@ -282,7 +432,11 @@
 
   // ------------------------------------------------------------ form
   Array.prototype.forEach.call(document.querySelectorAll('input[name="scope"]'), function (r) {
-    r.addEventListener('change', function () { $('pages-wrap').hidden = document.querySelector('input[name="scope"]:checked').value !== 'site'; });
+    r.addEventListener('change', function () {
+      var site = document.querySelector('input[name="scope"]:checked').value === 'site';
+      $('pages-wrap').hidden = !site; $('kw-wrap').hidden = site; $('kw-site-note').hidden = !site; $('comp-urls-wrap').hidden = site; $('ctype-wrap').hidden = site;
+      if (!site) suggestKeyword();
+    });
   });
   $('form').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -295,25 +449,29 @@
   });
 
   /** Shared by the URL form and the Search Console flow: an audit (started or already running), then the plan. */
-  function runPipeline(starter, site) {
-    var token = ++run; plan = null; draft = null; filter = 'all'; lastLog = ''; seenLog = {};
+  function runPipeline(starter, site, refresh) {
+    var token = ++run; plan = null; draft = null; bench = null; filter = 'all'; lastLog = ''; seenLog = {};
     clear($('drafts')); $('draft-error').textContent = '';
-    $('go').disabled = true; $('gsc-improve').disabled = true; $('results').hidden = true; $('run-error').textContent = '';
+    $('go').disabled = true; $('gsc-improve').disabled = true; $('comp-rerun-go').disabled = true; $('results').hidden = true; $('competition').hidden = true; $('run-error').textContent = '';
     $('pipeline').hidden = false; clear($('log')); clear($('pages-box'));
-    step(1, 'waiting', 'Waiting'); step(2, 'waiting', 'Waiting');
+    step(1, 'waiting', 'Waiting'); step('c', 'waiting', 'Waiting'); step(2, 'waiting', 'Waiting');
+    var audit = null;
     starter(token)
-      .then(function (audit) { if (token !== run) return null; return startAgent2(audit, site); })
+      .then(function (a) { if (token !== run) return null; audit = a; return startBenchmark(a, site, token, refresh); })
+      .then(function (b) { if (token !== run || !audit) return null; return startAgent2(audit, site, b); })
       .then(function (p) {
         if (!p || token !== run) return;
         plan = p; var n = p.report.recommendations.length;
-        step(2, 'done', n + ' recommendations'); log('Agent 2 finished: ' + n + ' recommendations. Nothing was changed on your site.');
-        renderResults(); saveRun({ planId: p.id, label: $('url').value.trim() || 'Search Console pages' }); $('go').disabled = false; $('gsc-improve').disabled = false;
+        var backed = p.report.recommendations.filter(function (r) { return r.evidence && r.evidence.competitors; }).length;
+        step(2, 'done', n + ' recommendations' + (backed ? ' (' + backed + ' based on competitors)' : '')); log('Agent 2 finished: ' + n + ' recommendations. Nothing was changed on your site.');
+        renderResults(); if (bench) renderCompetition(bench);
+        saveRun({ planId: p.id, benchmarkId: bench && bench.id, label: $('url').value.trim() || 'Search Console pages' }); $('go').disabled = false; $('gsc-improve').disabled = false; $('comp-rerun-go').disabled = false;
         $('pipeline').scrollIntoView({ block: 'start' });
       })
       .catch(function (e) {
         if (token !== run) return;
         var m = e.status === 401 ? 'Sign in first (top of the page), or enter an API key.' : e.message;
-        step($('d2').textContent === 'Waiting' ? 1 : 2, 'failed', m); fail(m); $('gsc-improve').disabled = false;
+        step($('d2').textContent === 'Waiting' ? 1 : 2, 'failed', m); fail(m); $('gsc-improve').disabled = false; $('comp-rerun-go').disabled = false;
       });
   }
 
@@ -402,13 +560,15 @@
     runs.forEach(function (r) {
       var b = h('button', { type: 'button', text: 'Open' });
       b.addEventListener('click', function () { openRun(r); });
-      box.appendChild(h('div', { class: 'pg' }, h('span', { class: 'u', text: (r.label || 'Run') + ' · ' + new Date(r.at).toLocaleString() }), h('span', { class: 'st', text: [r.planId ? 'plan' : '', r.draftId ? 'drafts' : '', r.reauditId ? 're-audit' : ''].filter(Boolean).join(' · ') }), h('div', { class: 'actions' }, b)));
+      box.appendChild(h('div', { class: 'pg' }, h('span', { class: 'u', text: (r.label || 'Run') + ' · ' + new Date(r.at).toLocaleString() }), h('span', { class: 'st', text: [r.benchmarkId ? 'competitors' : '', r.planId ? 'plan' : '', r.draftId ? 'drafts' : '', r.reauditId ? 're-audit' : ''].filter(Boolean).join(' · ') }), h('div', { class: 'actions' }, b)));
     });
   }
   function openRun(r) {
     curRun = r; $('run-error').textContent = '';
     var hd = { headers: headers() };
-    api(A2, '/' + r.planId, hd).then(function (p) { plan = p; filter = 'all'; renderResults(); return r.draftId ? api(DR, '/' + r.draftId, hd) : null; })
+    $('competition').hidden = true; bench = null;
+    if (r.benchmarkId) api(CB, '/' + r.benchmarkId, hd).then(function (b) { bench = b; renderCompetition(b); }).catch(function () { /* the comparison may have expired */ });
+    api(A2, '/' + r.planId, hd).then(function (p) { plan = p; filter = 'all'; renderResults(); if (bench) renderCompetition(bench); return r.draftId ? api(DR, '/' + r.draftId, hd) : null; })
       .then(function (d) { draft = d; if (d) renderDraft(); else { clear($('drafts')); updateReaudit(); } return r.reauditId ? api(RA, '/' + r.reauditId, hd) : null; })
       .then(function (a) { if (a) renderReaudit(a); else clear($('reaudit-out')); $('results').scrollIntoView({ block: 'start' }); })
       .catch(function (e) { $('run-error').textContent = 'That run could not be opened (' + e.message + '). It may have been removed from the server.'; });
