@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 import * as svc from '../services/researchService';
+import * as kv from '../services/keywordVolumes';
+import { freeKeywordStatus, keywordIdeas, keywordLookup } from '../providers/freeKeywords';
 
 export const startResearch = async (req: Request, res: Response) => {
   const { research, job, deduplicated } = await svc.startResearch(req.body);
@@ -33,3 +35,11 @@ export const refreshKeywords = async (req: Request, res: Response) => refreshRes
 export const refreshCompetitors = async (req: Request, res: Response) => refreshResponse(res, await svc.refreshCompetitors(req.params.researchId));
 
 export const providers = async (_req: Request, res: Response) => res.json(svc.providerStatus());
+
+export const volumeImport = async (req: Request, res: Response) => res.json(await kv.importKeywordExport(req.body));
+export const volumeLookup = async (req: Request, res: Response) => res.json(await keywordLookup(req.body));
+export const ideas = async (req: Request, res: Response) => res.json(await keywordIdeas(req.body));
+export const volumeStatus = async (_req: Request, res: Response) => {
+  const [chain, stored, ratio] = await Promise.all([freeKeywordStatus(), kv.keywordStoreSummary(), kv.bingRatio({ country: 'IN', language: 'en' })]);
+  res.json({ ...chain, stored, bingRatio: ratio });
+};

@@ -1,0 +1,19 @@
+# Only what differs from SearXNG's defaults.
+use_default_settings: true
+
+server:
+  # Overridden by the SEARXNG_SECRET environment variable.
+  secret_key: "replaced-by-SEARXNG_SECRET"
+  # One user (RankPilot) behind a password: the bot limiter would only get in the way.
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  # RankPilot reads results as JSON; without "json" here SearXNG answers 403.
+  formats:
+    - html
+    - json
+
+ui:
+  query_in_title: false

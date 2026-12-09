@@ -62,6 +62,11 @@ project's "Protection Bypass for Automation" secret in `SITE_PREVIEW_BYPASS_SECR
 `npm run setup:vercel` creates it and saves it (by hand: Vercel, the website project, Settings, Deployment Protection). It is sent only to https hosts on `SITE_PREVIEW_HOSTS` (default `vercel.app`).
 Without it, automatic merges wait for a person whenever the preview refuses access.
 
+**Your website's firewall.** If audits of your own site get the Vercel Security Checkpoint or 429s, add a firewall rule
+on the website project (request header `x-rankpilot-token` equals a random secret: Bypass) and save the same secret in
+`SITE_FETCH_TOKEN` (Sensitive), with the website's domain in `SITE_FETCH_HOSTS`. The token is sent only to those hosts
+(subdomains included), over https, and never follows a redirect to another host. Steps: `docs/ops/handoff-access.md`.
+
 **Discovery.** `INVENTORY_DAILY_INSPECTIONS` (default 1500, at most Google's 2000 per property per day),
 `OPPORTUNITY_MAX_NEW_PAGES` (default 5 per weekly refresh), `HOMZ_FEED_BASE` (the website's public listings feed).
 

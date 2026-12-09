@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, rateLimit, requireApiKey, validate } from '../../../shared/middleware';
 import * as c from '../controllers';
-import { clustersQuery, contentGapsQuery, keywordParams, keywordsQuery, listQuery, mappingQuery, opportunitiesQuery, outputQuery, researchIdParam, researchJobParam, startResearchBody } from '../validators';
+import { clustersQuery, contentGapsQuery, keywordIdeasBody, keywordParams, keywordsQuery, listQuery, mappingQuery, opportunitiesQuery, outputQuery, researchIdParam, researchJobParam, startResearchBody, volumeImportBody, volumeLookupBody } from '../validators';
 
 export const researchRouter = Router();
 
@@ -12,6 +12,12 @@ researchRouter.use(rateLimit());
 researchRouter.post('/', validate(startResearchBody), asyncHandler(c.startResearch));
 researchRouter.get('/providers', asyncHandler(c.providers));
 researchRouter.get('/jobs/:jobId', validate(researchJobParam, 'params'), asyncHandler(c.jobStatus));
+
+// keyword volumes and ideas from the free keyword chain (before /:researchId, which only takes ids)
+researchRouter.get('/volumes/status', asyncHandler(c.volumeStatus));
+researchRouter.post('/volumes/import', validate(volumeImportBody), asyncHandler(c.volumeImport));
+researchRouter.post('/volumes/lookup', validate(volumeLookupBody), asyncHandler(c.volumeLookup));
+researchRouter.post('/keyword-ideas', validate(keywordIdeasBody), asyncHandler(c.ideas));
 
 researchRouter.get('/:researchId', validate(researchIdParam, 'params'), asyncHandler(c.report));
 researchRouter.get('/:researchId/output', validate(researchIdParam, 'params'), validate(outputQuery, 'query'), asyncHandler(c.output));

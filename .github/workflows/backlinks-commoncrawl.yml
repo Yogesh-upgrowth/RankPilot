@@ -1,0 +1,45 @@
+# Who links to our site and to our competitors, from the Common Crawl web graph (free, open data), once a month.
+# Streams about 13 GB of graph files through scripts/backlinks/commoncrawl-refdomains.mjs (nothing is stored on the
+# runner) and sends the linking sites, with each one's authority, to RankPilot.
+#
+# Nothing to set up: the run proves who it is with GitHub's short-lived OpenID Connect token (id-token: write), and
+# RankPilot accepts it only from this workflow, in this repository, on its production branch. Which domains to look up
+# comes from RankPilot (Backlinks settings: ours and competitors).
+#
+# Optional: a repository variable RANKPILOT_URL (default: the production address), CC_GRAPH_RELEASE to pin a release.
+name: Backlinks (Common Crawl)
+
+on:
+  schedule:
+    # monthly; Common Crawl publishes a new web graph every few months, and the newest one is used
+    - cron: '23 2 11 * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Graph release, e.g. cc-main-2026-sep-oct-nov (blank = the newest)'
+        required: false
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: rankpilot-backlinks-commoncrawl
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the web graph and send the results
+        env:
+          RANKPILOT_URL: ${{ vars.RANKPILOT_URL || 'https://rankpilot-inky.vercel.app' }}
+          RELEASE: ${{ inputs.release || vars.CC_GRAPH_RELEASE || 'latest' }}
+        run: node scripts/backlinks/commoncrawl-refdomains.mjs --release "$RELEASE" --from-app --post

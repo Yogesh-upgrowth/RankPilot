@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isGithubHeartbeat, oidcDeps, resetOidcCache, verifyHeartbeatToken, type HeartbeatPolicy } from '../../../src/shared/security/githubOidc';
+import { BACKLINKS_WORKFLOW, isGithubHeartbeat, oidcDeps, resetOidcCache, verifyHeartbeatToken, type HeartbeatPolicy } from '../../../src/shared/security/githubOidc';
 
 /** GitHub Actions OIDC tokens signed with a test key that the fake JWKS endpoint publishes. */
 const github = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -61,6 +61,12 @@ describe('heartbeat tokens (GitHub Actions OIDC)', () => {
     expect(await verifyHeartbeatToken(sign({}, { alg: 'none' }), policy)).toMatchObject({ reason: 'unexpected signing algorithm' });
     expect(await verifyHeartbeatToken(sign({}, { kid: 'unknown' }), policy)).toMatchObject({ reason: 'unknown signing key' });
     expect(await verifyHeartbeatToken('not-a-token', policy)).toMatchObject({ ok: false });
+  });
+  it('accepts the monthly backlinks workflow only where it is asked for, and the heartbeat token never opens it', async () => {
+    const backlinks = sign({ workflow_ref: 'Acme/RankPilot/.github/workflows/backlinks-commoncrawl.yml@refs/heads/main' });
+    expect((await verifyHeartbeatToken(backlinks, policy, BACKLINKS_WORKFLOW)).ok).toBe(true);
+    expect(await verifyHeartbeatToken(backlinks, policy)).toMatchObject({ ok: false, reason: 'not the heartbeat workflow' });
+    expect(await verifyHeartbeatToken(sign({}), policy, BACKLINKS_WORKFLOW)).toMatchObject({ ok: false, reason: `not ${BACKLINKS_WORKFLOW}` });
   });
   it('accepts nothing when no repository is configured', async () => {
     expect(await verifyHeartbeatToken(sign({}), null)).toMatchObject({ ok: false, reason: 'heartbeat tokens are not configured' });

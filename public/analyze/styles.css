@@ -12,7 +12,7 @@ h2 { margin:0 0 .75rem; font-size:19px; } h3 { margin:1rem 0 .4rem; font-size:15
 label { display:block; font-weight:600; margin-bottom:.35rem; }
 .row { display:flex; gap:8px; flex-wrap:wrap; } .opts { margin-top:.75rem; align-items:center; }
 input[type=text], input[type=password], select { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
-#url { flex:1 1 260px; min-width:0; }
+#url, .row input.grow { flex:1 1 260px; min-width:0; }
 button, a.btn { font:inherit; font-weight:600; padding:9px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
 a.btn { display:inline-block; text-decoration:none; } a.btn[hidden] { display:none; }
 button:disabled { opacity:.5; cursor:default; }
@@ -61,6 +61,7 @@ fieldset.compbox { border:1px solid var(--line); border-radius:8px; margin:.9rem
 .gap ul { margin:.2rem 0; padding-left:18px; font-size:13px; color:var(--muted); }
 .based { border:1px dashed var(--line); border-radius:6px; padding:6px 8px; margin:.4rem 0; font-size:14px; } .based ul { margin:.2rem 0; padding-left:18px; font-size:13px; }
 @media (max-width:520px) {
+  #bl-gap .who { display:none; } .row input.grow { flex:0 0 auto; }
   button { width:100%; } .actions button { width:auto; }
   .top, main { padding:0 12px; } h1 { font-size:22px; } .card { padding:12px; }
   .row { flex-direction:column; align-items:stretch; } .row select, .row input[type=text] { width:100%; }
@@ -110,3 +111,5 @@ table.mini td.n { text-align:right; font-variant-numeric:tabular-nums; }
 .scorebar span { display:block; height:100%; background:var(--accent); }
 .dim { display:grid; grid-template-columns:minmax(120px, 1fr) 100px 40px; gap:6px; align-items:center; font-size:13px; }
 @media (max-width:520px) { table.mini { font-size:12px; } .dim { grid-template-columns:1fr 70px 34px; } }
+table.mini td.ok { color:var(--ok); } table.mini td.warn { color:var(--run); font-weight:600; } table.mini td.bad { color:var(--bad); font-weight:600; } table.mini th.n { text-align:right; }
+@media (max-width:520px) { table.mini .last { display:none; } }

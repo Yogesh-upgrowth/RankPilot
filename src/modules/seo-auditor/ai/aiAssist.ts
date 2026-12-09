@@ -4,6 +4,7 @@ import { logger } from '../../../shared/logger';
 import { MongoResponseCache } from '../../content-generation/models';
 import { AnthropicProvider } from '../../content-generation/providers/anthropicProvider';
 import type { BaseProvider } from '../../content-generation/providers/base';
+import { ChainProvider } from '../../content-generation/providers/chainProvider';
 import type { LLMGenerationRequest, LLMProvider } from '../../content-generation/providers/interfaces';
 import { MockProvider } from '../../content-generation/providers/mockProvider';
 import { OpenAiProvider } from '../../content-generation/providers/openaiProvider';
@@ -69,6 +70,7 @@ export function createAuditProvider(responder: (req: LLMGenerationRequest) => st
   if (name === 'openai') p = new OpenAiProvider({ ...config.content.openai, model: config.audit.openaiModel ?? config.content.openai.model });
   else if (name === 'anthropic') p = new AnthropicProvider({ ...config.content.anthropic, model: config.audit.anthropicModel ?? config.content.anthropic.model });
   else if (name === 'groq') p = new OpenAiProvider(config.content.groq, { name: 'groq', keyVar: 'GROQ_API_KEY', modelVar: 'GROQ_MODEL' });
+  else if (name === 'chain') p = new ChainProvider();
   else p = new MockProvider({ responder });
   p.cache = new MongoResponseCache();
   return p;
@@ -80,7 +82,7 @@ function create(): LLMProvider {
 
 export function getAuditProvider(): LLMProvider {
   if (auditAiRuntime.provider) return auditAiRuntime.provider;
-  const key = [config.audit.aiProvider, config.content.provider, config.audit.openaiModel, config.audit.anthropicModel, config.content.openai.model, config.content.anthropic.model].join('|');
+  const key = [config.audit.aiProvider, config.content.provider, config.audit.openaiModel, config.audit.anthropicModel, config.content.openai.model, config.content.anthropic.model, config.ai.chainBrain, config.ai.chainWriter].join('|');
   if (!cached || cached.key !== key) cached = { key, provider: create() };
   return cached.provider;
 }

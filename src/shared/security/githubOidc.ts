@@ -16,12 +16,15 @@ import { logger } from '../logger';
  * has to be configured. Elsewhere, set TICK_OIDC_REPOSITORY (owner/name).
  *
  * The token only lets its holder run the housekeeping tick, which is idempotent and returns counts; it opens no data.
+ * The same check, for another workflow of the repository, lets the monthly backlinks job read the backlink targets and
+ * send its Common Crawl results (BACKLINKS_WORKFLOW, and nothing else).
  */
 
 const ISSUER = 'https://token.actions.githubusercontent.com';
 const JWKS_URL = `${ISSUER}/.well-known/jwks`;
 const SKEW_S = 60;
 export const HEARTBEAT_WORKFLOW = '.github/workflows/heartbeat.yml';
+export const BACKLINKS_WORKFLOW = '.github/workflows/backlinks-commoncrawl.yml';
 
 /** Replaceable in tests. */
 export const oidcDeps = { fetch: (url: string, init?: RequestInit) => fetch(url, init), now: () => Date.now() };
@@ -94,7 +97,7 @@ export function heartbeatPolicy(): HeartbeatPolicy | null {
 export type HeartbeatCheck = { ok: true; repository: string; runId: string } | { ok: false; reason: string };
 
 /** Verifies a GitHub Actions OIDC token against the heartbeat policy. Never throws. */
-export async function verifyHeartbeatToken(token: string, policy = heartbeatPolicy()): Promise<HeartbeatCheck> {
+export async function verifyHeartbeatToken(token: string, policy = heartbeatPolicy(), workflow = HEARTBEAT_WORKFLOW): Promise<HeartbeatCheck> {
   if (!policy) return { ok: false, reason: 'heartbeat tokens are not configured' };
   const parts = token.split('.');
   if (parts.length !== 3) return { ok: false, reason: 'not a JWT' };
@@ -117,16 +120,16 @@ export async function verifyHeartbeatToken(token: string, policy = heartbeatPoli
   if (policy.repositoryId && String(claims.repository_id ?? '') !== policy.repositoryId) return { ok: false, reason: 'another repository' };
   if (policy.repository && repo.toLowerCase() !== policy.repository.toLowerCase()) return { ok: false, reason: 'another repository' };
   if (claims.ref !== `refs/heads/${policy.branch}`) return { ok: false, reason: 'not the production branch' };
-  if (!String(claims.workflow_ref ?? '').toLowerCase().startsWith(`${repo}/${HEARTBEAT_WORKFLOW}@`.toLowerCase())) return { ok: false, reason: 'not the heartbeat workflow' };
+  if (!String(claims.workflow_ref ?? '').toLowerCase().startsWith(`${repo}/${workflow}@`.toLowerCase())) return { ok: false, reason: workflow === HEARTBEAT_WORKFLOW ? 'not the heartbeat workflow' : `not ${workflow}` };
   if (!['schedule', 'workflow_dispatch'].includes(String(claims.event_name ?? ''))) return { ok: false, reason: 'not a scheduled or manual run' };
   return { ok: true, repository: repo, runId: String(claims.run_id ?? '') };
 }
 
 /** True when the request carries a valid heartbeat token (Authorization: Bearer <GitHub OIDC token>). */
-export async function isGithubHeartbeat(req: Request): Promise<boolean> {
+export async function isGithubHeartbeat(req: Request, workflow = HEARTBEAT_WORKFLOW): Promise<boolean> {
   const token = (req.header('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
   if (token.split('.').length !== 3 || token.length > 8000) return false;
-  const r = await verifyHeartbeatToken(token);
-  if (!r.ok) logger.warn({ reason: r.reason }, 'heartbeat token refused');
+  const r = await verifyHeartbeatToken(token, heartbeatPolicy(), workflow);
+  if (!r.ok) logger.warn({ reason: r.reason, workflow }, 'GitHub Actions token refused');
   return r.ok;
 }

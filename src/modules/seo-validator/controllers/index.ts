@@ -1,3 +1,4 @@
+import { describeChoice } from '../../content-generation/providers/factory';
 import type { Request, Response } from 'express';
 import { config } from '../../../config';
 import { validatorProviderName } from '../providers/semantic';
@@ -46,8 +47,7 @@ export const patchRule = async (req: Request, res: Response) => res.json(await u
 export const providers = async (_req: Request, res: Response) => {
   const name = validatorProviderName();
   const v = config.validation;
-  const model = name === 'openai' ? (v.openaiModel ?? config.content.openai.model) : name === 'anthropic' ? (v.anthropicModel ?? config.content.anthropic.model) : 'mock-1';
-  const configured = name === 'mock' || (name === 'openai' ? !!(config.content.openai.apiKey && model) : !!(config.content.anthropic.apiKey && model));
+  const { model, configured } = describeChoice(name, { openai: v.openaiModel, anthropic: v.anthropicModel });
   res.json({
     provider: name,
     model: model ?? null,
