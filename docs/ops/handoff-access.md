@@ -118,18 +118,21 @@ Done when: a new pull request on HomzRealtor gets a Ready preview.
 
 ## 4. Search Console: write scope (Phase A: "Submit to Google")
 
-RankPilot asks Google only for `webmasters.readonly` today. Submitting sitemaps needs
-`https://www.googleapis.com/auth/webmasters`.
+RankPilot asks Google only for `webmasters.readonly` unless `SEARCH_CONSOLE_WRITE=true`. Step 5 of a campaign
+("Ask Google to read the sitemaps again") needs `https://www.googleapis.com/auth/webmasters`. Until this task is done,
+that step says it was skipped and why; everything else in a campaign works.
 
 - [ ] Google Cloud > the OAuth app > **Data access** (OAuth consent screen) > Add scope: `.../auth/webmasters`.
-  Adding it now is harmless; the Phase A code will ask for it, and you reconnect Search Console once.
 - [ ] Same page, **Publishing status**: if it says *Testing*, press **Publish app**. In Testing, Google ends the
   sign-in every 7 days and the loop stops. Google may ask for app verification for this scope; follow its form.
 - [ ] The Google account that connects RankPilot must be **Owner** or **Full user** on the `homzrealtor.com`
   property, or Google refuses sitemap submissions.
+- [ ] RankPilot env: `SEARCH_CONSOLE_WRITE` = `true` (not a secret), redeploy, then in RankPilot **Research > Search
+  Console** press **Connect** once more so Google grants the new scope. Settings shows "read-only" until then.
 
-Note: Google has no API for the "Request indexing" button, and its sitemap ping was retired in 2023. RankPilot will
-submit the sitemap and give you one-click "Inspect in Search Console" links for the improved pages.
+Note: Google has no API for the "Request indexing" button, and its sitemap ping was retired in 2023. RankPilot
+resubmits the property's sitemaps and moves the changed pages to the front of its daily URL Inspection list, so you see
+soon whether Google has them.
 
 ## 5. PageSpeed / CrUX key (Phase C)
 
@@ -142,7 +145,8 @@ submit the sitemap and give you one-click "Inspect in Search Console" links for 
 - [ ] Make a key: `openssl rand -hex 16`.
 - [ ] In the **HomzRealtor** repo, add `public/<key>.txt` whose only content is the key, and deploy. It must open at
   `https://www.homzrealtor.com/<key>.txt`.
-- [ ] RankPilot env: `INDEXNOW_KEY` = the key.
+- [ ] RankPilot env: `INDEXNOW_KEY` = the key (not a secret: anyone can read the key file). Step 5 of a campaign then
+  sends the changed pages to IndexNow; until it is set, that step says it was skipped.
 - [ ] Optional: add homzrealtor.com to **Bing Webmaster Tools** (it can import from Search Console), to see Bing's own
   reports.
 

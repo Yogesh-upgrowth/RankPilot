@@ -2,7 +2,14 @@ import { config } from '../../../config';
 import { AppError } from '../../../shared/errors';
 
 /** Read-only: this scope cannot change anything in Search Console. */
-export const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+export const READ_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+/** Read and write (resubmit sitemaps), only when SEARCH_CONSOLE_WRITE is on and the OAuth app lists the scope. */
+export const WRITE_SCOPE = 'https://www.googleapis.com/auth/webmasters';
+export const scopeWanted = (): string => (config.discovery.searchConsoleWrite ? WRITE_SCOPE : READ_SCOPE);
+/** Whether a granted scope list (space separated) includes the write scope. */
+export const canWrite = (scope: string | null | undefined): boolean => (scope ?? '').split(/\s+/).includes(WRITE_SCOPE);
+/** @deprecated the scope asked for at connect time; kept for callers that read it */
+export const SCOPE = READ_SCOPE;
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://searchconsole.googleapis.com/webmasters/v3';
@@ -66,7 +73,7 @@ export class GoogleSearchConsoleClient {
       client_id: g.clientId ?? '',
       redirect_uri: g.redirectUri ?? '',
       response_type: 'code',
-      scope: SCOPE,
+      scope: scopeWanted(),
       access_type: 'offline', // a refresh token, so no repeated sign-in
       prompt: 'consent', // Google only returns a refresh token on a consent screen
       include_granted_scopes: 'false',
@@ -75,7 +82,7 @@ export class GoogleSearchConsoleClient {
     return `${AUTH_URL}?${q.toString()}`;
   }
 
-  private async tokenCall(params: Record<string, string>): Promise<{ access_token: string; expires_in?: number; refresh_token?: string }> {
+  private async tokenCall(params: Record<string, string>): Promise<{ access_token: string; expires_in?: number; refresh_token?: string; scope?: string }> {
     const g = GoogleSearchConsoleClient.credentials();
     const res = await this.fetchFn(TOKEN_URL, {
       method: 'POST',
@@ -83,19 +90,19 @@ export class GoogleSearchConsoleClient {
       body: new URLSearchParams({ client_id: g.clientId ?? '', client_secret: g.clientSecret ?? '', ...params }).toString(),
       signal: AbortSignal.timeout(20000),
     });
-    const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; refresh_token?: string; error?: string; error_description?: string };
+    const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; refresh_token?: string; scope?: string; error?: string; error_description?: string };
     if (!res.ok || !data.access_token) {
       // invalid_grant = the token expired or was revoked (a Testing-mode app expires tokens after 7 days)
       if (data.error === 'invalid_grant') throw new AppError(409, 'GSC_RECONNECT_NEEDED', 'Google rejected the stored authorisation (expired or revoked). Connect Search Console again.');
       throw new GscApiError(res.status === 400 ? 401 : res.status, `Google token request failed (${data.error ?? res.status}).`);
     }
-    return { access_token: data.access_token, expires_in: data.expires_in, refresh_token: data.refresh_token };
+    return { access_token: data.access_token, expires_in: data.expires_in, refresh_token: data.refresh_token, scope: data.scope };
   }
 
-  async exchangeCode(code: string): Promise<{ refreshToken: string | null; accessToken: string }> {
+  async exchangeCode(code: string): Promise<{ refreshToken: string | null; accessToken: string; scope?: string | null }> {
     const g = GoogleSearchConsoleClient.credentials();
     const t = await this.tokenCall({ code, grant_type: 'authorization_code', redirect_uri: g.redirectUri ?? '' });
-    return { refreshToken: t.refresh_token ?? null, accessToken: t.access_token };
+    return { refreshToken: t.refresh_token ?? null, accessToken: t.access_token, scope: typeof t.scope === 'string' ? t.scope : null };
   }
 
   async accessToken(refreshToken: string): Promise<string> {

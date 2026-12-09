@@ -156,3 +156,25 @@ What RankPilot checked about its own data and output, one row per subject and ch
 
 The closed loop runs the change-pack check itself before every pull request and leaves out every change in `blocked`.
 
+
+## Campaigns (`/api/v1/campaigns`)
+
+A campaign takes a group of pages through five steps: choose the pages, see who ranks above them, pick the kinds of
+change, check the drafts, publish. The Home and Campaigns screens of `/analyze/` use these routes. Same API-key
+protection and rate limit as the other routes; publishing also needs a GitHub sign-in.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /campaigns/home?siteUrl=` | Search Console totals against the period before (`kpis`, null before the first sync), what Google has per URL group (`coverage`), approvals waiting, the latest campaigns |
+| `GET /campaigns/categories?siteUrl=` | URL groups of the inventory with pages in Google, not in Google and not checked yet |
+| `POST /campaigns/candidates` | `{siteUrl, source: template\|gsc\|paste, template?, urls?, filter?: all\|in\|out\|unchecked\|p2\|few\|falling, page?, limit?}`: the pages of a source, best chance first (positions 4-20 with views, then other pages Google shows), with Search Console figures where there are any. `gsc` is Google's page 2: positions 8-20 with 50 or more views |
+| `GET /campaigns/fix-types` | The kinds of change, grouped as step 3 shows them |
+| `GET /campaigns?siteUrl=` | Campaigns, newest first, each with `step` (1-5) and a one-line `line` |
+| `POST /campaigns` | `{siteUrl, source, template?, urls?, allExcept?, name?, useAi?}`: `allExcept` takes every page of the source except those. At most 1,000 pages |
+| `GET /campaigns/:id` | The campaign. Moves a finished run of drafts on (checks, then the next run) before answering |
+| `PATCH /campaigns/:id` | `{name?, urls?, fixes?, ideas?, submit?, useAi?, stage?}`. Pages, changes and ideas are locked once drafting starts (409 `CAMPAIGN_LOCKED`) |
+| `DELETE /campaigns/:id` | Deletes it (not while drafts are being made). Pull requests already opened stay |
+| `POST /campaigns/:id/competitors` | Step 2: Google's top 10 (India, English) for the main search of the 5 most-viewed pages, from the free search chain; reads our page and up to 3 competitor pages (one per site) and lists what they have that ours does not (`ideas`), who holds the top 3 (`share`) and sites linking to them and not to us (`gap`). Without a search service it says so in `notes` |
+| `POST /campaigns/:id/drafts` | Step 3's button: drafts the pages in runs of `AI_MAX_PAGES` (5) with AI, 20 without, one run after another. Each finished run is turned into a change pack, sensitive text is held for approval, and every change is checked |
+| `GET /campaigns/:id/review` | Step 4: every change per page with `status` (`ready`, `waits` for approval, `held` by a check or a person, `worse`, `off`), the counts, and the approvals waiting |
+| `POST /campaigns/:id/publish` | Step 5: `{installationId, repo, base?, submit?}`. One pull request per run of drafts (branch `rankpilot/campaign-<id>-<n>`), leaving out unapproved and held changes; then, as switched on: resubmit the sitemaps (needs `SEARCH_CONSOLE_WRITE`), IndexNow (needs `INDEXNOW_KEY`), move the pages to the front of the URL Inspection list, and track clicks for 28 days. Each step reports `done`, `skipped` or `failed` with the reason. Publishing again only opens pull requests for runs that have none |

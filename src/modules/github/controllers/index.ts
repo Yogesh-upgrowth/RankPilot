@@ -87,7 +87,7 @@ export const logout = async (_req: Request, res: Response) => {
   res.json({ ok: true });
 };
 
-const ownsInstallation = (u: LeanDoc, id: number) => (u.installations ?? []).some((i: { id: number }) => i.id === id);
+export const ownsInstallation = (u: LeanDoc, id: number) => (u.installations ?? []).some((i: { id: number }) => i.id === id);
 
 /** Every repository the user gave RankPilot access to, across their installations. */
 export const repos = async (req: Request, res: Response) => {

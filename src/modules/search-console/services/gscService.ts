@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { config } from '../../../config';
 import { AppError, NotFoundError, ValidationError } from '../../../shared/errors';
 import { startSiteAudit } from '../../seo-auditor/services/siteAuditService';
-import { GoogleSearchConsoleClient, SCOPE, gscRuntime } from '../client/googleClient';
+import { GoogleSearchConsoleClient, canWrite, gscRuntime, scopeWanted } from '../client/googleClient';
 import { rankOpportunities, type PageMetrics } from '../engine/opportunities';
 import { GscConnection, GscOAuthState, GscSnapshot, type LeanDoc } from '../models';
 import type { SyncBody } from '../types';
@@ -60,8 +60,8 @@ export async function getStatus() {
     reconnectReason,
     source: c ? 'database' : env ? 'env' : null,
     connectedAt: c?.connectedAt ?? null,
-    scope: SCOPE,
-    readOnly: true,
+    scope: c?.scope ?? scopeWanted(),
+    readOnly: !canWrite(c?.scope),
     redirectUri: config.research.google.redirectUri ?? null,
     redirectUriSource: config.research.google.redirectUriSource ?? null,
     note: configured ? undefined : 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, plus GOOGLE_REDIRECT_URI or PUBLIC_BASE_URL.',
@@ -79,7 +79,7 @@ export async function completeConnect(state: string | undefined, code: string | 
   if (!code) throw new AppError(400, 'GSC_NO_CODE', 'Google did not return an authorisation code.');
   const t = await gscRuntime.client.exchangeCode(code);
   if (!t.refreshToken) throw new AppError(502, 'GSC_NO_REFRESH_TOKEN', 'Google returned no refresh token. Remove RankPilot at myaccount.google.com/permissions and connect again.');
-  await GscConnection.findOneAndUpdate({ key: 'default' }, { key: 'default', refreshTokenEnc: encryptToken(t.refreshToken), scope: SCOPE, connectedAt: new Date() }, { upsert: true, new: true });
+  await GscConnection.findOneAndUpdate({ key: 'default' }, { key: 'default', refreshTokenEnc: encryptToken(t.refreshToken), scope: t.scope ?? scopeWanted(), connectedAt: new Date() }, { upsert: true, new: true });
 }
 
 export async function disconnect() {

@@ -3,17 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RankPilot: analyze a website</title>
+  <title>RankPilot</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <h1>RankPilot</h1>
-    <p class="sub">Enter a URL. Agent 1 audits it against Google's rules, then Agent 2 turns the audit into a prioritized improvement plan. Agents 3 to 6 then draft, re-check and hand off the changes, and can open a pull request. Nothing on your website is changed until you merge it yourself.</p>
+  <header class="app-header">
+    <a class="brand" href="#home" aria-label="RankPilot home"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7"></rect><path d="M7 17 L12 11 L15 14 L19 8" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>RankPilot</a>
+    <nav class="mainnav" aria-label="Main">
+      <a href="#home" data-view="home">Home</a>
+      <a href="#campaigns" data-view="campaigns">Campaigns</a>
+      <a href="#approvals" data-view="approvals">Approvals<span id="nav-approvals" class="count" hidden></span></a>
+      <a href="#pages" data-view="pages">Pages in Google</a>
+      <a href="#research" data-view="research">Research</a>
+      <a href="#settings" data-view="settings">Settings</a>
+    </nav>
+    <div class="site-pick">
+      <span class="live-dot" aria-hidden="true"></span>
+      <label for="site-pick" class="sr-only">Website</label>
+      <select id="site-pick" aria-label="Website (Search Console property)" hidden></select>
+      <input id="site-input" type="text" placeholder="sc-domain:homzrealtor.com" aria-label="Website (Search Console property)" hidden>
+    </div>
   </header>
 
-  <main>
+  <main class="app">
     <section id="signin" class="card" hidden>
       <h2>Sign in</h2>
       <p id="signin-text">RankPilot is private. Sign in with an allowed GitHub account to use it.</p>
@@ -25,258 +38,283 @@
       <p class="muted">Nothing private is shown until you sign in.</p>
     </section>
 
-    <section id="system" class="card" hidden>
-      <h2>System status</h2>
-      <h3 id="system-setup-title">Setup</h3>
-      <p class="muted">The one-time tasks from the pull request, by letter. Each one is checked by this server.</p>
-      <div id="system-setup" class="checks"></div>
-      <h3>Health</h3>
-      <div id="system-checks" class="checks"></div>
-      <h3>What is left to do</h3>
-      <ul id="system-actions" class="actionlist"></ul>
-      <details>
-        <summary>What leaves this server, and when</summary>
-        <div id="system-egress"></div>
-      </details>
-      <p id="system-error" class="error" role="alert"></p>
+    <section class="view" data-view="home" id="view-home">
+      <div id="home-body"><p class="muted">Loading…</p></div>
     </section>
 
-    <section id="loop" class="card" hidden>
-      <h2>Closed loop: improve the site every week, on its own</h2>
-      <p class="muted">Each cycle: find the weakest pages in Search Console, audit and plan them, draft title and description changes, re-audit them, open one pull request, merge it once the preview build passes (if you allow it), then measure the pages in Search Console 4 weeks later and revert any page that got worse. The first pull request installs a small hook in your page code, so it always waits for you to merge it; later ones only change a data file.</p>
-      <div id="loop-body"></div>
-      <p id="loop-error" class="error" role="alert"></p>
+    <section class="view" data-view="campaigns" id="view-campaigns" hidden>
+      <div id="camp-body"><p class="muted">Loading…</p></div>
     </section>
 
-    <section id="approvals" class="card" hidden>
-      <h2>Approvals: text with prices, RERA numbers or distances</h2>
-      <p class="muted">RankPilot never publishes a title or description that states a price, a RERA number or status, a distance, an investment return or a possession date until you approve those exact words. Check each marked figure against a current source. Approved changes go out in their own pull request, under the usual merge rules.</p>
-      <div id="approvals-body"></div>
-      <p id="approvals-error" class="error" role="alert"></p>
+    <section class="view" data-view="approvals" id="view-approvals" hidden>
+      <div class="page-head"><div><h1>Approvals</h1><p>Text with a price, RERA number, distance or date always waits for a person before it is published.</p></div></div>
+
+          <section id="approvals" class="card" hidden>
+            <h2>Approvals: text with prices, RERA numbers or distances</h2>
+            <p class="muted">RankPilot never publishes a title or description that states a price, a RERA number or status, a distance, an investment return or a possession date until you approve those exact words. Check each marked figure against a current source. Approved changes go out in their own pull request, under the usual merge rules.</p>
+            <div id="approvals-body"></div>
+            <p id="approvals-error" class="error" role="alert"></p>
+          </section>
     </section>
 
-    <section id="opportunities" class="card" hidden>
-      <h2>Opportunities: new pages and work items</h2>
-      <p class="muted">Beyond the pages Search Console already shows: listing pages people search for that the site does not have yet (with the demand, the listings behind them and why each passes the rules against thin pages), pages Google does not index, and page templates that score weak on quality.</p>
-      <div class="row"><select id="opp-site" aria-label="Property"></select><button type="button" id="opp-refresh">Refresh now</button></div>
-      <div id="opp-chips" class="chips" style="margin-top:.75rem"></div>
-      <div id="opp-body"></div>
-      <p id="opp-error" class="error" role="alert"></p>
+    <section class="view" data-view="pages" id="view-pages" hidden>
+      <div class="page-head"><div><h1>Pages in Google</h1><p>Which pages Google has, which it left out and why, and new pages worth making.</p></div></div>
+
+          <section id="inventory" class="card" hidden>
+            <h2>URL inventory: what Google indexes</h2>
+            <p class="muted">Every URL in your sitemaps and Search Console, inspected with Google's URL Inspection inside the daily quota (read-only). A: indexed with impressions. B: indexed, no impressions. C: a technical block. D: crawled or discovered, not indexed. Grouped by URL pattern, because one fix in a template fixes every page built from it.</p>
+            <div class="row"><select id="inv-site" aria-label="Property"></select><button type="button" id="inv-refresh">Inspect more now</button></div>
+            <div id="inv-body"></div>
+            <p id="inv-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="quality" class="card" hidden>
+            <h2>Page quality</h2>
+            <p class="muted">Each audited page scored on originality (not a template with names swapped, no stock phrases), concrete facts and data, answers to what its searchers ask, images, internal links, trust (author, date, sources) and structure. Every point lost comes with the fix.</p>
+            <div id="quality-body"></div>
+            <p id="quality-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="opportunities" class="card" hidden>
+            <h2>Opportunities: new pages and work items</h2>
+            <p class="muted">Beyond the pages Search Console already shows: listing pages people search for that the site does not have yet (with the demand, the listings behind them and why each passes the rules against thin pages), pages Google does not index, and page templates that score weak on quality.</p>
+            <div class="row"><select id="opp-site" aria-label="Property"></select><button type="button" id="opp-refresh">Refresh now</button></div>
+            <div id="opp-chips" class="chips" style="margin-top:.75rem"></div>
+            <div id="opp-body"></div>
+            <p id="opp-error" class="error" role="alert"></p>
+          </section>
     </section>
 
-    <section id="free" class="card" hidden>
-      <h2>Free services: AI, Google results, keyword volumes and backlinks</h2>
-      <p class="muted">Each kind of work has a list of free services. RankPilot starts with the first; when one reaches its free limit, it rests and the next one answers, down to the last. Nothing here needs a card or a paid plan.</p>
-      <div id="free-body"></div>
-      <p id="free-error" class="error" role="alert"></p>
-    </section>
+    <section class="view" data-view="research" id="view-research" hidden>
+      <div class="page-head"><div><h1>Research</h1><p>What people search and how often, who links to us and to competitors, and the one-page tools.</p></div></div>
 
-    <section id="checks" class="card" hidden>
-      <h2>Checks: is what RankPilot found and wrote right?</h2>
-      <p class="muted">Every keyword volume is cross-checked with a second Google source and with your Search Console impressions; a sample of search results with a second service; every page with whether the real page was read (not an error or a bot wall); every proposed change against the page (figures on the page, on topic, no keyword stuffing or misleading wording, not repeated on another page, the re-audit's verdict, the length Google shows). A change that fails is never published.</p>
-      <div id="checks-body"></div>
-      <p id="checks-error" class="error" role="alert"></p>
-    </section>
+          <section id="keywords" class="card" hidden>
+            <h2>Keywords: what people search, and how often</h2>
+            <p class="muted">Ideas for pages and blog posts from your topics: Google's keyword ideas and autocomplete (what people actually type), with each keyword's monthly searches in India and whether it is short tail (1-2 words), medium (3) or long tail (4+ words, or a question). Every figure says where it came from; a figure two sources disagree on is marked, never averaged.</p>
+            <label for="kw-seeds">Topics (up to 10, separated by commas)</label>
+            <div class="row"><input id="kw-seeds" class="grow" type="text" placeholder="flats in wakad, 2 bhk in baner, plots near hinjewadi" autocomplete="off"><button type="button" id="kw-go">Find keywords</button></div>
+            <div id="kw-body"></div>
+            <details>
+              <summary>Upload a keyword export (Google Keyword Planner, Semrush, Ahrefs, ...)</summary>
+              <p class="muted">Google Ads, Tools, Keyword Planner, Discover new keywords (or Get search volume), then Download keyword ideas as CSV. Upload the file as it is. Its figures come first from then on, and are kept with the date.</p>
+              <div class="row">
+                <select id="kw-tool" aria-label="Which tool the file is from"><option value="keyword_planner">Google Keyword Planner</option><option value="semrush">Semrush</option><option value="ahrefs">Ahrefs</option><option value="ubersuggest">Ubersuggest</option><option value="other">Another tool</option></select>
+                <input id="kw-file" type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="Keyword export file">
+                <button type="button" id="kw-import">Upload</button>
+              </div>
+            </details>
+            <p id="kw-msg" class="muted" role="status"></p>
+            <p id="kw-error" class="error" role="alert"></p>
+          </section>
 
-    <section id="keywords" class="card" hidden>
-      <h2>Keywords: what people search, and how often</h2>
-      <p class="muted">Ideas for pages and blog posts from your topics: Google's keyword ideas and autocomplete (what people actually type), with each keyword's monthly searches in India and whether it is short tail (1-2 words), medium (3) or long tail (4+ words, or a question). Every figure says where it came from; a figure two sources disagree on is marked, never averaged.</p>
-      <label for="kw-seeds">Topics (up to 10, separated by commas)</label>
-      <div class="row"><input id="kw-seeds" class="grow" type="text" placeholder="flats in wakad, 2 bhk in baner, plots near hinjewadi" autocomplete="off"><button type="button" id="kw-go">Find keywords</button></div>
-      <div id="kw-body"></div>
-      <details>
-        <summary>Upload a keyword export (Google Keyword Planner, Semrush, Ahrefs, ...)</summary>
-        <p class="muted">Google Ads, Tools, Keyword Planner, Discover new keywords (or Get search volume), then Download keyword ideas as CSV. Upload the file as it is. Its figures come first from then on, and are kept with the date.</p>
-        <div class="row">
-          <select id="kw-tool" aria-label="Which tool the file is from"><option value="keyword_planner">Google Keyword Planner</option><option value="semrush">Semrush</option><option value="ahrefs">Ahrefs</option><option value="ubersuggest">Ubersuggest</option><option value="other">Another tool</option></select>
-          <input id="kw-file" type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="Keyword export file">
-          <button type="button" id="kw-import">Upload</button>
-        </div>
-      </details>
-      <p id="kw-msg" class="muted" role="status"></p>
-      <p id="kw-error" class="error" role="alert"></p>
-    </section>
+          <section id="backlinks" class="card" hidden>
+            <h2>Backlinks: who links to us, and who could</h2>
+            <p class="muted">Linking sites come from Bing Webmaster Tools (weekly), the Search Console Links export or any other CSV you upload, and the Common Crawl web graph (monthly, for us and the competitors). RankPilot re-checks every linking page itself each day.</p>
+            <label for="bl-ours">Our site</label>
+            <div class="row"><input id="bl-ours" type="text" placeholder="homzrealtor.com" autocomplete="off"></div>
+            <label for="bl-competitors" style="margin-top:.6rem">Competitors (up to 25, separated by commas)</label>
+            <div class="row"><input id="bl-competitors" class="grow" type="text" placeholder="99acres.com, magicbricks.com, housing.com" autocomplete="off"><button type="button" id="bl-save">Save</button></div>
+            <h3>Our links</h3>
+            <div id="bl-summary"></div>
+            <div class="actions"><button type="button" id="bl-verify">Re-check our linking pages now</button></div>
+            <h3>Link gap</h3>
+            <div id="bl-gap"></div>
+            <details>
+              <summary>Upload a backlinks CSV (Search Console Links export, or any other tool's)</summary>
+              <p class="muted">In Search Console: Links, then Top linking sites or Latest links, then Export, then CSV. Columns are recognised by name; a file with only a URL column is read as the linking pages.</p>
+              <div class="row">
+                <input id="bl-csv-target" type="text" placeholder="Site the links point to" aria-label="Site the links point to" autocomplete="off">
+                <select id="bl-csv-source" aria-label="Where the file is from"><option value="gsc">Search Console</option><option value="csv">Another tool</option></select>
+                <input id="bl-file" type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="CSV file">
+              </div>
+              <textarea id="bl-csv" rows="5" placeholder="Or paste the CSV here" aria-label="CSV text" style="width:100%;margin-top:.5rem;font:13px ui-monospace,Consolas,monospace"></textarea>
+              <div class="row"><button type="button" id="bl-import">Import</button></div>
+            </details>
+            <p id="bl-msg" class="muted" role="status"></p>
+            <p id="bl-error" class="error" role="alert"></p>
+          </section>
+      <h2 class="section-title">One page at a time</h2>
 
-    <section id="backlinks" class="card" hidden>
-      <h2>Backlinks: who links to us, and who could</h2>
-      <p class="muted">Linking sites come from Bing Webmaster Tools (weekly), the Search Console Links export or any other CSV you upload, and the Common Crawl web graph (monthly, for us and the competitors). RankPilot re-checks every linking page itself each day.</p>
-      <label for="bl-ours">Our site</label>
-      <div class="row"><input id="bl-ours" type="text" placeholder="homzrealtor.com" autocomplete="off"></div>
-      <label for="bl-competitors" style="margin-top:.6rem">Competitors (up to 25, separated by commas)</label>
-      <div class="row"><input id="bl-competitors" class="grow" type="text" placeholder="99acres.com, magicbricks.com, housing.com" autocomplete="off"><button type="button" id="bl-save">Save</button></div>
-      <h3>Our links</h3>
-      <div id="bl-summary"></div>
-      <div class="actions"><button type="button" id="bl-verify">Re-check our linking pages now</button></div>
-      <h3>Link gap</h3>
-      <div id="bl-gap"></div>
-      <details>
-        <summary>Upload a backlinks CSV (Search Console Links export, or any other tool's)</summary>
-        <p class="muted">In Search Console: Links, then Top linking sites or Latest links, then Export, then CSV. Columns are recognised by name; a file with only a URL column is read as the linking pages.</p>
-        <div class="row">
-          <input id="bl-csv-target" type="text" placeholder="Site the links point to" aria-label="Site the links point to" autocomplete="off">
-          <select id="bl-csv-source" aria-label="Where the file is from"><option value="gsc">Search Console</option><option value="csv">Another tool</option></select>
-          <input id="bl-file" type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="CSV file">
-        </div>
-        <textarea id="bl-csv" rows="5" placeholder="Or paste the CSV here" aria-label="CSV text" style="width:100%;margin-top:.5rem;font:13px ui-monospace,Consolas,monospace"></textarea>
-        <div class="row"><button type="button" id="bl-import">Import</button></div>
-      </details>
-      <p id="bl-msg" class="muted" role="status"></p>
-      <p id="bl-error" class="error" role="alert"></p>
-    </section>
-
-    <section id="inventory" class="card" hidden>
-      <h2>URL inventory: what Google indexes</h2>
-      <p class="muted">Every URL in your sitemaps and Search Console, inspected with Google's URL Inspection inside the daily quota (read-only). A: indexed with impressions. B: indexed, no impressions. C: a technical block. D: crawled or discovered, not indexed. Grouped by URL pattern, because one fix in a template fixes every page built from it.</p>
-      <div class="row"><select id="inv-site" aria-label="Property"></select><button type="button" id="inv-refresh">Inspect more now</button></div>
-      <div id="inv-body"></div>
-      <p id="inv-error" class="error" role="alert"></p>
-    </section>
-
-    <section id="quality" class="card" hidden>
-      <h2>Page quality</h2>
-      <p class="muted">Each audited page scored on originality (not a template with names swapped, no stock phrases), concrete facts and data, answers to what its searchers ask, images, internal links, trust (author, date, sources) and structure. Every point lost comes with the fix.</p>
-      <div id="quality-body"></div>
-      <p id="quality-error" class="error" role="alert"></p>
-    </section>
-
-    <form id="form" class="card" autocomplete="off">
-      <label for="url">Website or page URL</label>
-      <div class="row">
-        <input id="url" type="text" placeholder="https://example.com/" required>
-        <button id="go" type="submit">Analyze</button>
-      </div>
-      <div class="row opts">
-        <label class="radio"><input type="radio" name="scope" value="page" checked> This page only</label>
-        <label class="radio"><input type="radio" name="scope" value="site"> Website sample</label>
-        <label id="pages-wrap" class="radio" hidden>Pages
-          <select id="pages"><option>3</option><option>5</option><option selected>10</option></select>
-        </label>
-      </div>
-      <details>
-        <summary>API key (only if your server requires one)</summary>
-        <input id="apikey" type="password" placeholder="x-api-key">
-      </details>
-      <p id="form-error" class="error" role="alert"></p>
-    </form>
-
-    <details id="agents" class="card">
-      <summary><strong>How the agents work</strong> (who does what, and where AI is used)</summary>
-      <ol class="agents">
-        <li><strong>Agent 1: auditor.</strong> Fetches the page and checks it against Google's rules with fixed code checks. AI is used only for optional extra checks. Reads only; changes nothing.</li>
-        <li><strong>Agent 2: strategist.</strong> Turns the stored audit (and Search Console data, if connected) into a prioritized plan. No new scan.</li>
-        <li><strong>Agent 3: draft writer.</strong> Drafts the changes you approved. Titles, descriptions and links come from the plan; new sections and headings use AI only if you tick the box. Figures it cannot find on the page are flagged for you to confirm.</li>
-        <li><strong>Agent 4: re-auditor.</strong> Audits the page again with your accepted changes applied, using the same checks, so each change is marked verified, unverified or worse. Nothing is published.</li>
-        <li><strong>Agent 5: hand-off.</strong> Packs the exact text and HTML of each change and lists what still needs a person. No AI.</li>
-        <li><strong>Agent 6: GitHub publisher.</strong> Applies your accepted changes to the code on a new branch and opens one pull request. Titles, descriptions and added text go through a small overrides file and a one-time hook (plain code, no AI); other edits use an AI model with strict checks. It never touches your main branch and never merges.</li>
-      </ol>
-      <p class="muted">Autopilot runs Agents 1 to 5 for the weakest pages. You always decide what is published.</p>
-    </details>
-
-    <section id="gh" class="card">
-      <h2>Your website's code on GitHub</h2>
-      <p id="gh-status" class="muted">Checking GitHub…</p>
-      <div class="row">
-        <a id="gh-login" class="btn" href="/api/v1/github/login" hidden>Connect GitHub</a>
-        <a id="gh-install" class="btn" href="#" target="_blank" rel="noopener" hidden>Choose repositories</a>
-        <select id="gh-repo" hidden aria-label="Repository for the pull request"></select>
-        <button type="button" id="gh-logout" hidden>Sign out</button>
-      </div>
-      <p class="muted">RankPilot can only see the repositories you choose on GitHub. It never changes your main branch: it opens a pull request that you review and merge.</p>
-      <p id="gh-error" class="error" role="alert"></p>
-    </section>
-
-    <section id="gsc" class="card">
-      <h2>Improve pages that already get impressions</h2>
-      <p id="gsc-status" class="muted">Checking Search Console…</p>
-      <div class="row">
-        <button type="button" id="gsc-connect" hidden>Connect Search Console</button>
-        <select id="gsc-site" hidden aria-label="Search Console property"></select>
-        <select id="gsc-days" hidden aria-label="Period"><option value="1">Last 1 day</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="28" selected>Last 28 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option></select>
-        <button type="button" id="gsc-find" hidden>Find pages to improve</button>
-      </div>
-      <p id="gsc-error" class="error" role="alert"></p>
-      <div id="gsc-opps"></div>
-      <button type="button" id="gsc-improve" hidden>Audit and plan these pages</button>
-      <div id="auto-box" class="draftbox" hidden>
-        <h2>Autopilot (runs Agents 1 to 5)</h2>
-        <p class="muted">Finds the weakest pages from Search Console and the audit, then plans, drafts, re-audits and prepares a change pack by itself. In this mode it approves and accepts the changes for you. Nothing is published and nothing on your website is changed.</p>
-        <div class="row opts">
-          <label class="radio"><input type="checkbox" id="auto-ai" checked> Use AI to write text</label>
-          <label class="radio">Pages <select id="auto-top"><option>3</option><option selected>5</option><option>10</option></select></label>
-          <button type="button" id="auto-go">Run autopilot</button>
-          <button type="button" id="auto-resume" hidden>Resume the failed run</button>
-        </div>
-        <details open>
-          <summary>Scan all pages that get impressions for search gaps</summary>
-          <p class="muted">Checks every page that already shows in search (not only the top few): does it answer what people search for, but leave it out of its title or description? Fetches each page once, gently. No full audit, nothing is changed.</p>
-          <div class="row opts"><label class="radio">Pages <select id="scan-max"><option>20</option><option selected>40</option><option>80</option></select></label><button type="button" id="scan-go">Scan for search gaps</button></div>
-          <p id="scan-status" class="muted"></p><p id="scan-error" class="error" role="alert"></p><div id="scan-out"></div>
-        </details>
-        <p id="auto-error" class="error" role="alert"></p>
-        <ol id="auto-steps" class="steps"></ol>
-        <div id="auto-weak"></div>
-      </div>
-    </section>
-
-    <section id="history" class="card" hidden>
-      <h2>Recent runs</h2>
-      <p class="muted">Kept in this browser only. Open one to see its plan, drafts and re-audit again.</p>
-      <div id="history-list"></div>
-    </section>
-
-    <section id="pipeline" class="card" hidden>
-      <h2>What is happening</h2>
-      <ol class="steps">
-        <li id="step1" class="step"><span class="ico">○</span><div><strong>Agent 1: audit</strong><span class="det" id="d1">Waiting</span></div></li>
-        <li id="step2" class="step"><span class="ico">○</span><div><strong>Agent 2: improvement plan</strong><span class="det" id="d2">Waiting</span></div></li>
-      </ol>
-      <div id="pages-box"></div>
-      <h3>Activity</h3>
-      <ul id="log" class="log" aria-live="polite"></ul>
-      <p id="run-error" class="error" role="alert"></p>
-    </section>
-
-    <section id="results" class="card" hidden>
-      <h2>Recommendations</h2>
-      <div id="summary" class="tiles"></div>
-      <div id="filters" class="chips" role="group" aria-label="Filter by priority"></div>
-      <div id="recs"></div>
-      <p id="links" class="muted"></p>
-      <div id="drafts-card" class="draftbox">
-        <h2>Agent 3: drafts from approved recommendations</h2>
-        <p id="approved-count" class="muted">Approve the recommendations you want drafted, then generate drafts.</p>
-        <div class="row">
-          <button type="button" id="make-drafts" disabled>Generate drafts</button>
-          <label class="radio"><input type="checkbox" id="draft-ai"> Use AI to write new sections and headings</label>
-        </div>
-        <p id="draft-ai-note" class="muted">Without AI, only changes the plan already specifies are drafted: titles and descriptions, links, visual specs and developer tickets. AI uses the model configured on the server.</p>
-        <p id="draft-error" class="error" role="alert"></p>
-        <div id="drafts"></div>
-        <div id="reaudit-box" class="draftbox" hidden>
-          <h2>Agent 4: check the drafts</h2>
-          <p class="muted">Accept the changes you want, then re-audit. The page is fetched once and audited twice with the same checks: as it is, and with your accepted changes applied. Nothing is published.</p>
-          <div class="row"><button type="button" id="reaudit">Re-audit accepted changes</button><label class="radio"><input type="checkbox" id="reaudit-ai"> Also run the editorial checks (uses AI, first 2 pages)</label></div>
-          <p id="reaudit-error" class="error" role="alert"></p>
-          <div id="reaudit-out"></div>
-          <div id="handoff-box" hidden>
-            <h2>Agent 5: hand off</h2>
-            <p class="muted">Creates a change pack: exact text and HTML for each applied change, marked verified or unverified by the re-audit, plus what still needs a person. You decide whether and when to publish; RankPilot never publishes.</p>
-            <div class="row"><button type="button" id="handoff-make">Create change pack</button><label class="radio"><input type="checkbox" id="handoff-verified"> Only changes the re-audit verified</label></div>
-            <p id="handoff-error" class="error" role="alert"></p>
-            <div id="handoff-out"></div>
-            <div id="pr-box" hidden>
-              <h2>Agent 6: put the changes on GitHub</h2>
-              <p class="muted">One pull request for every change you accepted, on all pages. Titles, descriptions and added text are applied through a small overrides file plus a one-time hook in your page code; other changes are edited in place by an AI model. Changes that cannot be applied are listed with the reason, and no pull request is opened if none can. Read the diff on GitHub before merging. Nothing is merged for you.</p>
-              <p id="pr-summary" class="muted"></p>
-              <div class="row"><button type="button" id="pr-open" disabled>Open pull request</button><button type="button" id="pr-preview">Preview first (optional)</button></div>
-              <p id="pr-why" class="error" role="status"></p>
-              <p id="pr-error" class="error" role="alert"></p>
-              <div id="pr-out"></div>
+          <section id="gsc" class="card">
+            <h2>Improve pages that already get impressions</h2>
+            <p id="gsc-status" class="muted">Checking Search Console…</p>
+            <div class="row">
+              <button type="button" id="gsc-connect" hidden>Connect Search Console</button>
+              <select id="gsc-site" hidden aria-label="Search Console property"></select>
+              <select id="gsc-days" hidden aria-label="Period"><option value="1">Last 1 day</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="28" selected>Last 28 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option></select>
+              <button type="button" id="gsc-find" hidden>Find pages to improve</button>
             </div>
-          </div>
-        </div>
-      </div>
-      <p class="muted">These are proposals. Scores describe markup and content checks; they do not predict rankings or confirm indexing.</p>
+            <p id="gsc-error" class="error" role="alert"></p>
+            <div id="gsc-opps"></div>
+            <button type="button" id="gsc-improve" hidden>Audit and plan these pages</button>
+            <div id="auto-box" class="draftbox" hidden>
+              <h2>Autopilot (runs Agents 1 to 5)</h2>
+              <p class="muted">Finds the weakest pages from Search Console and the audit, then plans, drafts, re-audits and prepares a change pack by itself. In this mode it approves and accepts the changes for you. Nothing is published and nothing on your website is changed.</p>
+              <div class="row opts">
+                <label class="radio"><input type="checkbox" id="auto-ai" checked> Use AI to write text</label>
+                <label class="radio">Pages <select id="auto-top"><option>3</option><option selected>5</option><option>10</option></select></label>
+                <button type="button" id="auto-go">Run autopilot</button>
+                <button type="button" id="auto-resume" hidden>Resume the failed run</button>
+              </div>
+              <details open>
+                <summary>Scan all pages that get impressions for search gaps</summary>
+                <p class="muted">Checks every page that already shows in search (not only the top few): does it answer what people search for, but leave it out of its title or description? Fetches each page once, gently. No full audit, nothing is changed.</p>
+                <div class="row opts"><label class="radio">Pages <select id="scan-max"><option>20</option><option selected>40</option><option>80</option></select></label><button type="button" id="scan-go">Scan for search gaps</button></div>
+                <p id="scan-status" class="muted"></p><p id="scan-error" class="error" role="alert"></p><div id="scan-out"></div>
+              </details>
+              <p id="auto-error" class="error" role="alert"></p>
+              <ol id="auto-steps" class="steps"></ol>
+              <div id="auto-weak"></div>
+            </div>
+          </section>
+
+          <form id="form" class="card" autocomplete="off">
+            <label for="url">Website or page URL</label>
+            <div class="row">
+              <input id="url" type="text" placeholder="https://example.com/" required>
+              <button id="go" type="submit">Analyze</button>
+            </div>
+            <div class="row opts">
+              <label class="radio"><input type="radio" name="scope" value="page" checked> This page only</label>
+              <label class="radio"><input type="radio" name="scope" value="site"> Website sample</label>
+              <label id="pages-wrap" class="radio" hidden>Pages
+                <select id="pages"><option>3</option><option>5</option><option selected>10</option></select>
+              </label>
+            </div>
+            <details>
+              <summary>API key (only if your server requires one)</summary>
+              <input id="apikey" type="password" placeholder="x-api-key">
+            </details>
+            <p id="form-error" class="error" role="alert"></p>
+          </form>
+
+          <details id="agents" class="card">
+            <summary><strong>How the agents work</strong> (who does what, and where AI is used)</summary>
+            <ol class="agents">
+              <li><strong>Agent 1: auditor.</strong> Fetches the page and checks it against Google's rules with fixed code checks. AI is used only for optional extra checks. Reads only; changes nothing.</li>
+              <li><strong>Agent 2: strategist.</strong> Turns the stored audit (and Search Console data, if connected) into a prioritized plan. No new scan.</li>
+              <li><strong>Agent 3: draft writer.</strong> Drafts the changes you approved. Titles, descriptions and links come from the plan; new sections and headings use AI only if you tick the box. Figures it cannot find on the page are flagged for you to confirm.</li>
+              <li><strong>Agent 4: re-auditor.</strong> Audits the page again with your accepted changes applied, using the same checks, so each change is marked verified, unverified or worse. Nothing is published.</li>
+              <li><strong>Agent 5: hand-off.</strong> Packs the exact text and HTML of each change and lists what still needs a person. No AI.</li>
+              <li><strong>Agent 6: GitHub publisher.</strong> Applies your accepted changes to the code on a new branch and opens one pull request. Titles, descriptions and added text go through a small overrides file and a one-time hook (plain code, no AI); other edits use an AI model with strict checks. It never touches your main branch and never merges.</li>
+            </ol>
+            <p class="muted">Autopilot runs Agents 1 to 5 for the weakest pages. You always decide what is published.</p>
+          </details>
+
+          <section id="history" class="card" hidden>
+            <h2>Recent runs</h2>
+            <p class="muted">Kept in this browser only. Open one to see its plan, drafts and re-audit again.</p>
+            <div id="history-list"></div>
+          </section>
+
+          <section id="pipeline" class="card" hidden>
+            <h2>What is happening</h2>
+            <ol class="steps">
+              <li id="step1" class="step"><span class="ico">○</span><div><strong>Agent 1: audit</strong><span class="det" id="d1">Waiting</span></div></li>
+              <li id="step2" class="step"><span class="ico">○</span><div><strong>Agent 2: improvement plan</strong><span class="det" id="d2">Waiting</span></div></li>
+            </ol>
+            <div id="pages-box"></div>
+            <h3>Activity</h3>
+            <ul id="log" class="log" aria-live="polite"></ul>
+            <p id="run-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="results" class="card" hidden>
+            <h2>Recommendations</h2>
+            <div id="summary" class="tiles"></div>
+            <div id="filters" class="chips" role="group" aria-label="Filter by priority"></div>
+            <div id="recs"></div>
+            <p id="links" class="muted"></p>
+            <div id="drafts-card" class="draftbox">
+              <h2>Agent 3: drafts from approved recommendations</h2>
+              <p id="approved-count" class="muted">Approve the recommendations you want drafted, then generate drafts.</p>
+              <div class="row">
+                <button type="button" id="make-drafts" disabled>Generate drafts</button>
+                <label class="radio"><input type="checkbox" id="draft-ai"> Use AI to write new sections and headings</label>
+              </div>
+              <p id="draft-ai-note" class="muted">Without AI, only changes the plan already specifies are drafted: titles and descriptions, links, visual specs and developer tickets. AI uses the model configured on the server.</p>
+              <p id="draft-error" class="error" role="alert"></p>
+              <div id="drafts"></div>
+              <div id="reaudit-box" class="draftbox" hidden>
+                <h2>Agent 4: check the drafts</h2>
+                <p class="muted">Accept the changes you want, then re-audit. The page is fetched once and audited twice with the same checks: as it is, and with your accepted changes applied. Nothing is published.</p>
+                <div class="row"><button type="button" id="reaudit">Re-audit accepted changes</button><label class="radio"><input type="checkbox" id="reaudit-ai"> Also run the editorial checks (uses AI, first 2 pages)</label></div>
+                <p id="reaudit-error" class="error" role="alert"></p>
+                <div id="reaudit-out"></div>
+                <div id="handoff-box" hidden>
+                  <h2>Agent 5: hand off</h2>
+                  <p class="muted">Creates a change pack: exact text and HTML for each applied change, marked verified or unverified by the re-audit, plus what still needs a person. You decide whether and when to publish; RankPilot never publishes.</p>
+                  <div class="row"><button type="button" id="handoff-make">Create change pack</button><label class="radio"><input type="checkbox" id="handoff-verified"> Only changes the re-audit verified</label></div>
+                  <p id="handoff-error" class="error" role="alert"></p>
+                  <div id="handoff-out"></div>
+                  <div id="pr-box" hidden>
+                    <h2>Agent 6: put the changes on GitHub</h2>
+                    <p class="muted">One pull request for every change you accepted, on all pages. Titles, descriptions and added text are applied through a small overrides file plus a one-time hook in your page code; other changes are edited in place by an AI model. Changes that cannot be applied are listed with the reason, and no pull request is opened if none can. Read the diff on GitHub before merging. Nothing is merged for you.</p>
+                    <p id="pr-summary" class="muted"></p>
+                    <div class="row"><button type="button" id="pr-open" disabled>Open pull request</button><button type="button" id="pr-preview">Preview first (optional)</button></div>
+                    <p id="pr-why" class="error" role="status"></p>
+                    <p id="pr-error" class="error" role="alert"></p>
+                    <div id="pr-out"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="muted">These are proposals. Scores describe markup and content checks; they do not predict rankings or confirm indexing.</p>
+          </section>
+    </section>
+
+    <section class="view" data-view="settings" id="view-settings" hidden>
+      <div class="page-head"><div><h1>Settings</h1><p>Setup, connections, the free services and how RankPilot checks itself.</p></div></div>
+
+          <section id="system" class="card" hidden>
+            <h2>System status</h2>
+            <h3 id="system-setup-title">Setup</h3>
+            <p class="muted">The one-time tasks from the pull request, by letter. Each one is checked by this server.</p>
+            <div id="system-setup" class="checks"></div>
+            <h3>Health</h3>
+            <div id="system-checks" class="checks"></div>
+            <h3>What is left to do</h3>
+            <ul id="system-actions" class="actionlist"></ul>
+            <details>
+              <summary>What leaves this server, and when</summary>
+              <div id="system-egress"></div>
+            </details>
+            <p id="system-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="gh" class="card">
+            <h2>Your website's code on GitHub</h2>
+            <p id="gh-status" class="muted">Checking GitHub…</p>
+            <div class="row">
+              <a id="gh-login" class="btn" href="/api/v1/github/login" hidden>Connect GitHub</a>
+              <a id="gh-install" class="btn" href="#" target="_blank" rel="noopener" hidden>Choose repositories</a>
+              <select id="gh-repo" hidden aria-label="Repository for the pull request"></select>
+              <button type="button" id="gh-logout" hidden>Sign out</button>
+            </div>
+            <p class="muted">RankPilot can only see the repositories you choose on GitHub. It never changes your main branch: it opens a pull request that you review and merge.</p>
+            <p id="gh-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="free" class="card" hidden>
+            <h2>Free services: AI, Google results, keyword volumes and backlinks</h2>
+            <p class="muted">Each kind of work has a list of free services. RankPilot starts with the first; when one reaches its free limit, it rests and the next one answers, down to the last. Nothing here needs a card or a paid plan.</p>
+            <div id="free-body"></div>
+            <p id="free-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="checks" class="card" hidden>
+            <h2>Checks: is what RankPilot found and wrote right?</h2>
+            <p class="muted">Every keyword volume is cross-checked with a second Google source and with your Search Console impressions; a sample of search results with a second service; every page with whether the real page was read (not an error or a bot wall); every proposed change against the page (figures on the page, on topic, no keyword stuffing or misleading wording, not repeated on another page, the re-audit's verdict, the length Google shows). A change that fails is never published.</p>
+            <div id="checks-body"></div>
+            <p id="checks-error" class="error" role="alert"></p>
+          </section>
+
+          <section id="loop" class="card" hidden>
+            <h2>Closed loop: improve the site every week, on its own</h2>
+            <p class="muted">Each cycle: find the weakest pages in Search Console, audit and plan them, draft title and description changes, re-audit them, open one pull request, merge it once the preview build passes (if you allow it), then measure the pages in Search Console 4 weeks later and revert any page that got worse. The first pull request installs a small hook in your page code, so it always waits for you to merge it; later ones only change a data file.</p>
+            <div id="loop-body"></div>
+            <p id="loop-error" class="error" role="alert"></p>
+          </section>
     </section>
   </main>
   <script src="app.js"></script>
@@ -285,5 +323,8 @@
   <script src="backlinks.js"></script>
   <script src="keywords.js"></script>
   <script src="checks.js"></script>
+  <script src="shell.js"></script>
+  <script src="home.js"></script>
+  <script src="campaign.js"></script>
 </body>
 </html>

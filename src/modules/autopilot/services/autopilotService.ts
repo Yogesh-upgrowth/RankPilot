@@ -25,7 +25,7 @@ import { STEP_LABELS, STEP_NAMES, type AutopilotBody, type Step, type StepName, 
 export const autopilotDeps = { startSiteAudit, pollMs: 1000, auditTimeoutMs: 15 * 60_000, /** pause before retrying pages that timed out in the audit step */ auditRetryPauseMs: 5000, /** pause before the one retry of a re-audit whose page did not answer */ reauditRetryPauseMs: 20_000 };
 
 /** Told when a run reaches a final state (the closed loop registers here, so this module never imports it). */
-export const autopilotHooks: { onFinished: ((runId: string) => Promise<void>) | null } = { onFinished: null };
+export const autopilotHooks: { onFinished: ((runId: string) => Promise<void>) | null; listeners: ((runId: string) => Promise<void>)[] } = { onFinished: null, listeners: [] };
 
 /** Module 3 sends at most this many recommendations of one page to the model per call (it chunks by itself; we cap what we approve). */
 const AI_RECS_PER_PAGE = 6;
@@ -175,6 +175,7 @@ async function execute(id: string, req: AutopilotBody, lease: Lease, mode: Mode,
     leaseKeeper.drop(AutopilotRun, id);
   }
   if (finished && autopilotHooks.onFinished) await autopilotHooks.onFinished(id).catch((err) => logger.warn({ err: (err as Error).message, autopilotId: id }, 'autopilot finish hook failed'));
+  if (finished) for (const f of autopilotHooks.listeners) await f(id).catch((err) => logger.warn({ err: (err as Error).message, autopilotId: id }, 'autopilot finish listener failed'));
 }
 
 async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: Mode, deadline: number, markFinished: () => void): Promise<void> {
@@ -241,7 +242,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
   try {
     // ---------------------------------------------------------------- 1. sync
     let pagesData: PageMetrics[] = [];
-    if (!redo('sync_gsc')) pagesData = (await gsc.getSnapshot(ids.snapshotId!)).pages as PageMetrics[];
+    if (!redo('sync_gsc')) pagesData = ids.snapshotId ? ((await gsc.getSnapshot(ids.snapshotId)).pages as PageMetrics[]) : [];
     else await begin('sync_gsc');
     if (redo('sync_gsc')) try {
       const snap = await gsc.sync({ siteUrl: req.siteUrl, days: req.days });
@@ -249,14 +250,16 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
       pagesData = (await gsc.getSnapshot(ids.snapshotId)).pages as PageMetrics[];
       await end('sync_gsc', 'done', `Read ${pagesData.length} page${pagesData.length === 1 ? '' : 's'} with search data for the last ${req.days} days (${(snap.totals as any)?.impressions ?? 0} impressions in total).`);
     } catch (e) {
-      await failStep('sync_gsc', e);
+      // chosen pages (a campaign) are worked on even without search figures; a page Google has never shown has none anyway
+      if (req.urls?.length) await end('sync_gsc', 'done', `Search Console could not be read (${msg(e)}), so the chosen pages are audited without search figures.`);
+      else await failStep('sync_gsc', e);
     }
 
     // ---------------------------------------------------------------- 2. rank
     // pages the closed loop is still measuring are left alone, so each change can be judged on its own
     const excluded = new Set((req.excludeUrls ?? []).map(normUrl));
     const candidates = excluded.size ? pagesData.filter((p) => !excluded.has(normUrl(p.url))) : pagesData;
-    const opps = rankOpportunities(candidates, { minImpressions: req.minImpressions, limit: req.top });
+    const opps = req.urls?.length ? chosenPages(req.urls, pagesData) : rankOpportunities(candidates, { minImpressions: req.minImpressions, limit: req.top });
     if (redo('rank_pages')) {
     await begin('rank_pages');
     if (!opps.length) {
@@ -265,7 +268,8 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
       await stopCompleted('done', 'No page qualified, so there was nothing to do.');
     }
     weakPages = opps.map((o, i) => baseWeak(o, i + 1));
-    await end('rank_pages', 'done', `${opps.length} page${opps.length === 1 ? '' : 's'} chosen out of ${candidates.length}, ordered by estimated extra clicks.${excluded.size ? ` ${excluded.size} page${excluded.size === 1 ? ' was' : 's were'} left out because an earlier change is still being measured.` : ''}`);
+    if (req.urls?.length) await end('rank_pages', 'done', `${opps.length} chosen page${opps.length === 1 ? '' : 's'}; ${opps.filter((o) => o.metrics.impressions > 0).length} of them have Search Console figures.`);
+    else await end('rank_pages', 'done', `${opps.length} page${opps.length === 1 ? '' : 's'} chosen out of ${candidates.length}, ordered by estimated extra clicks.${excluded.size ? ` ${excluded.size} page${excluded.size === 1 ? ' was' : 's were'} left out because an earlier change is still being measured.` : ''}`);
     }
 
     // ---------------------------------------------------------------- 3. audit
@@ -372,7 +376,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
       const existing = resume && ids.planId ? await getPlanDoc(ids.planId).catch(() => null) : null;
       if (existing?.report) recs = ((existing.report as ImprovementPlanReport).recommendations ?? []) as Recommendation[];
       else {
-        const { doc } = await createPlan(createPlanBody.parse({ siteAuditId: ids.siteAuditId, gscSnapshotId: ids.snapshotId, regenerate: true }), 'autopilot');
+        const { doc } = await createPlan(createPlanBody.parse({ siteAuditId: ids.siteAuditId, gscSnapshotId: ids.snapshotId ?? undefined, regenerate: true }), 'autopilot');
         ids.planId = String(doc._id);
         await save();
         recs = ((doc.report as ImprovementPlanReport).recommendations ?? []) as Recommendation[];
@@ -465,7 +469,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     if (redo('accept')) {
     await begin('accept');
     // on resume, changes an interrupted run had already accepted are kept
-    const acceptable = draftReport!.pages.map((p) => ({ url: p.pageUrl, changes: p.changes.filter((c) => (c.status === 'proposed' || (resume && c.status === 'accepted')) && !NOT_ACCEPTED.has(c.type) && !c.unconfirmedFacts?.length) })).filter((p) => p.changes.length);
+    const acceptable = draftReport!.pages.map((p) => ({ url: p.pageUrl, changes: p.changes.filter((c) => (c.status === 'proposed' || (resume && c.status === 'accepted')) && !NOT_ACCEPTED.has(c.type) && (!req.changeTypes || req.changeTypes.includes(c.type)) && !c.unconfirmedFacts?.length) })).filter((p) => p.changes.length);
     const rankIn = (u: string) => rankOf.get(normUrl(u)) ?? 99;
     acceptable.sort((a, b) => rankIn(a.url) - rankIn(b.url));
     const accPages = acceptable.slice(0, REAUDIT_MAX_PAGES);
@@ -550,6 +554,28 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
 const isDraftable = (r: Recommendation) => r.scope === 'page' && !r.requiresResearch && !r.developerAction && DRAFTABLE.has(r.category);
 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
+
+/** The pages a person chose, in their order, with Search Console figures where Google has any (zero otherwise). */
+export function chosenPages(urls: string[], pagesData: PageMetrics[]): Opportunity[] {
+  const byUrl = new Map(pagesData.map((p) => [normUrl(p.url), p]));
+  const seen = new Set<string>();
+  const out: Opportunity[] = [];
+  for (const u of urls) {
+    const k = normUrl(u);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const p = byUrl.get(k);
+    out.push({
+      url: p?.url ?? u,
+      kinds: [],
+      estimatedExtraClicks: 0,
+      reasons: [p ? 'Chosen for a campaign.' : 'Chosen for a campaign; Google shows no search figures for it yet.'],
+      metrics: { clicks: p?.clicks ?? 0, impressions: p?.impressions ?? 0, ctr: p?.ctr ?? 0, position: p?.position ?? 0, prev: p?.prev ?? null },
+      topQueries: [...(p?.queries ?? [])].sort((a, b) => b.impressions - a.impressions).slice(0, 5),
+    });
+  }
+  return out;
+}
 
 function baseWeak(o: Opportunity, rank: number): WeakPage {
   const m = o.metrics;

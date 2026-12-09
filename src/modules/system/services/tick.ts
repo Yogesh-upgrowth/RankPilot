@@ -6,6 +6,7 @@ import { recoverInterruptedScans } from '../../search-gaps/services/searchGapSer
 import { recoverInterruptedAudits } from '../../seo-auditor/services/auditService';
 import { progressOpenSites, recoverInterruptedSites } from '../../seo-auditor/services/siteAuditService';
 import { advanceDueCycles, startDueCycles } from '../../seo-loop/services/loopService';
+import { advanceDraftingCampaigns } from '../../campaigns/service';
 import { recoverInterruptedInventories } from '../../url-inventory/services/inventoryService';
 import { SystemState } from '../models';
 import { enqueueSchedules } from './schedules';
@@ -52,6 +53,7 @@ export async function runTick(source: string): Promise<TickResult> {
   await step('inventories', async () => void (r.recovered.inventories = await recoverInterruptedInventories()));
   await step('loop schedule', async () => void (r.cyclesStarted = (await startDueCycles(deadline)).length));
   await step('loop cycles', async () => void (r.cyclesAdvanced = await advanceDueCycles(deadline)));
+  await step('campaigns', async () => void (await advanceDraftingCampaigns()));
   // scheduled work goes through the durable job queue; the loop above always comes first
   await step('schedules', async () => void (r.scheduled = await enqueueSchedules()));
   if (hasTime(deadline, 30_000)) await step('jobs', async () => void (r.jobs = await drainJobs({ deadline })));

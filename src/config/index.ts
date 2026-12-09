@@ -173,6 +173,10 @@ const schema = z.object({
   GOOGLE_REFRESH_TOKEN: z.string().optional(),
   /** Optional key for encrypting the Search Console refresh token stored in the database (default: derived from GOOGLE_CLIENT_SECRET). */
   GSC_ENCRYPTION_KEY: z.string().optional(),
+  /** Ask Search Console for the write scope (webmasters) at the next connect, so campaigns can resubmit the sitemaps. */
+  SEARCH_CONSOLE_WRITE: bool(false),
+  /** IndexNow key (the same text as the key file on the website); campaigns tell Bing, Yandex and others about changed pages. */
+  INDEXNOW_KEY: z.string().trim().regex(/^[A-Za-z0-9-]{8,128}$/).optional(),
   // GitHub App (sign in with GitHub, repo access chosen by the user, pull requests opened as the app)
   GITHUB_APP_ID: z.string().optional(),
   GITHUB_APP_SLUG: z.string().optional(),
@@ -391,6 +395,8 @@ function load() {
       dailyInspections: Math.min(2000, Math.max(0, e.INVENTORY_DAILY_INSPECTIONS)),
       maxNewPages: Math.min(25, Math.max(0, e.OPPORTUNITY_MAX_NEW_PAGES)),
       homzFeedBase: e.HOMZ_FEED_BASE.replace(/\/$/, ''),
+      searchConsoleWrite: e.SEARCH_CONSOLE_WRITE,
+      indexNowKey: e.INDEXNOW_KEY || undefined,
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,

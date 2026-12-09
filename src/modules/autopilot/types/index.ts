@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHANGE_TYPES } from '../../page-draft-generator/types';
 
 export const autopilotBody = z.object({
   /** a Search Console property exactly as listed, e.g. "sc-domain:example.com" or "https://www.example.com/" */
@@ -12,6 +13,12 @@ export const autopilotBody = z.object({
   excludeUrls: z.array(z.string().trim().min(1).max(2000)).max(1000).optional(),
   /** the closed-loop cycle this run belongs to, if any */
   cycleId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  /** work on exactly these pages instead of picking them from Search Console (a campaign's chosen pages) */
+  urls: z.array(z.string().trim().url().max(2000)).min(1).max(50).optional(),
+  /** accept only these kinds of drafted change; the rest stay for a person (a campaign's switches) */
+  changeTypes: z.array(z.enum(CHANGE_TYPES)).min(1).optional(),
+  /** the campaign this run belongs to, if any */
+  campaignId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 });
 export type AutopilotBody = z.infer<typeof autopilotBody>;
 
