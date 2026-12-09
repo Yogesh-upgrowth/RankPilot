@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { AppError, NotFoundError } from '../../../shared/errors';
 import type { PageMetrics } from '../../search-console/engine/opportunities';
 import { getSnapshot } from '../../search-console/services/gscService';
+import { benchmarkForPlan } from '../../competitor-benchmark/services/benchmarkService';
+import { competitorContext } from '../engine/competitors';
 import { buildImprovementPlan } from '../engine/planner';
 import { ImprovementPlan, type LeanDoc } from '../models';
 import { planToMarkdown } from '../report/markdown';
@@ -33,6 +35,7 @@ export function serializePlan(doc: LeanDoc, filter: RecFilter = {}, includeRepor
     domain: doc.domain,
     auditId: doc.auditId ?? null,
     siteAuditId: doc.siteAuditId ?? null,
+    competitorBenchmarkId: doc.competitorBenchmarkId ?? null,
     knowledgeBaseVersion: doc.knowledgeBaseVersion ?? null,
     engineVersion: doc.engineVersion,
     promptVersion: doc.promptVersion ?? null,
@@ -47,16 +50,21 @@ export function serializePlan(doc: LeanDoc, filter: RecFilter = {}, includeRepor
 }
 
 /**
- * Builds and stores an improvement plan from a completed audit. If a plan for the same audit already exists it is returned
- * unchanged (no second model call, no duplicate), unless `regenerate` is set, in which case a new plan is added and the old one
- * is kept. The audit itself is only read.
+ * Builds and stores an improvement plan from a completed audit. If a plan for the same audit, built from the same Search Console
+ * snapshot and the same competitor analysis (or neither), already exists it is returned unchanged (no second model call, no
+ * duplicate), unless `regenerate` is set, in which case a new plan is added and the old one is kept. The audit itself is only read.
  */
 export async function createPlan(body: CreatePlanBody, actor = 'anonymous'): Promise<{ doc: LeanDoc; reused: boolean }> {
   const key = body.auditId ? { auditId: body.auditId } : { siteAuditId: body.siteAuditId };
+  // checked before reuse, so a plan is never returned for an analysis of another audit or one still running
+  const benchmark = body.competitorBenchmarkId ? await benchmarkForPlan(body.competitorBenchmarkId, body.auditId ?? null, body.siteAuditId ?? null) : null;
   if (!body.regenerate) {
-    const existing = (await ImprovementPlan.findOne({ ...key, status: 'completed', ...(body.gscSnapshotId ? { gscSnapshotId: body.gscSnapshotId } : {}) }).sort({ createdAt: -1 }).lean()) as LeanDoc | null;
+    // null also matches plans stored before the field existed, which were built without one
+    const existing = (await ImprovementPlan.findOne({ ...key, status: 'completed', gscSnapshotId: body.gscSnapshotId ?? null, competitorBenchmarkId: body.competitorBenchmarkId ?? null }).sort({ createdAt: -1 }).lean()) as LeanDoc | null;
     if (existing) return { doc: existing, reused: true };
   }
+  const competitors = competitorContext(benchmark);
+  const competitorNote = benchmark && !competitors ? `The competitor analysis was not used: it ${benchmark.status === 'skipped' ? 'was skipped' : benchmark.status === 'failed' ? 'failed' : `is ${benchmark.status}`}${benchmark.error?.message ? ` (${benchmark.error.message})` : benchmark.notes[0] ? ` (${benchmark.notes[0]})` : ''}.` : null;
   let searchConsole: { pages: PageMetrics[]; days: number | null } | undefined;
   if (body.gscSnapshotId) {
     const snap = await getSnapshot(body.gscSnapshotId);
@@ -71,7 +79,13 @@ export async function createPlan(body: CreatePlanBody, actor = 'anonymous'): Pro
     userContext: body.userContext,
     options: body.options,
     searchConsole,
+    competitors,
+    competitorNote,
   });
+  if (benchmark) {
+    const source = competitors ? (competitors.pages.find((b) => b.serp)?.serp?.provider ?? 'user_urls') : null;
+    report.competitors = { benchmarkId: benchmark.id, status: benchmark.status, source, market: benchmark.market ?? null, used: !!competitors, note: competitors ? 'Competitor-backed recommendations carry evidence.competitors.' : (competitorNote ?? 'Not used.') };
+  }
   if (loaded.skipped.length) report.notes.push(`${loaded.skipped.length} audited page${loaded.skipped.length === 1 ? ' was' : 's were'} left out (${loaded.skipped.slice(0, 3).map((s) => `${s.url}: ${s.reason}`).join('; ')}).`);
   const doc = await ImprovementPlan.create({
     mode: loaded.mode,
@@ -79,6 +93,7 @@ export async function createPlan(body: CreatePlanBody, actor = 'anonymous'): Pro
     auditId: loaded.auditId,
     siteAuditId: loaded.siteAuditId,
     gscSnapshotId: body.gscSnapshotId ?? null,
+    competitorBenchmarkId: body.competitorBenchmarkId ?? null,
     url: loaded.pages[0]!.url,
     domain: report.domain,
     knowledgeBaseVersion: loaded.knowledgeBaseVersion,

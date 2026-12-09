@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStep, findDuplicates, isGithubLogin, mergeLogins, planSetup, vercelApi, type EnvVar, type Project } from '../../../scripts/ops/vercel-setup';
+import { checkDataForSeo, describeStep, findDuplicates, isGithubLogin, mergeLogins, planSetup, vercelApi, type EnvVar, type Project } from '../../../scripts/ops/vercel-setup';
 
 const env = (key: string, type: string, target = ['production', 'preview']): EnvVar => ({ id: `id-${key}`, key, type, target });
 
@@ -42,6 +42,17 @@ describe('Vercel setup plan', () => {
     expect(planSetup({ envs: [flagged, env('PUBLIC_BASE_URL', 'encrypted')], website: null, duplicates: [], replaceGroqKey: false })).toEqual([
       { kind: 'make_sensitive', key: 'THIRD_PARTY_TOKEN', id: 'id-THIRD_PARTY_TOKEN', target: ['production', 'preview'] },
     ]);
+  });
+  it('saves DataForSEO credentials as Sensitive instead of re-saving the old ones', async () => {
+    const withDfs = [env('DATAFORSEO_PASSWORD', 'encrypted'), env('DATAFORSEO_USERNAME', 'encrypted')];
+    expect(planSetup({ envs: withDfs, website: null, duplicates: [], replaceGroqKey: false, saveDataForSeo: true })).toEqual([{ kind: 'dataforseo' }]);
+    expect(planSetup({ envs: withDfs, website: null, duplicates: [], replaceGroqKey: false }).map((s) => (s.kind === 'make_sensitive' ? s.key : s.kind))).toEqual(['DATAFORSEO_PASSWORD']);
+    expect(describeStep({ kind: 'dataforseo' })).toMatch(/DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD \(Sensitive\)/);
+    const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    expect(await checkDataForSeo('a', 'b', answer(200, { status_code: 20000 }))).toBe(true);
+    expect(await checkDataForSeo('a', 'b', answer(401, {}))).toBe(false);
+    expect(await checkDataForSeo('a', 'b', answer(200, { status_code: 40100 }))).toBe(false);
+    expect(await checkDataForSeo('a', 'b', (async () => { throw new Error('offline'); }) as unknown as typeof fetch)).toBeNull();
   });
   it('adds sign-in logins without dropping anyone already allowed', () => {
     expect(planSetup({ envs: [], website: null, duplicates: [], replaceGroqKey: false, allowLogins: ['New-Mate'] })).toEqual([{ kind: 'allow_logins', logins: ['New-Mate'] }]);

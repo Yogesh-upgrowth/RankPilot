@@ -71,7 +71,7 @@ export async function pingIndexNow(urls: string[]): Promise<StepResult> {
     const r = await notifyDeps.fetch('https://api.indexnow.org/indexnow', {
       method: 'POST',
       headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ host, key, keyLocation: `https://${host}/${key}.txt`, urlList: list.slice(0, 10_000) }),
+      body: JSON.stringify({ host, key, keyLocation: `https://${host}${config.discovery.indexNowKeyPath}`, urlList: list.slice(0, 10_000) }),
     }).catch((e: Error) => ({ ok: false, status: 0, statusText: e.message }) as Response);
     if (r.ok) {
       ok += list.length;

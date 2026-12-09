@@ -82,16 +82,18 @@
 
   // ------------------------------------------------------------ sections
   var VIEWS = ['home', 'campaigns', 'approvals', 'pages', 'research', 'settings'];
-  var routeWaiters = [];
+  var routeWaiters = [], lastRoute = null;
   function route() {
     var raw = (location.hash || '#home').slice(1), parts = raw.split('/');
     var view = parts[0] === 'campaign' ? 'campaigns' : parts[0];
     if (VIEWS.indexOf(view) < 0) view = 'home';
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== view; });
     document.querySelectorAll('.mainnav a').forEach(function (a) { if (a.getAttribute('data-view') === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    lastRoute = [view, parts];
     routeWaiters.forEach(function (f) { try { f(view, parts); } catch (e) { /* ignore */ } });
   }
-  function onRoute(f) { routeWaiters.push(f); }
+  // a screen whose script loads after the first route still learns which section is open
+  function onRoute(f) { routeWaiters.push(f); if (lastRoute) { try { f(lastRoute[0], lastRoute[1]); } catch (e) { /* ignore */ } } }
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; window.scrollTo(0, 0); }
   window.addEventListener('hashchange', function () { route(); window.scrollTo(0, 0); });
 
@@ -122,7 +124,5 @@
     if (v && VIEWS.indexOf(id) < 0) { e.preventDefault(); go('#' + v.getAttribute('data-view')); setTimeout(function () { el.scrollIntoView({ block: 'start' }); }, 50); }
   });
   route();
-  // the screens register after this script; tell them which section is open once they have
-  setTimeout(route, 0);
   start();
 })();

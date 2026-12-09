@@ -177,6 +177,8 @@ const schema = z.object({
   SEARCH_CONSOLE_WRITE: bool(false),
   /** IndexNow key (the same text as the key file on the website); campaigns tell Bing, Yandex and others about changed pages. */
   INDEXNOW_KEY: z.string().trim().regex(/^[A-Za-z0-9-]{8,128}$/).optional(),
+  /** where the website serves the key (homzrealtor.com serves it at /indexnow-key.txt; the usual place is /<key>.txt) */
+  INDEXNOW_KEY_PATH: z.string().trim().regex(/^\/[A-Za-z0-9._/-]{1,200}$/).default('/indexnow-key.txt'),
   // GitHub App (sign in with GitHub, repo access chosen by the user, pull requests opened as the app)
   GITHUB_APP_ID: z.string().optional(),
   GITHUB_APP_SLUG: z.string().optional(),
@@ -194,6 +196,36 @@ const schema = z.object({
   RESEARCH_CACHE_TTL_DAYS_SERP: int(7),
   RESEARCH_FETCH_COMPETITOR_PAGES: bool(false),
   RESEARCH_MAX_COMPETITOR_PAGES: int(10),
+
+  // --- Competitor analysis in /analyze (src/modules/competitor-benchmark) ---
+  /**
+   * Where the Google results come from. auto = DataForSEO if SEO_RESEARCH_PROVIDER=dataforseo (someone chose to pay),
+   * otherwise the free search chain (SERP_CHAIN: Serper, SerpAPI, SearXNG; never Brave), otherwise DataForSEO if its
+   * login is set. dataforseo / free force one; off = only pasted URLs. Never mock data.
+   */
+  COMPETITOR_SERP_PROVIDER: z.enum(['auto', 'dataforseo', 'free', 'off']).default('auto'),
+  COMPETITOR_COUNTRY: z.string().default('IN'),
+  COMPETITOR_LANGUAGE: z.string().default('en'),
+  /** DataForSEO location_name override, e.g. "Pune,Maharashtra,India" (default: the country's name) */
+  COMPETITOR_LOCATION: z.string().optional(),
+  COMPETITOR_TOP_N: int(5),
+  COMPETITOR_SERP_DEPTH: int(10),
+  COMPETITOR_ONE_PER_DOMAIN: bool(true),
+  COMPETITOR_MAX_USER_URLS: int(5),
+  COMPETITOR_MAX_PAGES: int(10),
+  COMPETITOR_FETCH_TIMEOUT_MS: int(12000),
+  COMPETITOR_FETCH_CONCURRENCY: int(3),
+  /** time allowed for fetching one audited page's competitors before the rest are compared on their Google snippet */
+  COMPETITOR_PAGE_BUDGET_MS: int(60000),
+  /** paid fallback for portals that block plain fetches (needs FIRECRAWL_API_KEY and ENABLE_FIRECRAWL_FALLBACK) */
+  COMPETITOR_USE_FIRECRAWL: bool(false),
+  COMPETITOR_PAGE_CACHE_HOURS: int(72),
+  COMPETITOR_REUSE_HOURS: int(24),
+  /** share of the competitor pages read that must cover a topic for it to count as "most top pages" */
+  COMPETITOR_GAP_MAJORITY: float(0.6),
+  COMPETITOR_GAP_MIN_PAGES: int(2),
+  /** our word count below this share of the competitors' median is reported as a depth gap */
+  COMPETITOR_DEPTH_RATIO: float(0.5),
 
   // --- Backlinks (free sources) ---
   /** Bing Webmaster Tools API key (Settings > API access): who links to our verified site. Free. */
@@ -397,6 +429,7 @@ function load() {
       homzFeedBase: e.HOMZ_FEED_BASE.replace(/\/$/, ''),
       searchConsoleWrite: e.SEARCH_CONSOLE_WRITE,
       indexNowKey: e.INDEXNOW_KEY || undefined,
+      indexNowKeyPath: e.INDEXNOW_KEY_PATH,
     },
     research: {
       provider: e.SEO_RESEARCH_PROVIDER,
@@ -446,6 +479,24 @@ function load() {
         refreshToken: e.GOOGLE_REFRESH_TOKEN || undefined,
         encryptionKey: e.GSC_ENCRYPTION_KEY || undefined,
       },
+    },
+    competitors: {
+      serpProvider: e.COMPETITOR_SERP_PROVIDER,
+      market: { country: e.COMPETITOR_COUNTRY.toUpperCase(), language: e.COMPETITOR_LANGUAGE.toLowerCase(), location: e.COMPETITOR_LOCATION?.trim() || null },
+      topN: Math.max(1, Math.min(10, e.COMPETITOR_TOP_N)),
+      serpDepth: Math.max(10, Math.min(30, e.COMPETITOR_SERP_DEPTH)),
+      onePerDomain: e.COMPETITOR_ONE_PER_DOMAIN,
+      maxUserUrls: Math.max(0, Math.min(10, e.COMPETITOR_MAX_USER_URLS)),
+      maxPages: Math.max(1, Math.min(10, e.COMPETITOR_MAX_PAGES)),
+      fetchTimeoutMs: Math.max(3000, Math.min(30000, e.COMPETITOR_FETCH_TIMEOUT_MS)),
+      fetchConcurrency: Math.max(1, Math.min(6, e.COMPETITOR_FETCH_CONCURRENCY)),
+      pageBudgetMs: Math.max(15000, Math.min(150000, e.COMPETITOR_PAGE_BUDGET_MS)),
+      useFirecrawl: e.COMPETITOR_USE_FIRECRAWL,
+      pageCacheHours: e.COMPETITOR_PAGE_CACHE_HOURS,
+      reuseHours: e.COMPETITOR_REUSE_HOURS,
+      gapMajority: Math.max(0.3, Math.min(1, e.COMPETITOR_GAP_MAJORITY)),
+      gapMinPages: Math.max(1, Math.min(5, e.COMPETITOR_GAP_MIN_PAGES)),
+      depthRatio: Math.max(0.1, Math.min(0.9, e.COMPETITOR_DEPTH_RATIO)),
     },
     ai: {
       chainBrain: e.AI_CHAIN_BRAIN,

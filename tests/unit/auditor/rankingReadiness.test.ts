@@ -12,10 +12,10 @@ describe('ranking drivers', () => {
     const by = (id: string) => r.drivers.find((d) => d.id === id)!;
     expect(r.totalCount).toBe(10);
     expect(by('indexability').status).toBe('assessed');
-    for (const id of ['competitors', 'authority', 'search_console']) {
-      expect(by(id).status).toBe('not_assessed');
-      expect(by(id).whatItTakes).toMatch(/Not built yet/);
-    }
+    for (const id of ['competitors', 'authority', 'search_console']) expect(by(id).status).toBe('not_assessed');
+    expect(by('authority').whatItTakes).toMatch(/Not built yet/);
+    expect(by('competitors').whatItTakes).toMatch(/competitor analysis/);
+    expect(by('search_console').whatItTakes).toMatch(/Connect Google Search Console/);
     expect(by('content_quality').status).not.toBe('assessed');
     expect(by('content_quality').whatItTakes).toMatch(/AI/);
     expect(by('page_experience').whatItTakes).toMatch(/PAGESPEED_API_KEY/);

@@ -24,7 +24,9 @@ import { services as scraperServices } from '../scraper/services/container';
 import type { ExtractedPage } from '../scraper/types';
 import { latestSnapshot } from '../search-console/services/gscService';
 import { normUrl } from '../seo-improvement-strategist/engine/searchConsole';
-import { createProviders } from '../seo-research/providers/factory';
+import { competitorSerpStatus, createCompetitorSerp } from '../competitor-benchmark/services/serpSource';
+import { UsageTracker } from '../seo-research/providers/instrument';
+import { MongoCacheStore } from '../seo-research/models';
 import type { SerpProvider } from '../seo-research/providers/interfaces';
 import { InventoryPage, InventorySite } from '../url-inventory/models';
 import { summarize } from '../url-inventory/services/siteInventoryService';
@@ -37,7 +39,11 @@ export const MAX_CAMPAIGN_PAGES = 1000;
 
 export const campaignDeps = {
   scrape: async (url: string): Promise<ExtractedPage> => (await scraperServices.scrape.scrape(url, { timeoutMs: 25_000, minWords: 30 })).page,
-  serp: (domain: string): SerpProvider | undefined => createProviders({ targetDomain: domain, competitors: [], seeds: [], useSearchConsole: false }).serp,
+  /**
+   * Real Google results only, from the same source as the competitor analysis (the free search chain, or DataForSEO if
+   * chosen). Never the research module's sample provider: without a service, step 2 says so instead of showing results.
+   */
+  serp: (_domain: string): SerpProvider | undefined => createCompetitorSerp({ tracker: new UsageTracker(), cache: new MongoCacheStore(), maxSerpRequests: 10 }) ?? undefined,
   /** searches checked in step 2 (the free Google-results allowance is small) */
   maxSearches: 5,
   /** competitor pages read and compared with ours */
@@ -358,7 +364,7 @@ export async function runCompetitors(id: string) {
     .slice(0, campaignDeps.maxSearches);
   const serp = campaignDeps.serp(ours);
   const searches: Search[] = [];
-  if (!serp) notes.push('No Google-results service is set up yet, so the top 10 could not be checked. Add a free Serper or SerpApi key (handoff task 7) and set SEO_RESEARCH_PROVIDER=free.');
+  if (!serp) notes.push(`The top 10 could not be checked: ${competitorSerpStatus().reason ?? 'no Google results service is set up.'}`);
   for (const p of pages) {
     const q = mainQuery(p.url, p.s?.queries);
     const gscQ = p.s?.queries?.find((x) => x.query === q.query);

@@ -137,6 +137,10 @@ export interface SerpResearchResult {
   serpFeatures: string[];
   source: ProviderName;
   retrievedAt: string;
+  /** a Google URL that reproduces this result page (DataForSEO check_url), when the provider returns one */
+  checkUrl?: string | null;
+  /** what the provider itself charged for this request in USD, when it reports it (null = not reported) */
+  costUsd?: number | null;
 }
 
 export interface SerpAnalysis {

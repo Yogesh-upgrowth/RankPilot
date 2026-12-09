@@ -17,6 +17,8 @@ export type Draft = Omit<Recommendation, 'id' | 'status' | 'priority' | 'priorit
     ruleStatus: 'failed' | 'warning' | 'opportunity';
     pages?: number;
     blocksIndexing?: boolean;
+    /** a priority set from other evidence (the competitor comparison), with its reason; never critical */
+    priorityOverride?: { priority: Exclude<Priority, 'critical'>; reason: string };
   };
 
 const SEVERITY_POINTS = { critical: 4, high: 3, medium: 2, low: 1, informational: 0.3 } as const;

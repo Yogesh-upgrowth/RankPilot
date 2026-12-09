@@ -142,11 +142,15 @@ soon whether Google has them.
 
 ## 6. IndexNow key (Phase E: Bing, Yandex and others)
 
-- [ ] Make a key: `openssl rand -hex 16`.
-- [ ] In the **HomzRealtor** repo, add `public/<key>.txt` whose only content is the key, and deploy. It must open at
-  `https://www.homzrealtor.com/<key>.txt`.
-- [ ] RankPilot env: `INDEXNOW_KEY` = the key (not a secret: anyone can read the key file). Step 5 of a campaign then
-  sends the changed pages to IndexNow; until it is set, that step says it was skipped.
+The website already serves the key itself (`app/indexnow-key.txt/route.ts` in HomzRealtor) and pings IndexNow when
+pages are revalidated, once the key is set. No file to add.
+
+- [ ] Make a key: `openssl rand -hex 16` (or reuse the one already saved in RankPilot, if you still have it).
+- [ ] **homz-realtor** Vercel project: `INDEXNOW_KEY` = the key, then redeploy. Done when
+  `https://www.homzrealtor.com/indexnow-key.txt` shows the key (it is 404 until then).
+- [ ] RankPilot env: `INDEXNOW_KEY` = **the same** key (not a secret: anyone can read it at that address). Step 5 of a
+  campaign then sends the changed pages to IndexNow with that address as the key location
+  (`INDEXNOW_KEY_PATH`, default `/indexnow-key.txt`). Until both are set, that step says it was skipped or refused.
 - [ ] Optional: add homzrealtor.com to **Bing Webmaster Tools** (it can import from Search Console), to see Bing's own
   reports.
 
