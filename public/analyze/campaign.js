@@ -233,10 +233,15 @@
       busy(run, 'Checking…', api('/api/v1/campaigns/' + camp.id + '/competitors', 'POST', {})).then(function (x) { camp = x; stepCompetitors(); }).catch(function (e) { clear(out).appendChild(err(e)); });
     });
     var out = h('div');
+    var deep = h('button', { type: 'button', class: 'btn2' }, c && c.deep ? 'Look deeper again' : 'Look deeper (top 50)');
+    deep.addEventListener('click', function () {
+      clear(out).appendChild(h('p', { class: 'muted', role: 'status', text: 'Saving the top 50 results, reading the best 20 pages and comparing them with yours. This takes up to two minutes…' }));
+      busy(deep, 'Working…', api('/api/v1/campaigns/' + camp.id + '/deep-check', 'POST', {})).then(function (x) { camp = x; stepCompetitors(); }).catch(function (e) { clear(out).appendChild(err(e)); });
+    });
     if (!c) {
       body.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Who ranks #1 for these pages?' }),
         h('p', { class: 'note', text: 'RankPilot takes the main search of your ' + Math.min(5, camp.pages) + ' most-viewed pages in this campaign (from Search Console, or from the page address), checks Google India\'s top 10 for each, reads the best competitor pages and yours, and lists what they have that yours do not. It uses the free search services set up in Settings.' }),
-        locked ? null : run));
+        locked ? null : h('div', { class: 'row' }, run, ' ', deep)));
       body.appendChild(out);
       if (RP.autoCompetitors === camp.id && !locked) { RP.autoCompetitors = null; run.click(); }
       body.appendChild(nextFoot());
@@ -309,6 +314,18 @@
       g.sites.forEach(function (s) { gp.appendChild(h('div', { class: 'quota' }, h('div', { class: 'qt' }, h('span', { text: s.domain }), h('span', { text: s.authority == null ? '' : 'standing ' + s.authority })), h('span', { class: 'note', text: 'Links to ' + s.linksTo.join(', ') }))); });
     }
     side.appendChild(gp);
+    // the deeper look: top 50 saved, top pages read, what the winners share
+    var d = c.deep, dp = h('div', { class: 'panel' }, h('h2', { text: 'The top 50, saved' }));
+    if (!d) dp.appendChild(h('p', { class: 'note', text: 'Saves what Google shows for the first search (up to 50 results, with the date), reads the best 20 pages and shows what they have in common.' }));
+    else {
+      dp.appendChild(h('p', { class: 'note', style: 'margin-top:-4px', text: RP.plural(d.returned, 'result') + ' saved (asked for ' + d.requested + '); read ' + d.read + ' of ' + d.tried + ' pages.' + (d.note ? ' ' + d.note : '') }));
+      var pr = d.profile || {};
+      [['Typical length', num(pr.medianWords) + ' words'], ['Have a FAQ', pr.shareWithFaq + '%'], ['Have a table', pr.shareWithTables + '%'], ['Have breadcrumbs', pr.shareWithBreadcrumb + '%'], ['Show reviews', pr.shareWithReviews + '%'], ['Typical headings (H2)', String(pr.medianHeadings)], ['Typical images', String(pr.medianImages)]].forEach(function (x) {
+        dp.appendChild(h('div', { class: 'share' }, h('span', { text: x[0] }), h('span', { class: 'note', style: 'text-align:right', text: x[1] })));
+      });
+    }
+    if (!locked) dp.appendChild(h('div', { style: 'margin-top:10px' }, deep));
+    side.appendChild(dp);
     if (!locked) side.appendChild(h('div', null, run));
     body.appendChild(nextFoot());
     function nextFoot() {

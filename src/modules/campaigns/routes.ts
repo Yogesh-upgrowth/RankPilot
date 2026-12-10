@@ -10,6 +10,7 @@ import {
   candidates,
   categories,
   createCampaign,
+  deepCheck,
   deleteCampaign,
   getCampaign,
   home,
@@ -77,6 +78,7 @@ campaignsRouter.get('/:id', validate(oid, 'params'), asyncHandler(async (req, re
 campaignsRouter.patch('/:id', validate(oid, 'params'), validate(updateBody), asyncHandler(async (req, res) => res.json(await updateCampaign(req.params.id!, req.body))));
 campaignsRouter.delete('/:id', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await deleteCampaign(req.params.id!))));
 campaignsRouter.post('/:id/competitors', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await runCompetitors(req.params.id!))));
+campaignsRouter.post('/:id/deep-check', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await deepCheck(req.params.id!))));
 campaignsRouter.post('/:id/drafts', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await startDrafts(req.params.id!))));
 campaignsRouter.get('/:id/review', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await reviewCampaign(req.params.id!))));
 // publishing opens pull requests in the person's repository: it needs their GitHub sign-in and an installation they own

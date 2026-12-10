@@ -32,6 +32,8 @@ import { InventoryPage, InventorySite } from '../url-inventory/models';
 import { summarize } from '../url-inventory/services/siteInventoryService';
 import { verifyHandoff } from '../verification/service';
 import { batchSize, compare, featuresOf, mainQuery, pageName, pathOf, statusOf, templateLabel, topShare, type Idea, type PageFeatures, type PageStatus } from './engine';
+import { analyzeSnapshot, crawlSnapshot } from '../serp-snapshots/pages';
+import { captureSnapshot } from '../serp-snapshots/service';
 import { Campaign, type LeanDoc } from './models';
 import { pingIndexNow, resubmitSitemaps, type StepResult } from './notify';
 
@@ -726,3 +728,53 @@ export function stageLine(c: ReturnType<typeof serialize>): string {
 }
 
 export { config };
+
+// ------------------------------------------------------------------ step 2, deeper: the top 50 saved and the top pages read
+
+/**
+ * A deeper look at one search: saves what Google shows for it (up to the top 50, kept with the date), reads the best
+ * pages from different sites, compares them with the campaign's page and replaces step 2's ideas with the result.
+ * It uses one Google search. The search is the main one already checked in step 2, or the first page's main query.
+ */
+export async function deepCheck(id: string) {
+  const c = await load(id);
+  if (['drafting', 'review', 'published'].includes(c.stage)) throw new AppError(409, 'CAMPAIGN_LOCKED', 'This campaign is past this step.');
+  const ours = hostOf(c.siteUrl);
+  const prior = (c.competitors?.searches ?? []) as { page: string; query: string; queryFrom: 'search_console' | 'address' }[];
+  const page = prior[0]?.page ?? (c.urls as string[])[0];
+  let query = prior[0]?.query;
+  let queryFrom: 'search_console' | 'address' = prior[0]?.queryFrom ?? 'address';
+  if (!page) throw new AppError(400, 'NO_PAGES', 'This campaign has no pages.');
+  if (!query) {
+    const snap = await snapshotIndex(c.siteUrl);
+    const m = mainQuery(page, snap.byUrl.get(normUrl(page))?.queries);
+    query = m.query;
+    queryFrom = m.from;
+  }
+  const saved = await captureSnapshot({ keyword: query, depth: 50, domain: ours });
+  const crawl = await crawlSnapshot(saved.id, { top: 20 });
+  const analysis = await analyzeSnapshot(saved.id, page);
+  const results = (saved.results as { position: number; title: string; url: string; domain: string }[]).map((r) => ({ position: r.position, title: r.title, url: r.url, domain: r.domain.replace(/^www\./, '') }));
+  const notes = [...((c.competitors?.notes ?? []) as string[])];
+  if (saved.note) notes.push(saved.note);
+  if (analysis.usNote) notes.push(analysis.usNote);
+  if (crawl.failed.length) notes.push(`${crawl.failed.length} of the ${crawl.tried} top pages could not be read (blocked or empty); the comparison uses the other ${crawl.read}.`);
+  const search: Search = { page, query, queryFrom, ourPosition: saved.ownRank?.position ?? null, ourPositionFrom: saved.ownRank?.position ? 'results' : null, results: results.slice(0, 50), engine: 'google', error: null };
+  const searches: Search[] = prior.length ? [search, ...((c.competitors.searches as Search[]).slice(1))] : [search];
+  const competitors = {
+    ...(c.competitors ?? { gap: null, read: [], pagesChecked: 1 }),
+    at: new Date(campaignDeps.now()).toISOString(),
+    searches,
+    share: topShare(searches, ours),
+    ideas: analysis.ideas,
+    example: analysis.example,
+    read: [...(crawl.failed.map((f) => ({ url: f.url, ok: false, note: f.note }))), { url: page, ok: !analysis.usNote, note: analysis.usNote }],
+    notes,
+    pagesChecked: Math.max(1, searches.length),
+    deep: { snapshotId: saved.id, requested: saved.requested, returned: saved.returned, tried: crawl.tried, read: crawl.read, profile: analysis.profile, note: saved.note },
+  };
+  const fixes = { ...DEFAULT_FIXES, ...(c.fixes ?? {}) };
+  for (const i of analysis.ideas) if (i.on) fixes[i.changeType] = true;
+  await Campaign.updateOne({ _id: c._id }, { $set: { competitors, fixes, stage: c.stage === 'pages' ? 'competitors' : c.stage } });
+  return serialize(await load(id));
+}
