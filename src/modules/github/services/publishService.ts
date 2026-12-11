@@ -101,6 +101,10 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   const titleSuffix = layout ? titleTemplateSuffix(await readFile(i.installationId, repoInfo.fullName, layout, base).catch(() => '')) : null;
   const touchedKeys = new Set<string>();
   let overridesUsed = false;
+  /** the repository looks right for this site when at least one of the pages has a route file in it */
+  const repoLooksRight = usable.some(({ page }) => locatePages(paths, page.pageUrl).length > 0);
+  const UNWIRED = `Saved in ${DATA_PATH}, but no route file for this page was found, so a developer has to connect it (see "Needs connecting" below).`;
+  const unwiredIds = new Set<string>();
 
   const pages: HandoffOutcome['pages'] = [];
   const usage = { ran: false, provider: null as string | null, model: null as string | null, inputTokens: 0, outputTokens: 0 };
@@ -135,6 +139,20 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
       if (applied) { overridesUsed = true; if (next !== src) overlay.set(cand.file, next); }
     } else if (overridable.length && dataProblem) {
       for (const c of overridable) whyNot.set(c.changeId, dataProblem);
+    } else if (overridable.length && !cand && repoLooksRight) {
+      // no route file for this page, but the repository is the right one: keep the changes in the data file so the pull request
+      // carries them, and say plainly that nothing shows on the page until a developer connects the route
+      const key = pathKey(page.pageUrl);
+      for (const c of overridable) {
+        const err = addChange(data, key, asInput(c), { titleSuffix });
+        if (err) whyNot.set(c.changeId, err);
+        else {
+          done.set(c.changeId, { changeId: c.changeId, status: 'applied', file: DATA_PATH, reason: UNWIRED });
+          unwiredIds.add(c.changeId);
+          overridesUsed = true;
+          touchedKeys.add(key);
+        }
+      }
     }
 
     // everything overrides mode did not handle goes to the AI editor, which only makes exact literal edits
@@ -194,6 +212,13 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
       '- A new description that only adds to the current one keeps the generated part live and appends the extra words; a full replacement is static.',
       '',
     ] : []),
+    ...(unwiredIds.size
+      ? [
+          '### Needs connecting',
+          `- ${unwiredIds.size} change${unwiredIds.size === 1 ? ' is' : 's are'} saved in \`${DATA_PATH}\` for pages whose route file RankPilot could not find (marked above). They do nothing on the site until a developer wraps those routes the same way as the others.`,
+          '',
+        ]
+      : []),
     '### Before you merge',
     '- Run the build and open the preview of each page listed above; check the title, description and any inserted text.',
     '- Check any figure (pin codes, prices, distances) against a source. Text with a price, a listing count, a RERA number or status, a distance, a return or a possession date is only in an automatic pull request after a person approved it in the RankPilot approval inbox.',
