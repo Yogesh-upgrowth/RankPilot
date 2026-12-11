@@ -265,3 +265,32 @@ export function topShare(searches: { results: { position: number; domain: string
 export function batchSize(useAi: boolean, aiMaxPages: number): number {
   return useAi ? aiMaxPages : 20;
 }
+
+// ------------------------------------------------------------------ wording guidance for the drafts
+
+export interface BriefInput {
+  query: string;
+  ourPosition: number | null;
+  /** titles of the top results, ours already left out */
+  titles: string[];
+  ideas: { signal: string; on: boolean }[];
+  profile?: { pages: number; medianWords: number; shareWithFaq: number; shareWithTables: number } | null;
+}
+
+const BRIEF_MAX = 3800;
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 160);
+
+/**
+ * What Google shows for a page's main search, as guidance on WORDING and COVERAGE for the drafts: the search, where we rank,
+ * the titles of the top results and what the winning pages usually include. It carries no figures to reuse. The drafting
+ * step treats it as untrusted and never takes a fact from it.
+ */
+export function buildBrief(i: BriefInput): string {
+  const lines = [`Search people use: "${oneLine(i.query)}"`, `Where this site ranks for it: ${i.ourPosition == null ? 'not in the results we read' : `about ${Math.round(i.ourPosition)}`}`];
+  const titles = i.titles.map(oneLine).filter(Boolean).slice(0, 10);
+  if (titles.length) lines.push('Titles of the pages above it (to see how searchers are addressed; do not copy):', ...titles.map((t, n) => `${n + 1}. ${t}`));
+  const on = i.ideas.filter((x) => x.on).map((x) => oneLine(x.signal));
+  if (on.length) lines.push(`What most of those pages include that this one lacks: ${on.join('; ')}`);
+  if (i.profile && i.profile.pages) lines.push(`Across ${i.profile.pages} of them: typical length ${i.profile.medianWords} words, ${i.profile.shareWithFaq}% have a question-and-answer part, ${i.profile.shareWithTables}% have a table.`);
+  return lines.join('\n').slice(0, BRIEF_MAX);
+}

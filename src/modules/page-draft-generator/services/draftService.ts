@@ -7,6 +7,7 @@ import { emptyAi, getDraftProvider, runDraftAi } from '../ai/draftAi';
 import { runRewriteAi } from '../ai/rewriteAi';
 import { buildPreview } from '../engine/assemble';
 import { checkFacts, FACT_CHECKED_TYPES } from '../engine/factGuard';
+import { splitSensitive } from '../engine/sensitive';
 import { draftDeterministic, pageByUrl, type RawChange } from '../engine/deterministic';
 import { PageDraftDoc, type LeanDoc } from '../models';
 import { draftToMarkdown } from '../report/markdown';
@@ -92,7 +93,7 @@ export async function createDraft(body: CreateDraftBody, actor = 'anonymous'): P
       }
       for (let i = 0; i < recs.length; i += AI_RECS_PER_CALL) {
         const chunk = recs.slice(i, i + AI_RECS_PER_CALL);
-        const made = await runDraftAi(page, chunk, body.businessContext, ai, provider);
+        const made = await runDraftAi(page, chunk, body.businessContext, ai, provider, body.competitorBrief);
         raw.push(...made);
         const done = new Set(made.map((c) => c.recommendationId));
         for (const r of chunk) {
@@ -121,6 +122,14 @@ export async function createDraft(body: CreateDraftBody, actor = 'anonymous'): P
 
   const rank = new Map(selected.map((r, i) => [r.id, i]));
   raw.sort((a, b) => (rank.get(a.recommendationId) ?? 0) - (rank.get(b.recommendationId) ?? 0));
+  if (body.leaveSensitiveAlone) {
+    // a price, RERA detail, distance, return or date is never written or altered here: such a change is dropped, not held for approval
+    const byRec = new Map(selected.map((r) => [r.id, r]));
+    const { kept, left } = splitSensitive(raw);
+    for (const c of left) notDrafted.push({ recommendationId: c.recommendationId, pageUrl: c.pageUrl, title: byRec.get(c.recommendationId)?.title ?? 'Change', reason: 'It states or changes a price, RERA detail, distance, return or date, so it was left as it is.' });
+    raw.length = 0;
+    raw.push(...kept);
+  }
   const changes: PageChange[] = raw.map((c, i) => ({ ...c, id: `CHG-${String(i + 1).padStart(3, '0')}`, status: 'proposed' as const }));
   for (const c of changes) {
     const page = pageByUrl(pages, c.pageUrl);

@@ -31,7 +31,7 @@ import type { SerpProvider } from '../seo-research/providers/interfaces';
 import { InventoryPage, InventorySite } from '../url-inventory/models';
 import { summarize } from '../url-inventory/services/siteInventoryService';
 import { verifyHandoff } from '../verification/service';
-import { batchSize, compare, featuresOf, mainQuery, pageName, pathOf, statusOf, templateLabel, topShare, type Idea, type PageFeatures, type PageStatus } from './engine';
+import { batchSize, buildBrief, compare, featuresOf, mainQuery, pageName, pathOf, statusOf, templateLabel, topShare, type Idea, type PageFeatures, type PageStatus } from './engine';
 import { analyzeSnapshot, crawlSnapshot } from '../serp-snapshots/pages';
 import { captureSnapshot } from '../serp-snapshots/service';
 import { Campaign, type LeanDoc } from './models';
@@ -446,7 +446,8 @@ export async function runCompetitors(id: string) {
     gap = { total: 0, sites: [], ourSites: null, note: (e as Error).message };
   }
 
-  const competitors = { at: new Date(campaignDeps.now()).toISOString(), searches, share, ideas, example, read, gap, notes, pagesChecked: pages.length };
+  const brief = first ? buildBrief({ query: first.query, ourPosition: first.ourPosition, titles: first.results.filter((r) => r.domain !== ours && !r.domain.endsWith(`.${ours}`)).map((r) => r.title), ideas }) : null;
+  const competitors = { at: new Date(campaignDeps.now()).toISOString(), searches, share, ideas, example, read, gap, notes, pagesChecked: pages.length, brief };
   // switched-on ideas switch their change type on in step 3
   const fixes = { ...DEFAULT_FIXES, ...(c.fixes ?? {}) };
   for (const i of ideas) if (i.on) fixes[i.changeType] = true;
@@ -464,7 +465,7 @@ async function startBatch(c: LeanDoc): Promise<string | null> {
   if (!left.length) return null;
   const urls = left.slice(0, batchSize(c.useAi, AI_MAX_PAGES));
   const types = onTypes(c);
-  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1 });
+  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1, competitorBrief: (c.competitors?.brief as string | null | undefined) ?? undefined, leaveSensitiveAlone: true });
   const runId = await startAutopilot(body, `campaign:${c._id}`);
   await Campaign.updateOne({ _id: c._id }, { $push: { batches: { runId, urls, status: 'running', startedAt: new Date() } } });
   return runId;
@@ -771,6 +772,7 @@ export async function deepCheck(id: string) {
     read: [...(crawl.failed.map((f) => ({ url: f.url, ok: false, note: f.note }))), { url: page, ok: !analysis.usNote, note: analysis.usNote }],
     notes,
     pagesChecked: Math.max(1, searches.length),
+    brief: buildBrief({ query, ourPosition: search.ourPosition, titles: results.filter((r) => r.domain !== ours && !r.domain.endsWith(`.${ours}`)).map((r) => r.title), ideas: analysis.ideas, profile: analysis.profile }),
     deep: { snapshotId: saved.id, requested: saved.requested, returned: saved.returned, tried: crawl.tried, read: crawl.read, profile: analysis.profile, note: saved.note },
   };
   const fixes = { ...DEFAULT_FIXES, ...(c.fixes ?? {}) };

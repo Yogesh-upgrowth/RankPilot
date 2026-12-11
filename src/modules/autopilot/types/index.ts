@@ -19,6 +19,10 @@ export const autopilotBody = z.object({
   changeTypes: z.array(z.enum(CHANGE_TYPES)).min(1).optional(),
   /** the campaign this run belongs to, if any */
   campaignId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  /** what the top Google results do, as wording guidance for the drafts (a campaign's findings) */
+  competitorBrief: z.string().trim().max(4000).optional(),
+  /** drop changes that state or alter a price, RERA detail, distance, return or date */
+  leaveSensitiveAlone: z.boolean().optional(),
 });
 export type AutopilotBody = z.infer<typeof autopilotBody>;
 

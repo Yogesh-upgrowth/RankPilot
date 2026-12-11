@@ -447,7 +447,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
       const existing = resume && ids.draftId ? ((await PageDraftDoc.findById(ids.draftId).lean().catch(() => null)) as LeanDoc | null) : null;
       if (existing?.report) draftReport = existing.report as DraftReport;
       else {
-        const d = await createDraft({ planId: ids.planId!, recommendationIds: approved, useAi: req.useAi }, 'autopilot');
+        const d = await createDraft({ planId: ids.planId!, recommendationIds: approved, useAi: req.useAi, competitorBrief: req.competitorBrief, leaveSensitiveAlone: req.leaveSensitiveAlone ?? false }, 'autopilot');
         ids.draftId = String(d._id);
         await save();
         draftReport = d.report as DraftReport;

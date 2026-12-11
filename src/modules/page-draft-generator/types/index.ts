@@ -20,6 +20,10 @@ export const createDraftBody = z.object({
   useAi: z.boolean().default(false),
   /** facts the user supplies; the only outside information a draft may use */
   businessContext: z.string().trim().max(1500).optional(),
+  /** what the top Google results do (their titles, what they cover): guidance on how to word things, never a source of facts */
+  competitorBrief: z.string().trim().max(4000).optional(),
+  /** drop any change that states or alters a price, RERA detail, distance, return or possession date, instead of holding it for approval */
+  leaveSensitiveAlone: z.boolean().default(false),
 });
 export type CreateDraftBody = z.infer<typeof createDraftBody>;
 
