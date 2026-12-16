@@ -18,6 +18,7 @@ import { publishHandoff } from '../github/services/publishService';
 import { createHandoff, decideMany, getHandoff } from '../handoff/services/handoffService';
 import type { HandoffPack } from '../handoff/types';
 import { createImpact } from '../impact-tracker/services/impactService';
+import { PageDraftDoc } from '../page-draft-generator/models';
 import { AI_MAX_PAGES } from '../page-draft-generator/services/draftService';
 import { CHANGE_TYPES } from '../page-draft-generator/types';
 import { services as scraperServices } from '../scraper/services/container';
@@ -471,6 +472,26 @@ async function startBatch(c: LeanDoc): Promise<string | null> {
   return runId;
 }
 
+/**
+ * When a batch ends without a single accepted change, say where it stopped: the steps of the run (audit, plan, approve,
+ * draft, accept) each record what they did, and the draft lists why each recommendation was not drafted.
+ */
+async function whyNoChanges(run: LeanDoc): Promise<string> {
+  const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const steps = ((run.steps ?? []) as { name?: string; status?: string; detail?: string | null }[]).filter((s) => ['audit_pages', 'plan', 'approve', 'draft', 'accept'].includes(s.name ?? '') && s.detail);
+  const lines = steps.map((s) => `${s.name}: ${clip(String(s.detail), 300)}`);
+  try {
+    if (run.draftId) {
+      const d = (await PageDraftDoc.findById(run.draftId).lean()) as LeanDoc | null;
+      const nd = ((d?.report as { notDrafted?: { reason?: string; title?: string }[] } | undefined)?.notDrafted ?? []).slice(0, 4);
+      for (const n of nd) lines.push(`not drafted (${clip(n.title ?? 'a recommendation', 60)}): ${clip(n.reason ?? 'no reason', 220)}`);
+    }
+  } catch {
+    /* the reasons above are enough */
+  }
+  return lines.length ? `No change was made. ${lines.join(' | ')}` : 'No change could be drafted for these pages.';
+}
+
 /** Step 3's button: make the drafts. Starts the first batch; the rest follow one after another. */
 export async function startDrafts(id: string) {
   const c = await load(id);
@@ -507,7 +528,7 @@ export async function advanceCampaign(id: string): Promise<boolean> {
     const upd: LeanDoc = { ...b, finishedAt: new Date() } as LeanDoc;
     if (run.status === 'failed' || !run.reauditId) {
       upd.status = run.status === 'failed' ? 'failed' : 'done';
-      upd.note = run.status === 'failed' ? `Autopilot stopped: ${run.error?.message ?? 'unknown error'}` : (run.summary?.note ?? 'No change could be drafted for these pages.');
+      upd.note = run.status === 'failed' ? `Autopilot stopped: ${run.error?.message ?? 'unknown error'}` : (run.summary?.note ?? (await whyNoChanges(run)));
     } else {
       try {
         const handoffId = String((await createHandoff({ reauditId: run.reauditId, onlyVerified: false }, `campaign:${c._id}`))._id);
