@@ -35,7 +35,7 @@
       clear(note);
       if (!rs.length) { note.textContent = 'The RankPilot GitHub app is not installed on any repository you can reach (see Settings).'; return; }
       rs.forEach(function (r, i) { var o = h('option', { value: String(i), text: r.fullName + (r.private ? ' (private)' : '') }); if (/homz/i.test(r.fullName) && !/scrape|backend/i.test(r.fullName)) o.selected = true; sel.appendChild(o); });
-    }).catch(function () { note.textContent = 'Sign in with GitHub (Settings) to open pull requests.'; });
+    }).catch(function (e) { repos = null; note.textContent = e && e.status === 401 ? 'Sign in with GitHub (Settings) to open pull requests.' : 'Could not load your repositories: ' + ((e && e.message) || 'unknown error') + ' (reload the page to try again).'; });
     return { el: h('span', null, sel, ' ', note), target: function () { var r = repos && repos[Number(sel.value)]; return r ? { installationId: r.installationId, repo: r.fullName } : null; } };
   }
   function item(i) {
