@@ -119,11 +119,11 @@ export class GoogleAdsSource implements VolumeSource {
   constructor(private readonly http: HttpOptions = { retries: 0 }) {}
   configured() {
     const g = config.research.keywords.googleAds;
-    return Boolean(g.customerId && g.refreshToken && config.research.google.clientId && config.research.google.clientSecret);
+    return Boolean(g.customerId && g.refreshToken && g.developerToken && config.research.google.clientId && config.research.google.clientSecret);
   }
   missing(): string | null {
     const g = config.research.keywords.googleAds;
-    const m = [!g.customerId && 'GOOGLE_ADS_CUSTOMER_ID', !g.refreshToken && 'GOOGLE_ADS_REFRESH_TOKEN', !config.research.google.clientId && 'GOOGLE_CLIENT_ID', !config.research.google.clientSecret && 'GOOGLE_CLIENT_SECRET'].filter(Boolean);
+    const m = [!g.customerId && 'GOOGLE_ADS_CUSTOMER_ID', !g.refreshToken && 'GOOGLE_ADS_REFRESH_TOKEN', !g.developerToken && 'GOOGLE_ADS_DEVELOPER_TOKEN', !config.research.google.clientId && 'GOOGLE_CLIENT_ID', !config.research.google.clientSecret && 'GOOGLE_CLIENT_SECRET'].filter(Boolean);
     return m.length ? m.join(', ') : null;
   }
   private async token(): Promise<string> {
@@ -144,7 +144,7 @@ export class GoogleAdsSource implements VolumeSource {
   }
   async post(method: 'generateKeywordHistoricalMetrics' | 'generateKeywordIdeas', body: Record<string, unknown>): Promise<unknown> {
     const g = config.research.keywords.googleAds;
-    const headers: Record<string, string> = { authorization: `Bearer ${await this.token()}` };
+    const headers: Record<string, string> = { authorization: `Bearer ${await this.token()}`, 'developer-token': g.developerToken ?? '' };
     if (g.loginCustomerId) headers['login-customer-id'] = g.loginCustomerId;
     return requestJson('googleads', `https://googleads.googleapis.com/${g.version}/customers/${g.customerId}:${method}`, { method: 'POST', headers, body }, { ...this.http, timeoutMs: 60_000 });
   }

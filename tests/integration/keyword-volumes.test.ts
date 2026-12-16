@@ -40,7 +40,7 @@ beforeAll(async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   config.auth.rateLimitMax = 0;
   resetServiceHealth();
-  Object.assign(config.research.keywords, { chain: ['googleads'], ideasChain: ['google_suggest'], suggestMaxRequests: 4, googleAds: { customerId: '1234567890', loginCustomerId: undefined, refreshToken: 'rt', version: 'v26' } });
+  Object.assign(config.research.keywords, { chain: ['googleads'], ideasChain: ['google_suggest'], suggestMaxRequests: 4, googleAds: { customerId: '1234567890', loginCustomerId: undefined, refreshToken: 'rt', developerToken: 'dt', version: 'v26' } });
   Object.assign(config.research.google, { clientId: 'cid', clientSecret: 'cs' });
   Object.assign(config.research.dataforseo, { username: undefined, password: undefined });
   config.backlinks.bingKey = undefined;

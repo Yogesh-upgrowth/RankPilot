@@ -12,3 +12,5 @@ tmp/
 coverage/
 *.log
 .mongodb-binaries/
+.vercel
+.env*

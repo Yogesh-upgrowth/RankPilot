@@ -100,7 +100,7 @@ bought twice and two sources can be compared. A keyword no source knows stays un
 | # | Source | Setup | What the figure is | Free limit |
 |---|---|---|---|---|
 | 1 | Your uploaded exports | none: `/analyze` > Keywords > Upload a keyword export (Keyword Planner's file as downloaded; Semrush, Ahrefs and others work too) | Google's own figure (Keyword Planner), or the other tool's | none |
-| 2 | Google Ads API (Keyword Planner) | `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_ADS_REFRESH_TOKEN` (and `GOOGLE_ADS_LOGIN_CUSTOMER_ID` if access is through a manager account), with the Google Cloud project of `GOOGLE_CLIENT_ID` given Basic access: docs/ops/handoff-access.md, task 10 | Google's own monthly average and the last 12 months | free, no ad spend |
+| 2 | Google Ads API (Keyword Planner) | `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_DEVELOPER_TOKEN` (and `GOOGLE_ADS_LOGIN_CUSTOMER_ID` if access is through a manager account), with the Google Cloud project of `GOOGLE_CLIENT_ID` given Basic access: docs/ops/handoff-access.md, task 10 | Google's own monthly average and the last 12 months | free, no ad spend |
 | 3 | DataForSEO | `DATAFORSEO_USERNAME`, `DATAFORSEO_PASSWORD` (dataforseo.com, sign up, no card) | Google Ads figures | $1 of credit once, roughly 16,000 keywords; then it rests |
 | 4 | Apify | `APIFY_TOKEN` (apify.com > Settings > API & Integrations, free plan, no card) | Keyword Planner figures, through the Actor in `APIFY_KEYWORD_ACTOR` | $5 of credit a month, about $0.30 per 1,000 keywords: roughly 15,000 a month |
 | 5 | Bing Webmaster Tools | `BING_WEBMASTER_API_KEY` (the same key as for backlinks) | Bing's own searches, scaled to an **estimate** of Google's | free |

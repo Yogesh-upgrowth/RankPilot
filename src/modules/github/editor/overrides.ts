@@ -94,7 +94,7 @@ export function addChange(data: OverrideData, key: string, c: ChangeInput, opts:
 
 /** The helper file added to the site (once). It reads overrides.json and is the only code that decides what is shown. */
 /** Marker of the current helper: an older helper in the site is replaced (in a pull request a person reviews). */
-export const RUNTIME_VERSION_MARK = 'RankPilot overrides helper v2';
+export const RUNTIME_VERSION_MARK = 'RankPilot overrides helper v3';
 
 export const RUNTIME_SOURCE = `// Added by RankPilot (${RUNTIME_VERSION_MARK}). Applies reviewed title, description and text changes listed in ./overrides.json.
 // Pages are matched by URL path (for metadata, the page's canonical URL). A page with no entry is returned unchanged.
@@ -156,8 +156,14 @@ export function applyRankpilotMetadata<T extends object>(meta: T): T {
   return next as T;
 }
 
+/** **bold**, and [text](/path) links to a path on this site (nothing else becomes a link). */
 function inline(text: string): ReactNode[] {
-  return text.split(/\\*\\*(.+?)\\*\\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+  return text.split(/(\\*\\*.+?\\*\\*|\\[[^\\]]+\\]\\(\\/[A-Za-z0-9_/-]*\\))/g).map((part, i) => {
+    const b = part.match(/^\\*\\*(.+)\\*\\*$/);
+    if (b) return <strong key={i}>{b[1]}</strong>;
+    const l = part.match(/^\\[([^\\]]+)\\]\\((\\/[A-Za-z0-9_/-]*)\\)$/);
+    return l ? <a key={i} href={l[2]}>{l[1]}</a> : part;
+  });
 }
 
 function Block({ text }: { text: string }) {

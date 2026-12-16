@@ -12,8 +12,17 @@ export type Role = 'brain' | 'writer';
 export interface ChainEntry {
   brand: Brand;
   model: string;
-  /** brand:model, the key for cooldowns and usage */
+  /** brand:model, the key for cooldowns and usage (a further Groq key adds #2, #3 ...) */
   id: string;
+  /** which of the Groq keys this entry uses (0 = the first) */
+  keyIndex?: number;
+}
+
+/** One entry per Groq key, in order: when the first key hits its limit the next one answers. */
+export function expandGroq(e: ChainEntry): ChainEntry[] {
+  if (e.brand !== 'groq') return [e];
+  const n = Math.max(1, config.content.groq.keys.length);
+  return Array.from({ length: n }, (_, i) => (i === 0 ? { ...e, keyIndex: 0 } : { ...e, keyIndex: i, id: `${e.id}#${i + 1}` }));
 }
 
 /** "groq:openai/gpt-oss-120b, ollama:gemma4:e2b" -> entries. The model may itself contain ':' and '/'. */
@@ -45,7 +54,7 @@ export const roleOf = (task: LLMTask): Role => (WRITER_TASKS.has(task) ? 'writer
 
 export function chainFor(role: Role): ChainEntry[] {
   const spec = role === 'writer' && config.ai.chainWriter.trim() ? config.ai.chainWriter : config.ai.chainBrain;
-  return parseChain(spec).entries;
+  return parseChain(spec).entries.flatMap(expandGroq);
 }
 
 const KEY_VAR: Record<Brand, string> = {
@@ -65,7 +74,7 @@ export function entryBlocker(e: ChainEntry): string | null {
   }
   const has: Record<Brand, unknown> = {
     anthropic: config.content.anthropic.apiKey,
-    groq: config.content.groq.apiKey,
+    groq: config.content.groq.keys[e.keyIndex ?? 0] ?? (e.keyIndex ? undefined : config.content.groq.apiKey),
     gemini: config.ai.gemini.apiKey,
     openrouter: config.ai.openrouter.apiKey,
     ollama: config.ai.ollama.baseUrl,

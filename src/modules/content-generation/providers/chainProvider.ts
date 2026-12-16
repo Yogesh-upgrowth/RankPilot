@@ -4,7 +4,7 @@ import { logger } from '../../../shared/logger';
 import { healthOf, recordUse, rest, restingUntil } from '../../../shared/quota/serviceHealth';
 import { AnthropicProvider } from './anthropicProvider';
 import { BaseProvider } from './base';
-import { chainFor, entryBlocker, FREE_NOTE, keyVarOf, parseChain, roleOf, type ChainEntry, type Role } from './chain/spec';
+import { chainFor, entryBlocker, expandGroq, FREE_NOTE, keyVarOf, parseChain, roleOf, type ChainEntry, type Role } from './chain/spec';
 import { ProviderError, type LLMGenerationRequest, type LLMGenerationResult } from './interfaces';
 import { OpenAiProvider } from './openaiProvider';
 
@@ -38,7 +38,7 @@ export function buildEntry(e: ChainEntry): BaseProvider {
     case 'anthropic':
       return new AnthropicProvider({ apiKey: config.content.anthropic.apiKey, model: e.model });
     case 'groq':
-      return new OpenAiProvider({ apiKey: config.content.groq.apiKey, model: e.model, baseUrl: config.content.groq.baseUrl }, brand('groq'));
+      return new OpenAiProvider({ apiKey: config.content.groq.keys[e.keyIndex ?? 0] ?? config.content.groq.apiKey, model: e.model, baseUrl: config.content.groq.baseUrl }, brand('groq'));
     case 'gemini':
       // Gemma models on the Gemini API may refuse JSON mode; the reply is parsed and validated either way.
       return new OpenAiProvider({ apiKey: config.ai.gemini.apiKey, model: e.model, baseUrl: config.ai.gemini.baseUrl }, brand('gemini'), { maxTokensParam: 'max_tokens', jsonMode: !/^gemma/i.test(e.model) });
@@ -65,9 +65,10 @@ export class ChainProvider extends BaseProvider {
   readonly model: string | null;
   private readonly adapters = new Map<string, BaseProvider>();
 
-  constructor() {
+  /** `fixedPlan` makes every request use that list (the Groq key pool); otherwise the AI_CHAIN settings decide. */
+  constructor(private readonly fixedPlan?: ChainEntry[]) {
     super();
-    this.model = chainFor('brain').find((e) => !entryBlocker(e))?.id ?? null;
+    this.model = (fixedPlan ?? chainFor('brain')).find((e) => !entryBlocker(e))?.id ?? null;
   }
 
   protected async callProvider(): Promise<LLMGenerationResult> {
@@ -89,7 +90,7 @@ export class ChainProvider extends BaseProvider {
 
   async generateText(request: LLMGenerationRequest): Promise<LLMGenerationResult> {
     const role = roleOf(request.task);
-    const plan = chainFor(role);
+    const plan = this.fixedPlan ?? chainFor(role);
     if (!plan.length) throw new AppError(503, 'AI_CHAIN_EMPTY', `CONTENT_AI_PROVIDER=chain but AI_CHAIN_BRAIN is empty: list the services to use, best first (docs/free-stack.md).`);
     const skipped: string[] = [];
     let soonest: number | null = null;
@@ -145,11 +146,11 @@ export interface ChainEntryStatus {
 export async function chainStatus(): Promise<{ freeOnly: boolean; roles: { role: Role; entries: ChainEntryStatus[]; invalid: string[]; usable: number }[] }> {
   const roles: Role[] = ['brain', 'writer'];
   const specs = roles.map((r) => ({ role: r, parsed: parseChain(r === 'writer' && config.ai.chainWriter.trim() ? config.ai.chainWriter : config.ai.chainBrain) }));
-  const health = await healthOf([...new Set(specs.flatMap((s) => s.parsed.entries.map(keyOf)))]);
+  const health = await healthOf([...new Set(specs.flatMap((s) => s.parsed.entries.flatMap(expandGroq).map(keyOf)))]);
   return {
     freeOnly: config.ai.freeOnly,
     roles: specs.map(({ role, parsed }) => {
-      const entries = parsed.entries.map((e) => {
+      const entries = parsed.entries.flatMap(expandGroq).map((e) => {
         const h = health.get(keyOf(e))!;
         const blocker = entryBlocker(e);
         return { id: e.id, brand: e.brand, model: e.model, usable: !blocker, blocker, restingUntil: h.restingUntil, reason: h.reason, today: h.today, free: FREE_NOTE[e.brand] };

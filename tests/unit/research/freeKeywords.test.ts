@@ -123,7 +123,7 @@ beforeEach(() => {
   resetAdsToken();
   seen = [];
   answers = {};
-  Object.assign(config.research.keywords, { chain: ['googleads', 'dataforseo', 'apify', 'bing'], ideasChain: ['googleads', 'google_suggest'], bingMax: 60, suggestMaxRequests: 6, googleAds: { customerId: '1234567890', loginCustomerId: undefined, refreshToken: 'rt', version: 'v26' }, apify: { token: 'ap', actor: 'pomlabs~keyword-search-volume' } });
+  Object.assign(config.research.keywords, { chain: ['googleads', 'dataforseo', 'apify', 'bing'], ideasChain: ['googleads', 'google_suggest'], bingMax: 60, suggestMaxRequests: 6, googleAds: { customerId: '1234567890', loginCustomerId: undefined, refreshToken: 'rt', developerToken: 'dt', version: 'v26' }, apify: { token: 'ap', actor: 'pomlabs~keyword-search-volume' } });
   Object.assign(config.research.google, { clientId: 'cid', clientSecret: 'cs' });
   Object.assign(config.research.dataforseo, { username: 'u', password: 'p' });
   config.backlinks.bingKey = 'bk';

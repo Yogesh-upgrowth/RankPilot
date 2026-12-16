@@ -13,6 +13,7 @@
     <nav class="mainnav" aria-label="Main">
       <a href="#home" data-view="home">Home</a>
       <a href="#campaigns" data-view="campaigns">Campaigns</a>
+      <a href="#trends" data-view="trends">Trends</a>
       <a href="#approvals" data-view="approvals">Approvals<span id="nav-approvals" class="count" hidden></span></a>
       <a href="#pages" data-view="pages">Pages in Google</a>
       <a href="#research" data-view="research">Research</a>
@@ -44,6 +45,10 @@
 
     <section class="view" data-view="campaigns" id="view-campaigns" hidden>
       <div id="camp-body"><p class="muted">Loading…</p></div>
+    </section>
+
+    <section class="view" data-view="trends" id="view-trends" hidden>
+      <div id="trends-body"><p class="muted">Loading…</p></div>
     </section>
 
     <section class="view" data-view="approvals" id="view-approvals" hidden>
@@ -377,5 +382,6 @@
   <script src="/analyze/shell.js"></script>
   <script src="/analyze/home.js"></script>
   <script src="/analyze/campaign.js"></script>
+  <script src="/analyze/trends.js"></script>
 </body>
 </html>

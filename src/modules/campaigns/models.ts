@@ -29,6 +29,8 @@ const campaignSchema = new Schema(
     /** { at, actor, pullRequests: [...], steps: [{ id, status, detail }] } */
     published: { type: Schema.Types.Mixed, default: null },
     notes: { type: [String], default: [] },
+    /** set by the automatic run: when the drafts finish, open the pull request without waiting for a click { installationId, repo, base, userId } */
+    autoPublish: { type: Schema.Types.Mixed, default: null },
     /** a worker moving the campaign on (one at a time) holds it until then */
     lockUntil: { type: Date, default: null },
     actor: { type: String, default: 'anonymous' },

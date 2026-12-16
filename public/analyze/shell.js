@@ -81,7 +81,7 @@
   }
 
   // ------------------------------------------------------------ sections
-  var VIEWS = ['home', 'campaigns', 'approvals', 'pages', 'research', 'settings'];
+  var VIEWS = ['home', 'campaigns', 'trends', 'approvals', 'pages', 'research', 'settings'];
   var routeWaiters = [], lastRoute = null;
   function route() {
     var raw = (location.hash || '#home').slice(1), parts = raw.split('/');

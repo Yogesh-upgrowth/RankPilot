@@ -9,6 +9,19 @@ import type { BaseProvider } from './base';
 
 export const GROQ_BRAND = { name: 'groq', keyVar: 'GROQ_API_KEY', modelVar: 'GROQ_MODEL' } as const;
 
+/**
+ * Groq on its own: one key as before, or, when GROQ_API_KEYS lists more, every key in turn. A key that hits its limit
+ * rests and the next one answers (the same rules as the AI chain).
+ */
+export function groqProvider(): BaseProvider {
+  const g = config.content.groq;
+  if (g.keys.length > 1 && g.model) {
+    const plan = g.keys.map((_, i) => ({ brand: 'groq' as const, model: g.model as string, id: i === 0 ? `groq:${g.model}` : `groq:${g.model}#${i + 1}`, keyIndex: i }));
+    return new ChainProvider(plan);
+  }
+  return new OpenAiProvider(g, GROQ_BRAND);
+}
+
 /** Test/ops seam: inject a provider (e.g. a configured MockProvider) without touching the pipeline. */
 export const contentRuntime: { provider?: LLMProvider } = {};
 
@@ -25,7 +38,7 @@ export function createProvider(name = config.content.provider): LLMProvider {
       p = new AnthropicProvider();
       break;
     case 'groq':
-      p = new OpenAiProvider(config.content.groq, GROQ_BRAND);
+      p = groqProvider();
       break;
     case 'chain':
       p = new ChainProvider();

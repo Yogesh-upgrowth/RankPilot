@@ -157,6 +157,8 @@ const schema = z.object({
   GOOGLE_ADS_LOGIN_CUSTOMER_ID: z.string().optional(),
   /** OAuth refresh token with the https://www.googleapis.com/auth/adwords scope, for GOOGLE_CLIENT_ID. */
   GOOGLE_ADS_REFRESH_TOKEN: z.string().optional(),
+  /** The Google Ads API developer token (API Center of a Google Ads manager account). Google rejects every Keyword Planner call without it. */
+  GOOGLE_ADS_DEVELOPER_TOKEN: z.string().optional(),
   GOOGLE_ADS_API_VERSION: z.string().default('v26'),
   /** apify.com API token (free plan: $5 of credit a month, no card). */
   APIFY_TOKEN: z.string().optional(),
@@ -257,6 +259,8 @@ const schema = z.object({
   OLLAMA_API_KEY: z.string().optional(),
   /** Groq (OpenAI-compatible API). The model is never hard-coded: set GROQ_MODEL to a model id listed at console.groq.com/docs/models. */
   GROQ_API_KEY: z.string().optional(),
+  /** More Groq keys, comma-separated (up to 10 in all, with GROQ_API_KEY first). When one hits its limit the next answers. Store as Secret. */
+  GROQ_API_KEYS: z.string().optional(),
   GROQ_MODEL: z.string().optional(),
   /** The day GROQ_API_KEY was last replaced (YYYY-MM-DD). Written by npm run setup:vercel; not a secret. */
   GROQ_KEY_SET_AT: z.string().optional(),
@@ -453,6 +457,7 @@ function load() {
           customerId: e.GOOGLE_ADS_CUSTOMER_ID?.replace(/-/g, '') || undefined,
           loginCustomerId: e.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '') || undefined,
           refreshToken: e.GOOGLE_ADS_REFRESH_TOKEN || undefined,
+          developerToken: e.GOOGLE_ADS_DEVELOPER_TOKEN || undefined,
           version: e.GOOGLE_ADS_API_VERSION,
         },
         apify: { token: e.APIFY_TOKEN || undefined, actor: e.APIFY_KEYWORD_ACTOR },
@@ -515,7 +520,7 @@ function load() {
       provider: e.CONTENT_AI_PROVIDER,
       openai: { apiKey: e.OPENAI_API_KEY || undefined, model: e.OPENAI_MODEL || undefined, baseUrl: e.OPENAI_BASE_URL || undefined },
       anthropic: { apiKey: e.ANTHROPIC_API_KEY || undefined, model: e.ANTHROPIC_MODEL || undefined },
-      groq: { apiKey: e.GROQ_API_KEY || undefined, model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL, keySetAt: e.GROQ_KEY_SET_AT || null },
+      groq: { apiKey: e.GROQ_API_KEY || undefined, keys: [...new Set([e.GROQ_API_KEY, ...(e.GROQ_API_KEYS ?? "").split(/[\s,;]+/)].map((k) => (k ?? "").trim()).filter(Boolean))].slice(0, 10), model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL, keySetAt: e.GROQ_KEY_SET_AT || null },
       maxTokens: Math.max(500, e.CONTENT_MAX_TOKENS),
       temperature: e.CONTENT_TEMPERATURE ? Number.parseFloat(e.CONTENT_TEMPERATURE) : undefined,
       providerTimeoutMs: e.CONTENT_PROVIDER_TIMEOUT_MS,

@@ -495,7 +495,10 @@ export async function advanceCampaign(id: string): Promise<boolean> {
     const i = batches.findIndex((b) => b.status === 'running');
     if (i < 0) {
       // nothing running: start the next batch, or finish
-      if (!(await startBatch(c))) await Campaign.updateOne({ _id: c._id }, { $set: { stage: 'review' } });
+      if (!(await startBatch(c))) {
+        await Campaign.updateOne({ _id: c._id }, { $set: { stage: 'review' } });
+        await maybeAutoPublish(String(c._id));
+      }
       return true;
     }
     const b = batches[i]!;
@@ -529,11 +532,36 @@ export async function advanceCampaign(id: string): Promise<boolean> {
     batches[i] = upd;
     await Campaign.updateOne({ _id: c._id }, { $set: { batches } });
     const fresh = { ...c, batches };
-    if (!(await startBatch(fresh))) await Campaign.updateOne({ _id: c._id }, { $set: { stage: 'review' } });
+    if (!(await startBatch(fresh))) {
+      await Campaign.updateOne({ _id: c._id }, { $set: { stage: 'review' } });
+      await maybeAutoPublish(String(c._id));
+    }
     return true;
   } finally {
     await Campaign.updateOne({ _id: c._id }, { $set: { lockUntil: null } });
   }
+}
+
+/**
+ * A campaign made by the automatic run opens its pull request as soon as its drafts are checked. Text that states a
+ * price, RERA detail, distance or date is still held for a person (publishCampaign leaves it out), and the pull request
+ * is never merged. A failure is written to the campaign's notes, not thrown.
+ */
+async function maybeAutoPublish(id: string): Promise<void> {
+  const c = await load(id).catch(() => null);
+  const cfg = c?.autoPublish as { installationId: number; repo: string; base?: string; userId: string } | null | undefined;
+  if (!c || !cfg || c.stage !== 'review') return;
+  try {
+    await publishCampaign(id, { installationId: cfg.installationId, repo: cfg.repo, base: cfg.base, userId: cfg.userId });
+  } catch (e) {
+    logger.warn({ err: (e as Error).message, campaignId: id }, 'campaign: the automatic pull request could not be opened');
+    await Campaign.updateOne({ _id: c._id }, { $push: { notes: `The pull request could not be opened automatically: ${(e as Error).message.slice(0, 200)}. Open it from step 5.` } });
+  }
+}
+
+/** Turns on opening the pull request by itself when the drafts are done. */
+export async function setAutoPublish(id: string, cfg: { installationId: number; repo: string; base?: string; userId: string }) {
+  await Campaign.updateOne({ _id: id }, { $set: { autoPublish: cfg } });
 }
 
 /** Campaigns that are drafting move on when a run finishes, and from the cron tick. */
@@ -729,6 +757,18 @@ export function stageLine(c: ReturnType<typeof serialize>): string {
 }
 
 export { config };
+
+/**
+ * Starts a campaign at step 3 with a brief that came from somewhere else (the trends feature), so no Google search is
+ * needed first. The brief reaches the draft writer exactly as step 2's own brief does.
+ */
+export async function seedCampaign(id: string, seed: { brief: string; notes: string[]; trend: Record<string, unknown> }) {
+  const c = await load(id);
+  if (c.stage !== 'competitors' && c.stage !== 'pages') throw new AppError(409, 'CAMPAIGN_LOCKED', 'This campaign is past this step.');
+  const competitors = { at: new Date(campaignDeps.now()).toISOString(), searches: [], share: [], ideas: [], example: null, read: [], gap: null, notes: seed.notes, pagesChecked: 0, brief: seed.brief, trend: seed.trend };
+  await Campaign.updateOne({ _id: c._id }, { $set: { competitors, stage: 'fixes' } });
+  return serialize(await load(id));
+}
 
 // ------------------------------------------------------------------ step 2, deeper: the top 50 saved and the top pages read
 

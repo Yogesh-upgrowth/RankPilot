@@ -6,6 +6,7 @@ import type { BaseProvider } from '../../content-generation/providers/base';
 import { ChainProvider } from '../../content-generation/providers/chainProvider';
 import type { LLMGenerationRequest, LLMProvider } from '../../content-generation/providers/interfaces';
 import { MockProvider } from '../../content-generation/providers/mockProvider';
+import { groqProvider } from '../../content-generation/providers/factory';
 import { OpenAiProvider } from '../../content-generation/providers/openaiProvider';
 import { SEARCH_INTENTS } from '../../content-generation/types';
 import { sanitizeText, untrusted } from '../../content-generation/utils/text';
@@ -132,7 +133,7 @@ function create(): LLMProvider {
   let p: BaseProvider;
   if (name === 'openai') p = new OpenAiProvider({ ...config.content.openai, model: config.validation.openaiModel ?? config.content.openai.model });
   else if (name === 'anthropic') p = new AnthropicProvider({ ...config.content.anthropic, model: config.validation.anthropicModel ?? config.content.anthropic.model });
-  else if (name === 'groq') p = new OpenAiProvider(config.content.groq, { name: 'groq', keyVar: 'GROQ_API_KEY', modelVar: 'GROQ_MODEL' });
+  else if (name === 'groq') p = groqProvider();
   else if (name === 'chain') p = new ChainProvider();
   else p = createMockValidatorProvider();
   p.cache = new MongoResponseCache();
