@@ -1,0 +1,42 @@
+import { recommendationSchema, type Recommendation } from '../../seo-improvement-strategist/types';
+import { normUrl } from '../../seo-improvement-strategist/engine/searchConsole';
+import type { TrendFocus } from '../types';
+
+const MAX_PAGES = 12;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/**
+ * What a trend adds to a page's plan. The audit only reports faults, so a page that is "fine" gets no recommendation and
+ * therefore no change, however much people are searching for something it does not say. These recommendations say it
+ * directly: word the title and description with what people search, and answer the questions they ask. The AI stage still
+ * has to support every change from the page, and prices, RERA details, distances and dates are still left alone.
+ */
+export function trendRecommendations(existing: Recommendation[], pageUrls: string[], focus: TrendFocus): Recommendation[] {
+  const startAt = existing.reduce((m, r) => Math.max(m, Number(/^REC-(\d+)$/.exec(r.id)?.[1] ?? 0)), 0);
+  const phrases = focus.phrases.slice(0, 6);
+  const questions = focus.questions.slice(0, 6);
+  const words = phrases.length ? phrases.join('; ') : focus.topic;
+  const out: Recommendation[] = [];
+  let n = startAt;
+  const mk = (r: Omit<Recommendation, 'id' | 'scope' | 'affectedUrls' | 'priority' | 'priorityReason' | 'impact' | 'effort' | 'confidence' | 'origin' | 'developerAction' | 'requiresResearch' | 'researchNeeded' | 'research' | 'status'>): Recommendation =>
+    recommendationSchema.parse({ ...r, id: `REC-${String(++n).padStart(3, '0')}`, scope: 'page', affectedUrls: [], priority: 'medium', priorityReason: 'People are searching for this right now (the trends feature).', impact: 'medium', effort: 'low', confidence: 0.6, origin: 'deterministic', developerAction: false, requiresResearch: false, researchNeeded: null, research: [], status: 'pending' });
+
+  for (const url of [...new Set(pageUrls)].slice(0, MAX_PAGES)) {
+    const mine = existing.filter((r) => normUrl(r.pageUrl) === normUrl(url));
+    const has = (c: string) => mine.some((r) => r.affectedComponent === c);
+    const hasContent = mine.some((r) => ['content_addition', 'content_update', 'content_rewrite'].includes(r.category));
+    const evidence = { sourceRuleIds: [] as string[], observed: clip(`Trending on "${focus.topic}": ${words}`, 900), affectedSection: null as string | null, quotes: [] as string[] };
+    const verification = { howToVerify: 'Read the page: the wording now uses what people search.', reauditRules: [] as string[], expectedTextPresent: [] as string[] };
+    const guidance = { suggestedHeading: null, suggestedPosition: null, requiredPoints: [] as string[], existingContext: null, currentValue: null, proposedValue: null, proposalBasis: null, visual: null, links: [] as never[], outdated: null };
+    if (!has('<title>')) {
+      out.push(mk({ pageUrl: url, title: 'Word the search title with what people search', category: 'metadata_improvement', issue: clip(`People searching "${focus.topic}" type: ${words}. The title may not use these words.`, 700), evidence, whyItMatters: 'A title that matches what people type is shown more often and clicked more.', recommendedAction: 'Rewrite the title using the closest of these phrases, keeping the place or project name and no figures.', guidance, affectedComponent: '<title>', verification }));
+    }
+    if (!has('<meta name="description">')) {
+      out.push(mk({ pageUrl: url, title: 'Word the description with what people search', category: 'metadata_improvement', issue: clip(`People searching "${focus.topic}" type: ${words}.`, 700), evidence, whyItMatters: 'The description is the text under the title in Google.', recommendedAction: 'Rewrite the description to answer what these searches want, without prices, RERA details or distances.', guidance, affectedComponent: '<meta name="description">', verification }));
+    }
+    if (!hasContent && questions.length) {
+      out.push(mk({ pageUrl: url, title: 'Answer the questions people ask', category: 'content_addition', issue: clip(`People ask: ${questions.join(' | ')}. The page may not answer them.`, 700), evidence, whyItMatters: 'Pages that answer the questions people type are the ones Google shows for them.', recommendedAction: 'Add a short section that answers these questions using only what the page already says.', guidance: { ...guidance, suggestedHeading: clip(questions[0]!, 190), requiredPoints: questions.map((q) => clip(q, 290)) }, affectedComponent: null, verification }));
+    }
+  }
+  return out;
+}

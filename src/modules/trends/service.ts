@@ -132,7 +132,7 @@ export async function createTrendCampaign(id: string, b: TrendCampaignInput, act
   if (!urls.length) throw new AppError(400, 'NO_PAGES', 'No page was chosen. Tick pages that match, or include the best pages of the kind.');
   const camp = await createCampaign({ siteUrl: run.siteUrl, name: `Trending: ${run.topic}`, source: 'paste', urls, useAi: true }, actor);
   const top = ((run.tags ?? []) as Tag[]).slice(0, 8).map((t) => ({ label: t.label, kind: t.kind, score: t.score, sources: t.sources }));
-  const out = await seedCampaign(camp.id, { brief: run.brief as string, notes: (run.notes ?? []) as string[], trend: { id: String(run._id), topic: run.topic, kind: run.kind, kindLabel: KIND_LABEL[run.kind as PageKind] ?? run.kind, tags: top, sources: run.sources } });
+  const out = await seedCampaign(camp.id, { brief: run.brief as string, notes: (run.notes ?? []) as string[], trend: { focus: { topic: run.topic, phrases: ((run.searches ?? []) as { keyword: string }[]).slice(0, 8).map((s) => s.keyword), questions: ((run.questions ?? []) as { text: string }[]).slice(0, 8).map((q) => q.text) }, id: String(run._id), topic: run.topic, kind: run.kind, kindLabel: KIND_LABEL[run.kind as PageKind] ?? run.kind, tags: top, sources: run.sources } });
   await TrendRun.updateOne({ _id: run._id }, { $set: { campaignId: camp.id } });
   return out;
 }

@@ -21,10 +21,13 @@ export const autopilotBody = z.object({
   campaignId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   /** what the top Google results do, as wording guidance for the drafts (a campaign's findings) */
   competitorBrief: z.string().trim().max(4000).optional(),
+  /** what is trending for the topic: adds recommendations (title, description, answers) even to pages the audit finds nothing wrong with */
+  trendFocus: z.object({ topic: z.string().trim().min(1).max(200), phrases: z.array(z.string().trim().min(1).max(200)).max(10).default([]), questions: z.array(z.string().trim().min(1).max(300)).max(10).default([]) }).optional(),
   /** drop changes that state or alter a price, RERA detail, distance, return or date */
   leaveSensitiveAlone: z.boolean().optional(),
 });
 export type AutopilotBody = z.infer<typeof autopilotBody>;
+export type TrendFocus = NonNullable<AutopilotBody['trendFocus']>;
 
 export const idParam = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id') });
 

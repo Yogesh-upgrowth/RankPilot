@@ -139,6 +139,14 @@ export async function plansForAudit(auditId: string) {
   return { auditId, items: items.map((d) => serializePlan(d, {}, false)) };
 }
 
+/** Adds recommendations to a stored plan (the trends feature adds its own to the audit's). */
+export async function addRecommendations(planId: string, recs: Recommendation[]) {
+  validId(planId);
+  if (!recs.length) return;
+  const res = await ImprovementPlan.updateOne({ _id: planId }, { $push: { 'report.recommendations': { $each: recs } } });
+  if (!res.matchedCount) throw new NotFoundError('Plan');
+}
+
 /** Records a person's decision on one recommendation. Only the status and the review note change; the recommendation itself never does. */
 export async function setStatus(planId: string, recId: string, status: 'pending' | 'approved' | 'rejected', note: string | undefined, actor = 'anonymous') {
   validId(planId);

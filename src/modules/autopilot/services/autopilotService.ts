@@ -16,9 +16,10 @@ import { ensureSiteProgress, startSiteAudit } from '../../seo-auditor/services/s
 import { normUrl } from '../../seo-improvement-strategist/engine/searchConsole';
 import type { PageInput } from '../../seo-improvement-strategist/engine/util';
 import { loadSiteAudit } from '../../seo-improvement-strategist/services/inputLoader';
-import { createPlan, getPlanDoc, setStatus } from '../../seo-improvement-strategist/services/planService';
+import { addRecommendations, createPlan, getPlanDoc, setStatus } from '../../seo-improvement-strategist/services/planService';
 import { createPlanBody, type ImprovementPlanReport, type Recommendation } from '../../seo-improvement-strategist/types';
 import { AutopilotRun, type LeanDoc } from '../models';
+import { trendRecommendations } from './trendRecs';
 import { STEP_LABELS, STEP_NAMES, type AutopilotBody, type Step, type StepName, type WeakPage } from '../types';
 
 /** Replaceable in tests. */
@@ -380,6 +381,11 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
         ids.planId = String(doc._id);
         await save();
         recs = ((doc.report as ImprovementPlanReport).recommendations ?? []) as Recommendation[];
+        if (req.trendFocus) {
+          const extra = trendRecommendations(recs, pages.map((p) => p.url), req.trendFocus);
+          await addRecommendations(ids.planId, extra);
+          recs = [...recs, ...extra];
+        }
       }
     } catch (e) {
       await failStep('plan', e);

@@ -465,7 +465,7 @@ async function startBatch(c: LeanDoc): Promise<string | null> {
   if (!left.length) return null;
   const urls = left.slice(0, batchSize(c.useAi, AI_MAX_PAGES));
   const types = onTypes(c);
-  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1, competitorBrief: (c.competitors?.brief as string | null | undefined) ?? undefined, leaveSensitiveAlone: true });
+  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1, competitorBrief: (c.competitors?.brief as string | null | undefined) ?? undefined, trendFocus: (c.competitors?.trend as { focus?: unknown } | undefined)?.focus ?? undefined, leaveSensitiveAlone: true });
   const runId = await startAutopilot(body, `campaign:${c._id}`);
   await Campaign.updateOne({ _id: c._id }, { $push: { batches: { runId, urls, status: 'running', startedAt: new Date() } } });
   return runId;
