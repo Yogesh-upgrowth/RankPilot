@@ -21,8 +21,14 @@ function view(d: LeanDoc): Record<string, any> & { id: string } {
 }
 
 /** The site's own pages, with their views, for matching tags to pages. */
+/** The same website is stored as sc-domain:host or https://host/ or https://www.host/ depending on where it was added, so match them all. */
+function siteForms(siteUrl: string): string[] {
+  const host = hostOf(siteUrl);
+  return [...new Set([siteUrl, `sc-domain:${host}`, `https://${host}/`, `https://www.${host}/`, `http://${host}/`, `http://www.${host}/`, `https://${host}`, `https://www.${host}`])];
+}
+
 async function sitePages(siteUrl: string) {
-  const rows = (await InventoryPage.find({ siteUrl, missingSince: null }, { _id: 0, url: 1, impressions: 1, clicks: 1 }).limit(20_000).lean()) as LeanDoc[];
+  const rows = (await InventoryPage.find({ siteUrl: { $in: siteForms(siteUrl) }, missingSince: null }, { _id: 0, url: 1, impressions: 1, clicks: 1 }).limit(20_000).lean()) as LeanDoc[];
   return rows.map((r) => ({ url: r.url as string, impressions: (r.impressions as number) ?? 0, clicks: (r.clicks as number) ?? 0 }));
 }
 
