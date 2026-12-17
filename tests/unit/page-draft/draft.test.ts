@@ -28,6 +28,20 @@ const thin = pageFor(doc({ h1: 'Registration guide', body: `<h2>Registration pro
 const item = (o: Record<string, unknown>) => ({ type: 'insert_section', target: 'Overview', after: 'Explain what this part covers, using the steps above. [ADD: your fee schedule]', basis: 'Short.', placeholders: ['[ADD: your fee schedule]'], confidence: 0.9, ...o }) as never;
 const find = (r: ImprovementPlanReport, f: (x: Recommendation) => boolean) => r.recommendations.find(f)!;
 
+describe('AI request size', () => {
+  it('keeps one call under a free service\'s per-minute budget even for a long page with many approved changes', async () => {
+    const long = pageFor(doc({ h1: 'Registration guide', body: Array.from({ length: 60 }, (_, i) => `<h2>Section ${i} about registration</h2><p>${prose(40)}</p>`).join('') }), U('/long'));
+    const r = await plan([thin]);
+    const base = find(r, (x) => x.category === 'content_addition');
+    const recs = Array.from({ length: 6 }, (_, i) => ({ ...base, id: `REC-${i + 1}`, issue: 'x'.repeat(900), recommendedAction: 'y'.repeat(900) }));
+    let size = 0;
+    const provider = fake((req) => { size = String(req.system).length + String(req.prompt).length; return { changes: [], notes: [] }; });
+    await runDraftAi(long, recs, 'b'.repeat(600), emptyAi(true, provider), provider, 'c'.repeat(9000));
+    // about 3 characters to a token, plus the reply budget, stays under 8,000
+    expect(Math.ceil(size / 3) + 1500).toBeLessThan(8000);
+  });
+});
+
 describe('rules-based drafting', () => {
   it('turns the plan\'s own metadata proposals into traceable changes and nothing more', async () => {
     const p = pageFor(doc({ title: null, description: null, h1: 'Gurgaon property guide', body: `<p>${prose(5)}</p>` }), U('/messy'));

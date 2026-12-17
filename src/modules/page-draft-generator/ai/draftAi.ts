@@ -107,15 +107,15 @@ const CURRENT = (p: PageInput, t: ChangeType): string | null => {
 export function buildDraftPrompt(p: PageInput, recs: Recommendation[], businessContext: string | undefined, competitorBrief?: string) {
   const r = p.report;
   // a free-tier service counts the prompt and the reply against one per-minute budget (Groq: 8,000 tokens), so the page text is kept short
-  const max = Math.min(config.audit.aiMaxContentChars, 7000);
+  const max = Math.min(config.audit.aiMaxContentChars, 4500);
   const text = pageText(r);
   const headings = r.extracted.headings.items.slice(0, 40).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n');
   const items = recs.map((x) => ({
     recommendationId: x.id,
     allowedTypes: allowedTypes(x),
     title: clip(x.title, 160),
-    problem: clip(x.issue, 400),
-    action: clip(x.recommendedAction, 500),
+    problem: clip(x.issue, 300),
+    action: clip(x.recommendedAction, 350),
     existingSection: x.evidence.affectedSection,
     suggestedHeading: x.guidance.suggestedHeading,
     requiredPoints: x.guidance.requiredPoints.slice(0, 6),
@@ -126,10 +126,10 @@ export function buildDraftPrompt(p: PageInput, recs: Recommendation[], businessC
     '',
     `Page title: ${r.extracted.seo.title ?? '(none)'}`,
     `Business context supplied by the owner: ${businessContext ?? 'none'}`,
-    ...(competitorBrief ? ['', 'What the top Google results for this page do (guidance on wording and coverage only; see rule 13):', untrusted('competitors', competitorBrief, 4000)] : []),
+    ...(competitorBrief ? ['', 'What the top Google results for this page do (guidance on wording and coverage only; see rule 13):', untrusted('competitors', competitorBrief, 2000)] : []),
     '',
     'Existing headings (use these exact names in "target"):',
-    untrusted('headings', headings, 3000),
+    untrusted('headings', headings, 2000),
     '',
     'Approved recommendations (JSON):',
     JSON.stringify(items),
@@ -259,7 +259,7 @@ export async function runDraftAi(p: PageInput, recs: Recommendation[], businessC
   } catch (err) {
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Page draft AI stage failed; deterministic drafts are unaffected');
-    usage.note = `${usage.note ?? ''} The AI stage failed for ${p.url} (${message.slice(0, 160)}). Deterministic drafts are unaffected.`.trim();
+    usage.note = `${usage.note ?? ''} The AI stage failed for ${p.url} (${message.slice(0, 400)}). Deterministic drafts are unaffected.`.trim();
     return [];
   }
 }
