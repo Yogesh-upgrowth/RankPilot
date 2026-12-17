@@ -223,7 +223,7 @@ export async function runDraftAi(p: PageInput, recs: Recommendation[], businessC
       prompt: built.prompt,
       schema: draftSchema,
       shape: DRAFT_SHAPE,
-      maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens, 1500),
+      maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens, 2500),
       temperature: config.content.temperature,
       context: { url: p.url },
       cacheable: true,
@@ -259,7 +259,7 @@ export async function runDraftAi(p: PageInput, recs: Recommendation[], businessC
   } catch (err) {
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Page draft AI stage failed; deterministic drafts are unaffected');
-    usage.note = `${usage.note ?? ''} The AI stage failed for ${p.url} (${message.slice(0, 400)}). Deterministic drafts are unaffected.`.trim();
+    usage.note = `${usage.note ?? ''} The AI stage failed for ${p.url} (${message.slice(0, 900)}). Deterministic drafts are unaffected.`.trim();
     return [];
   }
 }

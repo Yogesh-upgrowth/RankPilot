@@ -152,6 +152,17 @@ describe('fallback', () => {
     expect([...fakes.values()].reduce((s, f) => s + f.calls, 0)).toBe(before);
   });
 
+  it('stops asking the other keys of a model once two are refused by the same Groq account', async () => {
+    Object.assign(config.content.groq, { keys: ['k1', 'k2', 'k3', 'k4', 'k5'], apiKey: 'k1' });
+    config.ai.chainWriter = 'groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b';
+    const sameAccount = () => new ProviderError('groq request failed (429): Rate limit reached for model `openai/gpt-oss-20b` in organization `org_abc` service tier `on_demand` on tokens per minute (TPM)', true, 429, 20_000);
+    for (const id of ['groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-20b#2', 'groq:openai/gpt-oss-20b#3', 'groq:openai/gpt-oss-20b#4', 'groq:openai/gpt-oss-20b#5']) behaviour[id] = sameAccount;
+    expect(await by('page_draft')).toBe('groq:qwen/qwen3.8-27b');
+    const asked = [...fakes.entries()].filter(([id]) => id.startsWith('groq:openai/gpt-oss-20b')).reduce((s, [, f]) => s + f.calls, 0);
+    expect(asked).toBe(2);
+    Object.assign(config.content.groq, { keys: saved.content.groq.keys });
+  });
+
   it('stops at once when the data policy forbids AI, without trying the rest', async () => {
     config.privacy.aiEgress = false;
     await expect(ask()).rejects.toMatchObject({ code: 'AI_EGRESS_OFF' });

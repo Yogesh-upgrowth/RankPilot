@@ -11,6 +11,9 @@ import { OpenAiProvider } from './openaiProvider';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const keyOf = (e: ChainEntry) => `ai:${e.id}`;
+/** When every service is resting for a short while (keys of one Groq account share one per-minute budget), the chain waits for the first to be free and asks once more, rather than giving up. */
+const PATIENCE_MS = 40_000;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What a failure means for the service that failed: why, and how long to leave it alone (0 = only this request). */
 export function classifyFailure(err: unknown): { reason: string; restMs: number } {
@@ -38,7 +41,7 @@ export function buildEntry(e: ChainEntry): BaseProvider {
     case 'anthropic':
       return new AnthropicProvider({ apiKey: config.content.anthropic.apiKey, model: e.model });
     case 'groq':
-      return new OpenAiProvider({ apiKey: config.content.groq.keys[e.keyIndex ?? 0] ?? config.content.groq.apiKey, model: e.model, baseUrl: config.content.groq.baseUrl }, brand('groq'));
+      return new OpenAiProvider({ apiKey: config.content.groq.keys[e.keyIndex ?? 0] ?? config.content.groq.apiKey, model: e.model, baseUrl: config.content.groq.baseUrl }, brand('groq'), { jsonMode: false });
     case 'gemini':
       // Gemma models on the Gemini API may refuse JSON mode; the reply is parsed and validated either way.
       return new OpenAiProvider({ apiKey: config.ai.gemini.apiKey, model: e.model, baseUrl: config.ai.gemini.baseUrl }, brand('gemini'), { maxTokensParam: 'max_tokens', jsonMode: !/^gemma/i.test(e.model) });
@@ -92,8 +95,11 @@ export class ChainProvider extends BaseProvider {
     const role = roleOf(request.task);
     const plan = this.fixedPlan ?? chainFor(role);
     if (!plan.length) throw new AppError(503, 'AI_CHAIN_EMPTY', `CONTENT_AI_PROVIDER=chain but AI_CHAIN_BRAIN is empty: list the services to use, best first (docs/free-stack.md).`);
+    for (let pass = 0; ; pass++) {
     const skipped: string[] = [];
     let soonest: number | null = null;
+    // the account a model's limit belongs to (Groq names it in the error), to spot keys that share one budget
+    const limited = new Map<string, { account: string; count: number }>();
     for (const e of plan) {
       const blocked = entryBlocker(e);
       if (blocked) {
@@ -121,12 +127,29 @@ export class ChainProvider extends BaseProvider {
           await rest(keyOf(e), v.restMs, v.reason);
           const until = Date.now() + v.restMs;
           soonest = soonest === null ? until : Math.min(soonest, until);
+          // two keys of one model refused by the same account: the other keys of that model share the limit, so they rest too
+          const account = /organization `?(org_\w+)/.exec(String((err as Error).message))?.[1];
+          if (account && /limit/.test(v.reason)) {
+            const k = `${e.brand}:${e.model}`;
+            const seen = limited.get(k);
+            const count = seen && seen.account === account ? seen.count + 1 : 1;
+            limited.set(k, { account, count });
+            if (count >= 2) for (const s of plan.slice(plan.indexOf(e) + 1)) if (s.brand === e.brand && s.model === e.model) await rest(keyOf(s), v.restMs, v.reason);
+          }
         }
-        skipped.push(`${e.id}: ${v.reason}`);
+        // a refused request says why in the service's own words; the other reasons are already plain
+        const why = (err instanceof ProviderError && (err.status === 400 || err.status === 413 || err.status === 422)) ? ` - ${String(err.message).replace(/\s+/g, ' ').slice(0, 220)}` : '';
+        skipped.push(`${e.id}: ${v.reason}${why}`);
       }
     }
     const wait = soonest === null ? undefined : Math.max(1000, soonest - Date.now());
+    if (pass === 0 && wait !== undefined && wait <= PATIENCE_MS) {
+      logger.info({ role, waitMs: wait }, 'AI chain: every service is resting for a short while; waiting, then asking again');
+      await pause(wait + 500);
+      continue;
+    }
     throw new ProviderError(`No AI service in the ${role} chain could answer. ${skipped.join('; ')}`, wait !== undefined, 429, wait);
+    }
   }
 }
 
