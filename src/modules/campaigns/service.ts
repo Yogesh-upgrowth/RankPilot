@@ -483,6 +483,8 @@ async function whyNoChanges(run: LeanDoc): Promise<string> {
   try {
     if (run.draftId) {
       const d = (await PageDraftDoc.findById(run.draftId).lean()) as LeanDoc | null;
+      const ai = (d?.report as { ai?: { note?: string | null; ran?: boolean; rejected?: { reason?: string }[] } } | undefined)?.ai;
+      if (ai?.note) lines.push(`AI: ${clip(String(ai.note), 600)}`);
       const nd = ((d?.report as { notDrafted?: { reason?: string; title?: string }[] } | undefined)?.notDrafted ?? []).slice(0, 4);
       for (const n of nd) lines.push(`not drafted (${clip(n.title ?? 'a recommendation', 60)}): ${clip(n.reason ?? 'no reason', 220)}`);
     }

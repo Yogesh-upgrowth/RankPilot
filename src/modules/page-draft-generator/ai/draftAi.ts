@@ -106,7 +106,8 @@ const CURRENT = (p: PageInput, t: ChangeType): string | null => {
 
 export function buildDraftPrompt(p: PageInput, recs: Recommendation[], businessContext: string | undefined, competitorBrief?: string) {
   const r = p.report;
-  const max = Math.min(config.audit.aiMaxContentChars, 12000);
+  // a free-tier service counts the prompt and the reply against one per-minute budget (Groq: 8,000 tokens), so the page text is kept short
+  const max = Math.min(config.audit.aiMaxContentChars, 7000);
   const text = pageText(r);
   const headings = r.extracted.headings.items.slice(0, 40).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n');
   const items = recs.map((x) => ({
@@ -222,7 +223,7 @@ export async function runDraftAi(p: PageInput, recs: Recommendation[], businessC
       prompt: built.prompt,
       schema: draftSchema,
       shape: DRAFT_SHAPE,
-      maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens),
+      maxTokens: Math.min(config.audit.aiMaxTokens, config.content.maxTokens, 1500),
       temperature: config.content.temperature,
       context: { url: p.url },
       cacheable: true,
