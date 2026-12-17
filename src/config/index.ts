@@ -350,6 +350,8 @@ function load() {
   }
   const e = parsed.data;
   const list = (s: string | undefined) => (s ?? '').split(',').map((k) => k.trim()).filter(Boolean);
+  // a list pasted into GROQ_API_KEY works too: every key is split out, the first is the main one
+  const groqKeys = [...new Set([e.GROQ_API_KEY, e.GROQ_API_KEYS].flatMap((v) => (v ?? '').split(/[\s,;]+/)).map((k) => k.trim()).filter(Boolean))].slice(0, 10);
   // On Vercel a missing or localhost PUBLIC_BASE_URL is always a mistake (OAuth would send people to localhost and
   // cookies would lose Secure): use the address Vercel itself reports for this deployment instead.
   const explicitBase = e.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '') || undefined;
@@ -520,7 +522,7 @@ function load() {
       provider: e.CONTENT_AI_PROVIDER,
       openai: { apiKey: e.OPENAI_API_KEY || undefined, model: e.OPENAI_MODEL || undefined, baseUrl: e.OPENAI_BASE_URL || undefined },
       anthropic: { apiKey: e.ANTHROPIC_API_KEY || undefined, model: e.ANTHROPIC_MODEL || undefined },
-      groq: { apiKey: e.GROQ_API_KEY || undefined, keys: [...new Set([e.GROQ_API_KEY, ...(e.GROQ_API_KEYS ?? "").split(/[\s,;]+/)].map((k) => (k ?? "").trim()).filter(Boolean))].slice(0, 10), model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL, keySetAt: e.GROQ_KEY_SET_AT || null },
+      groq: { apiKey: groqKeys[0] || undefined, keys: groqKeys, model: e.GROQ_MODEL || undefined, baseUrl: e.GROQ_BASE_URL, keySetAt: e.GROQ_KEY_SET_AT || null },
       maxTokens: Math.max(500, e.CONTENT_MAX_TOKENS),
       temperature: e.CONTENT_TEMPERATURE ? Number.parseFloat(e.CONTENT_TEMPERATURE) : undefined,
       providerTimeoutMs: e.CONTENT_PROVIDER_TIMEOUT_MS,
