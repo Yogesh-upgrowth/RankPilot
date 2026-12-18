@@ -5,6 +5,7 @@ import { SeoLoop } from '../../seo-loop/models';
 import '../../url-inventory/services/siteInventoryService';
 import '../../opportunities/services/opportunityService';
 import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
+import { enqueueScheduledRun } from '../../trends/scheduled';
 
 /**
  * What runs on a schedule, as jobs in the durable queue (src/shared/jobs/queue.ts). Each is added once per period,
@@ -16,6 +17,7 @@ import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
  *   approvals.expire        daily: approvals left undecided for 21 days expire
  *   backlinks.bing          weekly, per loop, when BING_WEBMASTER_API_KEY is set: who links to us, from Bing
  *   backlinks.verify        daily: re-check the linking pages we know of
+ *   trends.auto             every few hours (4 by default), when switched on: keywords from the uploaded Keyword Planner export -> campaign or new guide -> pull request
  */
 
 const DAY = 86_400_000;
@@ -34,5 +36,6 @@ export async function enqueueSchedules(now = Date.now()): Promise<number> {
     count(await enqueuePeriodic('opportunities.refresh', { siteUrl: l.siteUrl }, { scope: l.siteUrl, everyMs: 7 * DAY, now, offsetMs: DAY / 2 }));
   }
   n += await enqueueBacklinkJobs(now);
+  n += await enqueueScheduledRun(enqueuePeriodic, now);
   return n;
 }
