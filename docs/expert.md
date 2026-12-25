@@ -14,7 +14,7 @@ that order. Code: `src/modules/expert`. Screen: the start page.
 | market | Views per day, so a fall of the whole site is seen; Google's announced ranking updates; which search and AI robots `robots.txt` lets in; the visitors' country; clicks from Google's AI answers |
 | think | What the business lives from, who pays it, and what each group of searches is worth to it (0 = never a customer, 3 = about to buy). An AI service answers this once a week from the site's own words and searches, never from figures; without one, plain rules do. Searches the AI thinks up count only once Google's suggestions show that people type them |
 | competitors | The first ten results for the main searches of each kind of page (12 searches a week, the most valuable to the business first), and what the pages above ours have that ours lack |
-| judge | The verdicts, then the rest of the pages and the verdicts again |
+| judge | The verdicts, then the rest of the pages (those with the most to gain first) and the verdicts again. For pages nobody sees, Google's suggestions tell whether people search for their subject: 300 subjects a day, asked once for all pages about it. Only words that this site's visitors or pages use count, so another city's searches are left out |
 
 Without Search Console it works from the sitemap and says what is missing.
 
