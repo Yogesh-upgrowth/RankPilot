@@ -4,7 +4,7 @@ import type { PageDemand, Split } from './demand';
  * The expert's opinion of one page. Every page of a site gets exactly one verdict, with the reason in words, the next
  * step, and who takes it. "Not picked" is not an answer: a page RankPilot leaves alone says why, and until when.
  */
-export const VERDICTS = ['working', 'fix', 'off', 'not_in_google', 'merge', 'improve', 'click', 'grow', 'answered', 'winning', 'quiet', 'unseen'] as const;
+export const VERDICTS = ['working', 'fix', 'off', 'not_in_google', 'merge', 'improve', 'click', 'grow', 'answered', 'winning', 'thin', 'quiet', 'unseen'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export type Who = 'rankpilot' | 'you' | 'developer' | 'nobody';
 
@@ -53,10 +53,14 @@ export interface PageInput {
   split: Split | null;
   /** what people type about this page's subject (Google's suggestions), for pages nobody finds yet */
   wanted: string[];
+  /** Google's suggestions were asked about its subject */
+  askedFor: boolean;
   /** what the pages that win have and pages of this type do not */
   missing: string[];
   /** clicks a month a usual page of this type gets */
   typeClicks: number;
+  /** clicks a month from searches with a known monthly number that this page could be found for and is not */
+  potential: number;
 }
 /** What the writer is told about a page. */
 export interface Focus {
@@ -74,6 +78,8 @@ export interface Judged {
   who: Who;
   /** more clicks a month, carefully estimated; 0 when nothing can be said */
   gain: number;
+  /** the gain, counted by what those visitors are worth to the business: the order of work */
+  value: number;
   focus: Focus | null;
 }
 
@@ -84,7 +90,7 @@ const q = (s: string): string => `“${s}”`;
 const same = (a: string, b: string): boolean => a.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '').toLowerCase() === b.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '').toLowerCase();
 
 export function judge(p: PageInput): Judged {
-  const says = (verdict: Verdict, who: Who, why: string, next: string, gain = 0, focus: Focus | null = null): Judged => ({ verdict, who, why, next, gain: Math.round(gain * 10) / 10, focus });
+  const says = (verdict: Verdict, who: Who, why: string, next: string, gain = 0, focus: Focus | null = null, value = gain): Judged => ({ verdict, who, why, next, gain: Math.round(gain * 10) / 10, value: Math.round(value * 100) / 100, focus });
   const { demand, google, read } = p;
   const best = demand.main;
   const views = `${plural(p.impressions, 'view')} and ${plural(p.clicks, 'click')} in ${p.days} days`;
@@ -104,6 +110,7 @@ export function judge(p: PageInput): Judged {
 
   // ---- 2. broken, or kept out of Google
   const listed = p.inSitemap ? 'It is in the sitemap, so Google is told to come' : '';
+  if (read && (read.status === 410 || (read.status === 404 && !p.clicks)) && !p.inSitemap) return says('off', 'nobody', `The page was taken down (${read.status}) and is not in the sitemap.`, 'Nothing to do: Google forgets it by itself.');
   if (read && read.status >= 400) return says('fix', 'developer', `The page answers with an error (${read.status}). ${listed}`.trim(), read.status >= 500 ? 'Repair the page: a server error makes Google drop it.' : 'Bring the page back, or take it out of the sitemap and send visitors to the closest page.', p.typeClicks);
   if (p.gone && !p.impressions) return says('off', 'nobody', 'The page is no longer in the sitemap and Google does not show it any more.', 'Nothing to do. If this was not on purpose, put it back in the sitemap.');
   if (read && !same(read.finalUrl, p.url)) return p.inSitemap ? says('fix', 'developer', `The sitemap lists this address, but it sends visitors to ${read.finalUrl}.`, 'List the final address in the sitemap instead.') : says('off', 'nobody', `It sends visitors to ${read.finalUrl}.`, 'Nothing to do: the target is judged on its own.');
@@ -114,9 +121,11 @@ export function judge(p: PageInput): Judged {
   if (/server error|5xx/i.test(google.state ?? '')) return says('fix', 'developer', 'Google got a server error on its last visit.', 'Make sure the page answers quickly and without errors; Google comes back by itself.', p.typeClicks);
   if (read?.canonical && !same(read.canonical, p.url)) return p.inSitemap ? says('fix', 'developer', `The page says that ${read.canonical} is the original, yet it is in the sitemap itself.`, 'Point the canonical at this page, or take it out of the sitemap.') : says('off', 'nobody', `It names ${read.canonical} as the original.`, 'Nothing to do: that page is judged on its own.');
 
+  if (/(\/page\/\d+|[?&](page|paged|p|offset|start)=\d+)\/?$/i.test(p.url)) return says('off', 'nobody', 'It is a further page of a list. People should find the first page; Google uses this one only to reach what is listed.', 'Nothing to do.');
+
   // ---- 3. a copy, or competing with a page of the same site
   if (google.canonical && !same(google.canonical, p.url)) return says('merge', 'rankpilot', `Google treats this page as a copy of ${google.canonical} and shows that one instead.`, `RankPilot gives it its own title and says what only this page has.${adds}`, p.typeClicks * 0.3, focus(best?.query ?? null, p.wanted));
-  if (p.split && !same(p.split.main, p.url) && (!best || p.split.query === best.query)) return says('merge', 'rankpilot', `It competes with ${p.split.main} for ${q(p.split.query)} (${plural(p.split.impressions, 'view')}), so Google ranks neither well.`, 'RankPilot links it to the stronger page and gives it a title for its own subject.', demand.gain * 0.5, { ...focus(null, p.wanted), linkTo: p.split.main });
+  if (p.split && !same(p.split.main, p.url) && (!best || p.split.query === best.query)) return says('merge', 'rankpilot', `It competes with ${p.split.main} for ${q(p.split.query)} (${plural(p.split.impressions, 'view')}), so Google ranks neither well.`, 'RankPilot links it to the stronger page and gives it a title for its own subject.', demand.gain * 0.5, { ...focus(null, p.wanted), linkTo: p.split.main }, demand.value * 0.5);
 
   // ---- 4. not in Google
   if (google.indexed === false) {
@@ -124,25 +133,30 @@ export function judge(p: PageInput): Judged {
     const poor = read ? [read.twin ? `it says almost the same as ${read.twin}` : '', read.words < 250 ? `it has only ${n(read.words)} words of its own` : '', read.linksIn !== null && read.linksIn < 3 ? `only ${plural(read.linksIn, 'page')} of the site ${read.linksIn === 1 ? 'links' : 'link'} to it` : ''].filter(Boolean) : [];
     const because = poor.length ? ` Likely reasons: ${poor.join('; ')}.` : '';
     const why = /discovered/i.test(s) ? `Google knows the address but has not read the page yet: it does not expect enough from it.${because}` : /crawled/i.test(s) ? `Google read the page and decided not to keep it.${because || ' It did not find enough here that it does not have already.'}` : /unknown/i.test(s) ? `Google does not know this page yet.${because}` : `Google does not show this page (${s || 'no reason given'}).${because}`;
-    return says('not_in_google', 'rankpilot', why, `RankPilot adds facts that only this page has and links to it from pages Google already trusts.${adds}`, Math.max(demand.gain, p.typeClicks * 0.3), focus(best?.query ?? p.wanted[0] ?? null, p.wanted));
+    return says('not_in_google', 'rankpilot', why, `RankPilot adds facts that only this page has and links to it from pages Google already trusts.${adds}`, Math.max(demand.gain, p.typeClicks * 0.3, p.potential), focus(best?.query ?? p.wanted[0] ?? null, p.wanted), Math.max(demand.value, p.typeClicks * 0.3, p.potential));
   }
   if (!google.asked && !p.impressions) return says('unseen', 'rankpilot', 'Google has not been asked about this page yet.', 'RankPilot asks about every page in turn, as many a day as Google allows.', p.typeClicks * 0.1);
 
   // ---- 5. in Google: what stands between it and more clicks
-  if (p.impressions >= 30 && p.position !== null) {
+  if ((p.impressions >= 30 || (best && p.impressions >= 5)) && p.position !== null) {
     const ctr = p.clicks / p.impressions;
     const at = `position ${p.position.toFixed(1)}`;
-    if (demand.answeredShare >= 0.6) return says('answered', 'rankpilot', `Google answers most of these searches on its own results page: ${views} at ${at}.`, `Better wording brings few clicks here. RankPilot offers what Google cannot show in one line, and says so in the title.${adds}`, Math.max(demand.gain, 0), focus(best?.query ?? null));
+    if (demand.answeredShare >= 0.6) {
+      const why = `Most of its views come from people who only look something up${demand.lookup ? ` (${q(demand.lookup)})` : ''}: ${views} at ${at}. Google shows them the answer on its own results page.`;
+      if (best && demand.gain >= 0.3) return says('answered', 'rankpilot', why, `RankPilot aims it at the searches that can bring customers, first ${q(best.query)}.${adds}`, demand.gain, focus(best.query), demand.value);
+      return says('answered', 'nobody', why, 'Its text stays as it is: better wording brings nobody. RankPilot uses its views and links from here to related pages that can bring customers.');
+    }
     if (p.position <= 3.5 && ctr >= p.usualCtr * 0.6) return says('winning', 'nobody', `It is near the top and gets the clicks it should: ${views} at ${at}.`, 'RankPilot protects it: no changes, and links from it help the pages that need it. Judged again if it slips.');
-    if (p.position <= 6.5 && p.impressions >= 100 && ctr < p.usualCtr * 0.5) return says('click', 'rankpilot', `People see it and do not click: ${views} at ${at}, where this site usually gets ${n(p.impressions * p.usualCtr)}.`, `RankPilot rewrites the title and description for ${best ? q(best.query) : 'what people search'}.${adds}`, demand.gain, focus(best?.query ?? null));
-    if (p.position <= 20.5) return says('improve', 'rankpilot', `Close to the clicks: ${views} at ${at}${best ? `, mostly for ${q(best.query)}` : ''}.`, `RankPilot makes it the better answer${best ? ` for ${q(best.query)}` : ''}.${adds}`, demand.gain, focus(best?.query ?? null));
-    return says('grow', 'rankpilot', `Google shows it, but far down (${at}): ${views}.`, `A new title is not enough here. RankPilot adds what the pages above it have.${adds}`, demand.gain, focus(best?.query ?? null, p.wanted));
+    if (p.position <= 6.5 && p.impressions >= 100 && ctr < p.usualCtr * 0.5) return says('click', 'rankpilot', `People see it and do not click: ${views} at ${at}, where this site usually gets ${n(p.impressions * p.usualCtr)}.`, `RankPilot rewrites the title and description for ${best ? q(best.query) : 'what people search'}.${adds}`, demand.gain, focus(best?.query ?? null), demand.value);
+    if (p.position <= 20.5) return says('improve', 'rankpilot', `Close to the clicks: ${views} at ${at}${best ? `, mostly for ${q(best.query)}` : ''}.`, `RankPilot makes it the better answer${best ? ` for ${q(best.query)}` : ''}.${adds}`, demand.gain, focus(best?.query ?? null), demand.value);
+    return says('grow', 'rankpilot', `Google shows it, but far down (${at}): ${views}.`, `A new title is not enough here. RankPilot adds what the pages above it have.${adds}`, demand.gain + p.potential, focus(best?.query ?? null, p.wanted), demand.value + p.potential);
   }
 
   // ---- 6. in Google, and almost nobody sees it
-  if (p.wanted.length) return says('grow', 'rankpilot', `Google has the page but showed it only ${plural(p.impressions, 'time')} in ${p.days} days, although people do search for it: ${p.wanted.slice(0, 3).map(q).join(', ')}.`, `RankPilot uses those words and answers those searches on the page.${adds}`, Math.max(demand.gain, p.typeClicks * 0.2), focus(p.wanted[0]!, p.wanted));
+  if (p.wanted.length) return says('grow', 'rankpilot', `Google has the page but showed it only ${plural(p.impressions, 'time')} in ${p.days} days, although people do search for it: ${p.wanted.slice(0, 3).map(q).join(', ')}.`, `RankPilot uses those words and answers those searches on the page.${adds}`, Math.max(demand.gain, p.typeClicks * 0.2, p.potential), focus(p.wanted[0]!, p.wanted), Math.max(demand.value, p.typeClicks * 0.2, p.potential));
+  if (read && p.askedFor && (read.twin || read.words < 120)) return says('thin', 'developer', `Google has the page, nobody saw it in ${p.days} days, no searches for its subject were found, and ${read.twin ? `it says almost the same as ${read.twin}` : `it has only ${n(read.words)} words of its own`}. Many such pages lower how Google rates the whole site.`, read.twin ? 'Fold it into that page and send visitors there, or keep it out of Google (noindex).' : 'Fill it with facts only you have, or keep it out of Google (noindex) until there are some.');
   return says('quiet', 'nobody', `Google has the page but showed it only ${plural(p.impressions, 'time')} in ${p.days} days, and no searches for its subject were found.`, 'Kept for visitors. RankPilot looks for searches about it again every month and picks it up as soon as there are any.');
 }
 
-/** The order of work: the most clicks first, then the most seen, then the address, so it is the same every time. */
-export const inOrder = <T extends { gain: number; impressions: number; url: string }>(pages: T[]): T[] => [...pages].sort((a, b) => b.gain - a.gain || b.impressions - a.impressions || a.url.localeCompare(b.url));
+/** The order of work: what is worth the most to the business first, then the most clicks, then the most seen, so it is the same every time. */
+export const inOrder = <T extends { value: number; gain: number; impressions: number; url: string }>(pages: T[]): T[] => [...pages].sort((a, b) => b.value - a.value || b.gain - a.gain || b.impressions - a.impressions || a.url.localeCompare(b.url));

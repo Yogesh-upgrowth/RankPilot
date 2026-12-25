@@ -40,15 +40,18 @@ export const groupBy = <T,>(rows: T[], key: (r: T) => string): Map<string, T[]> 
 
 /** Clicks per view at a position. */
 export type Curve = (position: number) => number;
+/** How much a click from a search counts for the business; 0 = these people only look something up. */
+export type Weigh = (query: string) => number;
+const alike: Weigh = () => 1;
 /**
  * The usual curve, bent towards what this site really gets once a position has enough views (1,000 count as much as the
  * usual figure). Searches Google answers itself are left out: they would make every other page look good enough.
  */
-export function ctrCurve(rows: PageQuery[]): Curve {
+export function ctrCurve(rows: PageQuery[], weigh: Weigh = alike): Curve {
   const clicks = new Array<number>(51).fill(0);
   const views = new Array<number>(51).fill(0);
   for (const r of rows) {
-    if (answered(r)) continue;
+    if (answered(r) || !weigh(r.query)) continue;
     const p = Math.min(50, Math.max(1, Math.round(r.position)));
     clicks[p]! += r.clicks;
     views[p]! += r.impressions;
@@ -62,8 +65,8 @@ export function ctrCurve(rows: PageQuery[]): Curve {
   };
 }
 
-/** Google shows the answer on its own results page: many views near the top and almost no clicks. */
-export const answered = (q: PageQuery): boolean => q.impressions >= 100 && q.position <= 8 && q.clicks / q.impressions < 0.15 * expectedCtr(q.position);
+/** Google shows the answer on its own results page: so many views on the first page, and almost no clicks, that wording cannot be the reason. */
+export const answered = (q: PageQuery): boolean => q.impressions >= 500 && q.position <= 10.5 && q.clicks / q.impressions < 0.15 * expectedCtr(q.position);
 
 /**
  * The site's name in a search ("homzrealtor sector 65"): these people already know the site. A short name that is also a
@@ -73,35 +76,6 @@ export function isBrand(query: string, host: string): boolean {
   const name = host.replace(/^www\./, '').split('.')[0]!.replace(/[^a-z0-9]/gi, '').toLowerCase();
   const q = query.toLowerCase().replace(/[^a-z0-9]/g, '');
   return name.length >= 3 && q.includes(name) && (name.length >= 9 || q.length - name.length <= 3);
-}
-
-export interface AnsweredWord {
-  word: string;
-  impressions: number;
-  clicks: number;
-}
-/** Words whose searches bring views but no clicks ("pin code"), so nobody waits for clicks that cannot come. */
-export function answeredWords(rows: PageQuery[]): AnsweredWord[] {
-  const all = total(rows, (r) => r.impressions);
-  const by = new Map<string, { impressions: number; clicks: number; usual: number }>();
-  for (const r of rows) {
-    const w = terms(r.query);
-    for (const k of new Set([...w, ...w.slice(1).map((x, i) => `${w[i]} ${x}`)])) {
-      const e = by.get(k) ?? { impressions: 0, clicks: 0, usual: 0 };
-      e.impressions += r.impressions;
-      e.clicks += r.clicks;
-      e.usual += r.impressions * expectedCtr(r.position);
-      by.set(k, e);
-    }
-  }
-  const hits = [...by].filter(([k, e]) => !/^\d+$/.test(k) && e.impressions >= Math.max(300, all * 0.03) && e.clicks < 0.1 * e.usual).sort((a, b) => b[1].impressions - a[1].impressions);
-  const out: AnsweredWord[] = [];
-  // "pin code" says more than "pin" and "code"
-  for (const [k, e] of hits.sort((a, b) => b[0].split(' ').length - a[0].split(' ').length || b[1].impressions - a[1].impressions)) {
-    if (out.some((o) => o.word.split(' ').some((w) => k.split(' ').includes(w)))) continue;
-    out.push({ word: k, impressions: e.impressions, clicks: e.clicks });
-  }
-  return out.sort((a, b) => b.impressions - a.impressions).slice(0, 6);
 }
 
 export interface Split {
@@ -134,13 +108,13 @@ export interface MissingTopic {
   position: number;
 }
 /** What people look for that no page is about: Google shows an unrelated page, far down. */
-export function missingTopics(rows: QueryRow[], about: (page: string) => string, host: string): MissingTopic[] {
+export function missingTopics(rows: QueryRow[], covered: (query: string, shown: string) => boolean, host: string): MissingTopic[] {
   const out: MissingTopic[] = [];
   for (const own of groupBy(rows.filter((r) => !isBrand(r.query, host)), (r) => topicKey(r.query)).values()) {
     const views = total(own, (r) => r.impressions);
     if (views < 30) continue;
     const best = [...own].sort((a, b) => a.position - b.position)[0]!;
-    if (best.position <= 12 || own.some((r) => covers(r.query, about(r.page)) >= 0.75)) continue;
+    if (best.position <= 12 || own.some((r) => covered(r.query, r.page))) continue;
     const by = [...groupBy(own, (r) => r.query)].map(([q, rs]) => ({ q, n: total(rs, (r) => r.impressions) })).sort((a, b) => b.n - a.n);
     out.push({ topic: by[0]!.q, searches: by.slice(0, 5).map((x) => x.q), impressions: views, shown: best.page, position: best.position });
   }
@@ -154,12 +128,17 @@ export interface PageDemand {
   worth: PageQuery[];
   /** full questions people ask, longest first: what Google and AI answers look for more and more */
   questions: string[];
-  /** share of the views that Google answers itself */
+  /** share of the views from people who only look something up */
   answeredShare: number;
+  /** the most seen of those searches */
+  lookup: string | null;
   /** more clicks a month if the page reaches the place it can reach */
   gain: number;
+  /** the same, with each click counted by what it is worth to the business */
+  value: number;
 }
 const QUESTION = /^(what|how|why|which|where|when|who|is|are|can|does|do|should)\b|\?$/i;
+export const isQuestion = (query: string): boolean => QUESTION.test(query);
 /** Where a page can realistically get to from where it is, how likely that is, and how many more views it then has. */
 export function reach(position: number): { to: number; chance: number; views: number } {
   if (position <= 3.5) return { to: position, chance: 0.6, views: 1 };
@@ -167,18 +146,27 @@ export function reach(position: number): { to: number; chance: number; views: nu
   if (position <= 20.5) return { to: 8, chance: 0.35, views: 2 };
   return { to: 12, chance: 0.15, views: 4 };
 }
-export function pageDemand(queries: PageQuery[], curve: Curve, host: string, days: number): PageDemand {
+export function pageDemand(queries: PageQuery[], curve: Curve, host: string, days: number, weigh: Weigh = alike, lookups = false): PageDemand {
   const views = total(queries, (q) => q.impressions);
-  const value = (q: PageQuery): number => {
+  const more = (q: PageQuery): number => {
     const r = reach(q.position);
     return Math.max(0, q.impressions * r.views * curve(r.to) - q.clicks) * r.chance;
   };
-  const worth = queries.filter((q) => !isBrand(q.query, host) && !answered(q)).sort((a, b) => value(b) - value(a) || b.impressions - a.impressions);
+  // among pages people only come to for a look-up, a bare number is one too
+  const looksUp = queries.filter((q) => answered(q) || !weigh(q.query) || (lookups && /^[\d\s-]+$/.test(q.query)));
+  const answeredShare = views ? total(looksUp, (q) => q.impressions) / views : 0;
+  // most of a page's visitors look something up: then only people who want to buy or compare are worth writing for
+  const least = answeredShare >= 0.6 ? 1.5 : 0.01;
+  const skip = new Set(looksUp);
+  const worth = queries.filter((q) => !isBrand(q.query, host) && !skip.has(q) && weigh(q.query) >= least).sort((a, b) => more(b) * weigh(b.query) - more(a) * weigh(a.query) || b.impressions - a.impressions);
+  const kept = new Set(worth.map((q) => q.query));
   return {
     main: worth[0] ?? null,
     worth: worth.slice(0, 8),
-    questions: [...new Set(queries.filter((q) => QUESTION.test(q.query) || q.query.split(' ').length >= 6).sort((a, b) => b.impressions - a.impressions).map((q) => q.query))].slice(0, 5),
-    answeredShare: views ? total(queries.filter(answered), (q) => q.impressions) / views : 0,
-    gain: (total(worth, value) * 30) / days,
+    questions: [...new Set(queries.filter((q) => kept.has(q.query) && (QUESTION.test(q.query) || q.query.split(' ').length >= 6)).sort((a, b) => b.impressions - a.impressions).map((q) => q.query))].slice(0, 5),
+    answeredShare,
+    lookup: [...looksUp].sort((a, b) => b.impressions - a.impressions)[0]?.query ?? null,
+    gain: (total(worth, more) * 30) / days,
+    value: (total(worth, (q) => more(q) * weigh(q.query)) * 30) / days,
   };
 }

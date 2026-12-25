@@ -17,12 +17,15 @@ import { templatePattern } from '../../search-gaps/services/templates';
 import { siteOrigin } from '../../site-model/identity';
 import { InventoryPage } from '../../url-inventory/models';
 import { refreshInventory } from '../../url-inventory/services/siteInventoryService';
-import { answeredWords, ctrCurve, groupBy, missingTopics, pageDemand, splits, terms, topicKey, type Curve, type MissingTopic, type QueryRow, type Split } from '../engine/demand';
+import { covers, ctrCurve, groupBy, missingTopics, pageDemand, splits, terms, topicKey, type Curve, type MissingTopic, type QueryRow, type Split, type Weigh } from '../engine/demand';
+import { answeredWords, aspect, standing, weigher } from '../engine/value';
 import { factsOf, hash, pageKey, twins } from '../engine/facts';
 import { readHealth, type Day, type Health } from '../engine/health';
 import { inOrder, judge, type PageInput, type PageRead, type Verdict } from '../engine/judge';
 import { ExpertPage, ExpertStudy, type LeanDoc } from '../models';
 import { learned } from './learn';
+import { identityProblem } from '../../verification/identity';
+import { businessOf, think, type Idea, type Strategy } from './think';
 import { botAccess, countryOf, googleUpdates, marketDeps } from './market';
 
 /**
@@ -41,7 +44,7 @@ const SEARCHES = 12;
 const READS_PER_DAY = 400;
 const READ_AGAIN = 14 * DAY;
 const SUGGESTIONS_PER_DAY = 40;
-const STAGES = ['pages', 'market', 'competitors', 'judge', 'rest', 'settle'] as const;
+const STAGES = ['pages', 'market', 'think', 'competitors', 'judge', 'rest', 'settle'] as const;
 type Stage = (typeof STAGES)[number];
 
 const iso = (t: number): string => new Date(t).toISOString().slice(0, 10);
@@ -71,7 +74,11 @@ export interface Demand {
   /** per page key */
   pages: Map<string, { url: string; clicks: number; impressions: number; position: number }>;
   queries: Map<string, QueryRow[]>;
-  curve: Curve;
+}
+/** The searches seen with the eyes of the business: what a click is worth, and how many a position brings here. */
+function lens(data: LeanDoc | null | undefined, d: Demand): { weigh: Weigh; curve: Curve } {
+  const weigh = weigher(businessOf(data as never, d.rows));
+  return { weigh, curve: ctrCurve(d.rows, weigh) };
 }
 const loaded = new Map<string, Demand>();
 /** Read once per study: every search and page of the last 90 days, with the spellings of one address added up. */
@@ -99,7 +106,6 @@ async function demandOf({ s, siteUrl }: Site): Promise<Demand> {
     rows,
     pages: new Map([...groupBy(metrics, (m) => pageKey(m.url))].map(([k, list]) => [k, add(list)])),
     queries: groupBy(rows, (r) => pageKey(r.page)),
-    curve: ctrCurve(rows),
   };
   loaded.clear();
   loaded.set(key, d);
@@ -184,7 +190,21 @@ async function market(site: Site): Promise<Outcome> {
   return { note: 'The site as a whole was checked.' };
 }
 
-// ------------------------------------------------------------------ 3. competitors
+// ------------------------------------------------------------------ 3. what the business lives from
+
+const DAYS_OF_THOUGHT = 7;
+async function thought(site: Site): Promise<Outcome> {
+  const { siteUrl, host } = site;
+  const before = (site.s.data?.strategy ?? null) as Strategy | null;
+  if (before?.by === 'ai' && Date.now() - new Date(before.at).getTime() < DAYS_OF_THOUGHT * DAY) return { note: 'The business was thought through this week.' };
+  const d = await demandOf(site);
+  const kinds = (await InventoryPage.aggregate([{ $match: { siteUrl, missingSince: null } }, { $group: { _id: '$template', n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 25 }])) as { _id: string }[];
+  const s = await think({ profile: site.s.data?.profile ?? {}, kinds: kinds.map((k) => templateLabel(k._id)), rows: d.rows, host, before });
+  await save(siteUrl, { 'data.strategy': s });
+  return { note: s.by === 'ai' ? 'The business and its customers were thought through.' : 'The searches were weighed by plain rules; with an AI service RankPilot also thinks the business through.' };
+}
+
+// ------------------------------------------------------------------ 4. competitors
 
 interface Search {
   query: string;
@@ -195,11 +215,12 @@ interface Search {
 /** The searches worth looking at: the most valuable ones, but from every kind of page, because each kind has its own winners. */
 async function searchesToCheck(site: Site): Promise<Search[]> {
   const d = await demandOf(site);
+  const { weigh, curve } = lens(site.s.data, d);
   const all: (Search & { value: number })[] = [];
   for (const [key, queries] of d.queries) {
     const url = d.pages.get(key)?.url ?? queries[0]!.page;
-    const p = pageDemand(queries, d.curve, site.host, DAYS);
-    if (p.main && p.main.impressions >= 20 && p.main.position > 3) all.push({ query: p.main.query, type: templatePattern(url), url, position: p.main.position, value: p.gain });
+    const p = pageDemand(queries, curve, site.host, DAYS, weigh);
+    if (p.main && p.main.impressions >= 20 && p.main.position > 3) all.push({ query: p.main.query, type: templatePattern(url), url, position: p.main.position, value: p.value });
   }
   if (!all.length) {
     // nothing is known about the demand yet: look at one page of each of the biggest kinds, by its name
@@ -284,7 +305,7 @@ async function competitors(site: Site): Promise<Outcome> {
   return { note: `${searches.length} searches were compared with the pages above ours.`, more: todo.length > 0 };
 }
 
-// ------------------------------------------------------------------ 4. a verdict for every page
+// ------------------------------------------------------------------ 5. a verdict for every page
 
 /** Keywords someone uploaded from Google's Keyword Planner: real monthly searches, as far as they fit this site's words. */
 async function uploads(vocabulary: Set<string>): Promise<{ query: string; views: number }[]> {
@@ -303,6 +324,7 @@ async function verdicts(site: Site): Promise<Outcome> {
     ExpertStudy.findOne({ siteUrl }).lean() as Promise<LeanDoc | null>,
   ]);
   const before = new Map(known.map((p) => [pageKey(p.url), p]));
+  const { weigh, curve } = lens(study?.data, d);
   const list = new Map<string, { url: string; inv: LeanDoc | null }>();
   for (const i of inventory) if (!i.missingSince || d.pages.has(pageKey(i.url))) list.set(pageKey(i.url), { url: i.url, inv: i });
   for (const [k, m] of d.pages) if (!list.has(k) && bare(k.split('/')[0]!).endsWith(host)) list.set(k, { url: m.url.replace(/#.*$/, ''), inv: null });
@@ -315,7 +337,7 @@ async function verdicts(site: Site): Promise<Outcome> {
   for (const p of known) for (const l of (p.links ?? []) as number[]) linksIn.set(l, (linksIn.get(l) ?? 0) + 1);
   const readShare = keys.filter((k) => before.get(k)?.readAt).length / Math.max(1, keys.length);
   const compete = new Map<string, Split>();
-  const allSplits = splits(d.rows, host);
+  const allSplits = splits(d.rows.filter((r) => weigh(r.query)), host);
   for (const x of allSplits) for (const o of x.others) if (!compete.has(pageKey(o))) compete.set(pageKey(o), x);
   const typeOf = new Map(keys.map((k) => [k, templatePattern(list.get(k)!.url)]));
   const byType = groupBy(keys, (k) => typeOf.get(k)!);
@@ -325,7 +347,8 @@ async function verdicts(site: Site): Promise<Outcome> {
 
   // what people type about the subject of each page, from the whole site's searches and the uploaded keywords
   const nameOf = (k: string) => String(before.get(k)?.read?.h1 || pageName(list.get(k)!.url));
-  const names = new Map(keys.map((k) => [k, [...new Set(terms(nameOf(k)))]]));
+  // the last two parts of the address belong to the name: "flat" alone says nothing, "as-tower/flat" does; the front page is about the business itself
+  const names = new Map(keys.map((k) => [k, [...new Set(terms(k.split('/').slice(1).join('') ? `${nameOf(k)} ${k.split('/').slice(1).slice(-2).join(' ').replace(/[-_]+/g, ' ')}` : `${nameOf(k)} ${businessOf(study?.data as never, []).about}`))]]));
   const spread = new Map<string, number>();
   for (const t of names.values()) for (const w of t) spread.set(w, (spread.get(w) ?? 0) + 1);
   const about = new Map(keys.map((k) => [k, `${nameOf(k)} ${pageName(list.get(k)!.url)} ${before.get(k)?.read?.title ?? ''}`]));
@@ -333,7 +356,9 @@ async function verdicts(site: Site): Promise<Outcome> {
   const uploaded = await uploads(vocabulary);
   const asked = [...groupBy(d.rows, (r) => r.query)].map(([query, rs]) => ({ query, views: rs.reduce((t, r) => t + r.impressions, 0) }));
   const byWord = new Map<string, { query: string; words: Set<string> }[]>();
-  for (const x of [...asked, ...uploaded].sort((a, b) => b.views - a.views)) {
+  // what the analysis thought of and Google's suggestions confirmed: nobody knows how often it is searched, so it counts little
+  const ideas = ((study?.data?.strategy?.ideas ?? []) as Idea[]).filter((i) => i.asked).map((i) => ({ query: i.query, views: 20 }));
+  for (const x of [...asked, ...uploaded, ...ideas].filter((x) => weigh(x.query)).sort((a, b) => b.views * weigh(b.query) - a.views * weigh(a.query))) {
     const w = { query: x.query, words: new Set(terms(x.query)) };
     for (const t of w.words) {
       const l = byWord.get(t);
@@ -341,15 +366,47 @@ async function verdicts(site: Site): Promise<Outcome> {
       else if (l.length < 400) l.push(w);
     }
   }
-  // the words that tell this page from the others; a place or product word most pages share says nothing
-  const common = Math.max(2, keys.length * 0.3);
-  const wantedFor = (k: string): string[] => {
-    const own = names.get(k)!.filter((w) => (spread.get(w) ?? 0) <= common).sort((a, b) => spread.get(a)! - spread.get(b)!);
-    if (!own.length) return [];
-    const mine = new Set((d.queries.get(k) ?? []).map((q) => q.query));
-    const found = (byWord.get(own[0]!) ?? []).filter((x) => own.filter((w) => x.words.has(w)).length >= own.length / 2 && !mine.has(x.query)).map((x) => x.query);
-    return [...new Set([...found, ...((before.get(k)?.wanted as string[] | undefined) ?? [])])].slice(0, 8);
+  // the subject of a page or a search: without the words most pages or searches of this site share, and without "price", "best", "near me"
+  const inSearches = new Map<string, number>();
+  for (const x of asked) for (const w of new Set(terms(x.query))) inSearches.set(w, (inSearches.get(w) ?? 0) + 1);
+  const said = (w: string): boolean => (spread.get(w) ?? 0) > Math.max(2, keys.length * 0.1) || (inSearches.get(w) ?? 0) > Math.max(5, asked.length * 0.08) || aspect(w);
+  const subjectOf = (text: string): string[] => [...new Set(terms(text))].filter((w) => !said(w));
+  const own = new Map(keys.map((k) => {
+    const t = names.get(k)!.filter((w) => !said(w));
+    // a bare number needs its word: "2 bhk", "sector 57"
+    return [k, !t.length || t.some((w) => /\p{L}{2}/u.test(w)) ? t : names.get(k)!.filter((w) => (spread.get(w) ?? 0) <= keys.length * 0.5)] as const;
+  }));
+  const pagesWith = new Map<string, string[]>();
+  for (const [k, t] of own) {
+    // under its rarest word, so a search meets only the pages that could be about it
+    const w = [...t].sort((x, y) => spread.get(x)! - spread.get(y)!)[0];
+    if (w) pagesWith.set(w, [...(pagesWith.get(w) ?? []), k]);
+  }
+  /** How many words of a page's subject a search names, if it names the whole subject: "adani aangan arcade" beats "adani aangan". */
+  const best = new Map<string, number>();
+  const bestFor = (query: string): number => {
+    let n = best.get(query);
+    if (n === undefined) {
+      const t = new Set(terms(query));
+      n = Math.max(0, ...[...t].flatMap((w) => pagesWith.get(w) ?? []).map((k) => own.get(k)!).filter((o) => o.every((w) => t.has(w))).map((o) => o.length));
+      best.set(query, n);
+    }
+    return n;
   };
+  const shares = (k: string, query: string): number => { const t = new Set(terms(query)); return own.get(k)!.filter((w) => t.has(w)).length; };
+  /** A search belongs to a page unless another page is about just that and this one is less so. */
+  const belongs = (k: string, query: string): boolean => (!bestFor(query) || shares(k, query) > bestFor(query) || (shares(k, query) === bestFor(query) && shares(k, query) === own.get(k)!.length)) && !identityProblem(query, { url: list.get(k)!.url, title: null, h1: nameOf(k), text: '' }, false);
+  const volume = new Map(uploaded.map((u) => [u.query, u.views]));
+  const wantedFor = (k: string): string[] => {
+    const o = [...own.get(k)!].sort((x, y) => spread.get(x)! - spread.get(y)!);
+    if (!o.length) return [];
+    const mine = new Set((d.queries.get(k) ?? []).map((q) => q.query));
+    const strange = (query: string) => subjectOf(query).filter((w) => !o.includes(w)).length;
+    const found = [...(byWord.get(o[0]!) ?? []).map((x) => x.query), ...((before.get(k)?.wanted as string[] | undefined) ?? []).filter(weigh)];
+    return [...new Set(found)].filter((x) => !mine.has(x) && shares(k, x) >= Math.ceil(o.length * 0.75) && strange(x) <= 1 && belongs(k, x)).slice(0, 8);
+  };
+  // kinds of pages people only come to for a look-up: there, a bare number is one too
+  const lookupKinds = new Set([...byType].filter(([, ks]) => { const rs = ks.flatMap((k) => d.queries.get(k) ?? []); const all = rs.reduce((t, r) => t + r.impressions, 0); return all >= 100 && rs.filter((r) => !weigh(r.query)).reduce((t, r) => t + r.impressions, 0) >= all * 0.6; }).map(([t]) => t));
 
   const out = keys.map((k) => {
     const { url, inv } = list.get(k)!;
@@ -369,15 +426,17 @@ async function verdicts(site: Site): Promise<Outcome> {
       impressions: m?.impressions ?? 0,
       position: m ? m.position : null,
       days: DAYS,
-      demand: pageDemand(d.queries.get(k) ?? [], d.curve, host, DAYS),
-      usualCtr: d.curve(m?.position ?? 50),
+      demand: pageDemand((d.queries.get(k) ?? []).filter((q) => belongs(k, q.query)), curve, host, DAYS, weigh, lookupKinds.has(typeOf.get(k)!)),
+      usualCtr: curve(m?.position ?? 50),
       google: { asked: Boolean(inv?.inspected), indexed: inv?.inspected ? Boolean(inv.indexed) : null, state: inv?.coverageState ?? null, fetch: inv?.pageFetchState ?? null, canonical: inv?.googleCanonical ?? null, lastVisit: inv?.lastCrawlTime ?? null },
       read,
       work: busy.has(k) ? { status: 'drafting', pr: null, since: busy.get(k)!, until: null } : r ? { status: r.status, pr: r.number, since: r.since, until: r.until } : null,
       split: compete.get(k) ?? null,
       wanted,
+      askedFor: Boolean(p?.wantedAt),
       missing: missing.get(typeOf.get(k)!) ?? [],
       typeClicks: typeClicks.get(typeOf.get(k)!) ?? 0,
+      potential: wanted.reduce((t, w) => t + (volume.get(w) ?? 0) * curve(12) * 0.15, 0),
     };
     return { url, type: input.type, name: input.name, clicks: input.clicks, impressions: input.impressions, position: input.position, wanted, readAnswerGaps: read?.answerGaps ?? null, ...judge(input) };
   });
@@ -400,19 +459,25 @@ async function verdicts(site: Site): Promise<Outcome> {
   const count = (f: (p: (typeof out)[number]) => boolean) => out.filter(f).length;
   const counts = Object.fromEntries([...groupBy(out, (p) => p.verdict)].map(([v, l]) => [v, l.length])) as Partial<Record<Verdict, number>>;
   const gain = Math.round(out.filter((p) => p.who === 'rankpilot').reduce((t, p) => t + p.gain, 0));
-  const covered = (q: string): boolean => {
-    const words = [...new Set(terms(q))];
-    const need = Math.ceil(words.length * 0.75);
-    return keys.some((k) => { const t = names.get(k)!; return words.filter((w) => t.includes(w)).length >= need; });
+  const subjects = [...own.values()].filter((t) => t.length);
+  const covered = (query: string, shown = ''): boolean => {
+    const words = subjectOf(query);
+    // a page about just this, a broader one ("commercial" for "commercial property in gurgaon"), or one Google shows that is at least half about it
+    return !words.length || subjects.some((t) => words.filter((w) => t.includes(w)).length >= Math.ceil(words.length * 0.75) || t.every((w) => words.includes(w))) || words.filter((w) => (names.get(shown ? pageKey(shown) : '') ?? []).includes(w)).length >= words.length / 2;
   };
-  const gaps: MissingTopic[] = missingTopics(d.rows, (u) => about.get(pageKey(u)) ?? '', host).filter((t) => !covered(t.topic));
-  for (const u of uploaded.slice(0, 300)) if (gaps.length < 40 && u.views >= 100 && !covered(u.query) && !gaps.some((g) => topicKey(g.topic) === topicKey(u.query))) gaps.push({ topic: u.query, searches: [u.query], impressions: u.views, shown: '', position: 0 });
+  const gaps: MissingTopic[] = missingTopics(d.rows.filter((r) => weigh(r.query)), covered, host).sort((x, y) => y.impressions * weigh(y.topic) - x.impressions * weigh(x.topic));
+  for (const u of uploaded.slice(0, 300)) if (gaps.length < 40 && u.views >= 100 && weigh(u.query) && !covered(u.query) && !gaps.some((g) => topicKey(g.topic) === topicKey(u.query))) gaps.push({ topic: u.query, searches: [u.query], impressions: u.views, shown: '', position: 0 });
+  for (const i of ideas) if (gaps.length < 40 && !covered(i.query) && !gaps.some((g) => topicKey(g.topic) === topicKey(i.query))) gaps.push({ topic: i.query, searches: [i.query], impressions: 0, shown: '', position: 0 });
   const readPagesList = out.filter((p) => p.readAnswerGaps);
   const answerGaps = [...groupBy(readPagesList.flatMap((p) => p.readAnswerGaps!), (g) => g)].map(([text, l]) => ({ text, pages: l.length, of: readPagesList.length })).sort((a, b) => b.pages - a.pages);
-  const fixes = [...groupBy(ordered.filter((p) => p.verdict === 'fix'), (p) => `${p.type}|${p.why.replace(/https?:\/\/\S+/g, '…')}`).values()].map((l) => ({ type: templateLabel(l[0]!.type), why: l[0]!.why, next: l[0]!.next, pages: l.length, examples: l.slice(0, 3).map((p) => p.url) })).sort((a, b) => b.pages - a.pages);
-  const kinds = [...byType].map(([type, ks]) => ({ type, label: templateLabel(type), pages: ks.length, clicks: ks.reduce((t, k) => t + (d.pages.get(k)?.clicks ?? 0), 0), impressions: ks.reduce((t, k) => t + views(k), 0) })).sort((a, b) => b.clicks - a.clicks || b.pages - a.pages).slice(0, 25);
+  const fixes = [...groupBy(ordered.filter((p) => p.verdict === 'fix' || p.verdict === 'thin'), (p) => `${p.type}|${p.why.replace(/https?:\/\/\S+|\d+/g, '…')}`).values()].map((l) => ({ type: templateLabel(l[0]!.type), why: l[0]!.why, next: l[0]!.next, pages: l.length, examples: l.slice(0, 3).map((p) => p.url) })).sort((a, b) => b.pages - a.pages);
+  const allKinds = [...byType].map(([type, ks]) => ({ type, label: templateLabel(type), pages: ks.length, clicks: ks.reduce((t, k) => t + (d.pages.get(k)?.clicks ?? 0), 0), impressions: ks.reduce((t, k) => t + views(k), 0) })).sort((a, b) => b.clicks - a.clicks || b.pages - a.pages);
+  const kinds = allKinds.slice(0, 25);
+  // what already works here better than the rest: worth doing more of
+  const usual = allKinds.reduce((t, k) => t + k.clicks, 0) / Math.max(1, allKinds.reduce((t, k) => t + k.impressions, 0));
+  const strengths = allKinds.filter((k) => k.impressions >= 100 && k.clicks >= 5 && k.clicks / k.impressions >= 2 * usual).sort((a, b) => b.clicks / b.impressions - a.clicks / a.impressions).slice(0, 4);
   const totals = { pages: out.length, clicks: out.reduce((t, p) => t + p.clicks, 0), impressions: out.reduce((t, p) => t + p.impressions, 0), days: DAYS, read: readPagesList.length, asked: inventory.filter((i) => i.inspected && !i.missingSince).length, connected: d.connected, reason: d.reason };
-  const patch = { counts, gain, totals, kinds, fixes: fixes.slice(0, 20), answerGaps, topics: gaps.slice(0, 40), answered: answeredWords(d.rows), splits: allSplits.slice(0, 20), learned: await learned(siteUrl), headline: headline(study?.data?.health ?? null, { pages: out.length, gain, rankpilot: count((p) => p.who === 'rankpilot'), developer: counts.fix ?? 0, waiting: count((p) => p.who === 'you'), connected: d.connected }), judgedAt: now };
+  const patch = { standing: standing(d.rows, weigh, host), strengths, counts, gain, totals, kinds, fixes: fixes.slice(0, 20), answerGaps, topics: gaps.slice(0, 40), answered: answeredWords(d.rows, businessOf(study?.data as never, []).about), splits: allSplits.slice(0, 20), learned: await learned(siteUrl), headline: headline(study?.data?.health ?? null, { pages: out.length, gain, rankpilot: count((p) => p.who === 'rankpilot'), developer: count((p) => p.who === 'developer'), waiting: count((p) => p.who === 'you'), connected: d.connected }), judgedAt: now };
   await save(siteUrl, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`data.${k}`, v])));
   return { note: `${out.length} pages were judged.` };
 }
@@ -426,14 +491,23 @@ export function headline(h: Health | null, x: { pages: number; gain: number; ran
   return x.connected ? pagesSay : `${pagesSay} Without Search Console, RankPilot cannot see what people search and how the pages do.`;
 }
 
-// ------------------------------------------------------------------ 5. the rest
+// ------------------------------------------------------------------ 6. the rest
 
 /** What people type about pages nobody finds yet, from Google's own suggestions. */
 async function suggestions(site: Site): Promise<number> {
   const rows = (await ExpertPage.find({ siteUrl: site.siteUrl, verdict: { $in: ['quiet', 'not_in_google'] }, wanted: { $size: 0 }, $or: [{ wantedAt: null }, { wantedAt: { $lt: new Date(Date.now() - 30 * DAY) } }] }, { url: 1, name: 1 }).sort({ wantedAt: 1, order: 1 }).limit(SUGGESTIONS_PER_DAY).lean()) as LeanDoc[];
   const country = String(site.s.data?.profile?.country ?? config.competitors.market.country);
   let n = 0;
-  for (const p of rows) {
+  const ideas = (((await ExpertStudy.findOne({ siteUrl: site.siteUrl }, { 'data.strategy.ideas': 1 }).lean()) as LeanDoc | null)?.data?.strategy?.ideas ?? []) as Idea[];
+  for (const i of ideas.filter((x) => x.asked === null)) {
+    if (!hasTime(site.deadline, 15_000)) break;
+    const list = await freeKeywordDeps.suggest('google_suggest').suggest(i.query, { country, language: config.competitors.market.language }).catch(() => null);
+    if (!list) break;
+    i.asked = list.some((q: string) => covers(i.query, q) >= 0.75);
+    n++;
+  }
+  if (n) await save(site.siteUrl, { 'data.strategy.ideas': ideas });
+  for (const p of rows.slice(0, SUGGESTIONS_PER_DAY - n)) {
     if (!hasTime(site.deadline, 15_000)) break;
     const name = pageName(p.url);
     const list = await freeKeywordDeps.suggest('google_suggest').suggest(name, { country, language: config.competitors.market.language }).catch(() => null);
@@ -448,7 +522,7 @@ async function rest(site: Site): Promise<Outcome> {
   const r = await readPages(site, site.deadline, READS_PER_DAY);
   if (r.left && r.read && Number(site.s.reads?.n ?? 0) < READS_PER_DAY) return { note: `${r.read} more pages were read; ${num(r.left)} are left.`, more: true };
   const n = await suggestions(site);
-  return { note: `${r.read} more pages were read; Google's suggestions were asked for ${n} quiet pages.` };
+  return { note: `${r.read} more pages were read; Google's suggestions were asked ${n} times.` };
 }
 
 // ------------------------------------------------------------------ the study
@@ -456,6 +530,7 @@ async function rest(site: Site): Promise<Outcome> {
 const STEP: Record<Stage, { run: (site: Site) => Promise<Outcome>; ms: number }> = {
   pages: { run: pages, ms: 60_000 },
   market: { run: market, ms: 30_000 },
+  think: { run: thought, ms: 60_000 },
   competitors: { run: competitors, ms: 60_000 },
   judge: { run: verdicts, ms: 30_000 },
   rest: { run: rest, ms: 30_000 },

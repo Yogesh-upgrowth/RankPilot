@@ -33,6 +33,7 @@ async function needs(siteUrl: string, s: LeanDoc): Promise<Need[]> {
   const auto = (await getState()).schedule;
   if (!auto?.enabled || auto.siteUrl !== siteUrl) out.push({ id: 'auto', where: 'Trends', text: 'Choose the website’s repository and switch on the automatic schedule. RankPilot then works through the pages below by itself.' });
   if (d.competitors?.unavailable) out.push({ id: 'serp', where: 'Settings', text: 'Connect a source of Google results. Without it, RankPilot cannot see who ranks above you and what their pages have.' });
+  if ((d.standing?.further ?? 0) >= 0.5) out.push({ id: 'links', where: 'Outside the website', text: `Win links from other websites. For ${Math.round(d.standing.further * 100)}% of the searches that can bring customers the site is on page 3 or further, and a good name elsewhere is the one thing RankPilot cannot make for you. Partners, suppliers, associations and the local press are the usual start; Research lists the sites that link to your competitors and not to you.` });
   const fixes = (d.fixes ?? []) as { pages: number }[];
   if (fixes.length) out.push({ id: 'fixes', where: 'Your developer', text: `${n(fixes.reduce((t, f) => t + f.pages, 0))} pages have a fault that has to be repaired in the website itself. They are listed under “Needs a developer”.` });
   return out;

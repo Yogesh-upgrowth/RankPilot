@@ -12,7 +12,8 @@ that order. Code: `src/modules/expert`. Screen: the start page.
 |---|---|
 | pages | Every address in the sitemap and in Search Console, 90 days of searches per page, what URL Inspection says, and the page itself (at most 400 reads a day) |
 | market | Views per day, so a fall of the whole site is seen; Google's announced ranking updates; which search and AI robots `robots.txt` lets in; the visitors' country; clicks from Google's AI answers |
-| competitors | The first ten results for the main searches of each kind of page (12 searches a week), and what the pages above ours have that ours lack |
+| think | What the business lives from, who pays it, and what each group of searches is worth to it (0 = never a customer, 3 = about to buy). An AI service answers this once a week from the site's own words and searches, never from figures; without one, plain rules do. Searches the AI thinks up count only once Google's suggestions show that people type them |
+| competitors | The first ten results for the main searches of each kind of page (12 searches a week, the most valuable to the business first), and what the pages above ours have that ours lack |
 | judge | The verdicts, then the rest of the pages and the verdicts again |
 
 Without Search Console it works from the sitemap and says what is missing.
@@ -26,13 +27,18 @@ Without Search Console it works from the sitemap and says what is missing.
 | `grow` | People search for it, and the page is hard to find | RankPilot |
 | `not_in_google` | Google knows the page and does not keep it | RankPilot |
 | `merge` | Competes with a stronger page of the site for the same search | RankPilot |
-| `answered` | Google answers the search itself; the page is aimed at searches that bring clicks | RankPilot |
+| `answered` | Its visitors only look something up, and Google shows them the answer. It is aimed at the searches that can bring customers; without any, its text stays and its links help other pages | RankPilot, or nobody |
 | `working` | A change waits in a pull request, or is live and being measured | you, or nobody |
 | `fix` | An error, `noindex` or a wrong canonical address | a developer |
+| `thin` | Nobody saw it in 90 days, nobody searches for it, and it says almost nothing of its own: many such pages lower how Google rates the whole site | a developer |
 | `winning`, `quiet`, `unseen`, `off` | Doing well; no searches yet; not read yet; not meant for Google | nobody |
 
 `gain` is the number of extra clicks a month if the page reached the next realistic position, counted with the click
-rates of this website. It is used to order the work. It is an estimate, not a promise.
+rates of this website. It is an estimate, not a promise. The order of work counts each of those clicks by what it is worth
+to the business, so ten people who want to buy come before ten thousand who look up a pin code.
+
+A search belongs to the page that is about it. A page that is less about it is not worked on for that search, and a search
+for another place, number or kind ("for rent" on a page of flats for sale) is never used on a page.
 
 ## What happens with the verdicts
 

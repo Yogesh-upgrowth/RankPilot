@@ -9,11 +9,11 @@
 
   var VERDICTS = [
     ['improve', 'Close to more clicks'], ['click', 'Seen, not clicked'], ['grow', 'Hard to find'], ['not_in_google', 'Not in Google'], ['merge', 'Competes with another page'],
-    ['answered', 'Google answers it itself'], ['working', 'Being worked on'], ['fix', 'Needs a developer'], ['winning', 'Winning'], ['quiet', 'No searches yet'], ['unseen', 'Not checked yet'], ['off', 'Not meant for Google'],
+    ['answered', 'Views, but no customers'], ['working', 'Being worked on'], ['fix', 'Needs a developer'], ['thin', 'Weighs the site down'], ['winning', 'Winning'], ['quiet', 'No searches yet'], ['unseen', 'Not checked yet'], ['off', 'Not meant for Google'],
   ];
   var NAME = {}; VERDICTS.forEach(function (v) { NAME[v[0]] = v[1]; });
-  var STEPS = { pages: 'reading the pages and asking Google about them', market: 'checking the site as a whole', competitors: 'looking at the pages that rank above yours', judge: 'judging every page', rest: 'reading the remaining pages', settle: 'judging every page again' };
-  var ORDER = ['pages', 'market', 'competitors', 'judge', 'rest', 'settle'];
+  var STEPS = { pages: 'reading the pages and asking Google about them', market: 'checking the site as a whole', think: 'working out what the business lives from', competitors: 'looking at the pages that rank above yours', judge: 'judging every page', rest: 'reading the remaining pages', settle: 'judging every page again' };
+  var ORDER = ['pages', 'market', 'think', 'competitors', 'judge', 'rest', 'settle'];
   var CHANGE = { replace_title: 'title', replace_meta_description: 'description', insert_section: 'new section', add_table: 'table', insert_link: 'links', replace_h1: 'main heading', rename_heading: 'heading', rewrite_text: 'text', new_page: 'new page' };
 
   var site = null, timer = null, filter = { verdict: '', search: '', page: 1 }, visible = true, asked = 0;
@@ -44,6 +44,27 @@
     if (!list.length) return null;
     var p = panel('What only you can do', 'x-needs');
     p.appendChild(h('ol', { class: 'x-needs' }, list.map(function (n) { return h('li', null, n.where ? h('strong', { text: n.where + ': ' }) : null, n.text); })));
+    return p;
+  }
+  // the views a group of searches brings, as a share of all of them
+  function groupList(list, all) {
+    return h('ul', null, list.slice(0, 8).map(function (g) {
+      return h('li', null, '“' + (g.examples[0] || g.words) + '”', g.examples.length > 1 ? ' and searches like it' : '', all ? ' (' + (g.impressions / all < 0.01 ? 'under 1' : Math.round(g.impressions / all * 100)) + '% of the views)' : '', g.why ? ': ' + g.why : '');
+    }));
+  }
+  function business(s) {
+    var t = s.strategy, st = s.standing;
+    if (!t && !st) return null;
+    var p = panel('How RankPilot sees this business', 'x-business'), all = (s.totals || {}).impressions || 0;
+    if (t && t.business) p.appendChild(h('p', null, t.business + ' ' + t.customers));
+    if (st) p.appendChild(h('p', null, h('strong', { text: st.text }), ' (' + num(st.searches) + ' searches: ' + [[st.top, 'in the first three'], [st.first, 'further down page 1'], [st.second, 'on page 2'], [st.further, 'on page 3 or further']].map(function (x) { return Math.round(x[0] * 100) + '% ' + x[1]; }).join(', ') + '.)'));
+    if ((s.strengths || []).length) p.appendChild(h('p', null, h('strong', { text: 'Works best here: ' }), s.strengths.map(function (k) { return k.label + ' (' + num(k.clicks) + ' clicks from ' + num(k.impressions) + ' views)'; }).join(', ') + '. More of this kind is worth more than more of everything.'));
+    if (t) {
+      var good = t.groups.filter(function (g) { return g.value >= 2; }).sort(function (a, b) { return b.value - a.value || b.impressions - a.impressions; }), none = t.groups.filter(function (g) { return !g.value; });
+      if (good.length) p.appendChild(h('details', { open: true }, h('summary', { text: 'Searches that bring customers' }), groupList(good, all)));
+      if (none.length) p.appendChild(h('details', { open: true }, h('summary', { text: 'Searches that bring views and no customers' }), groupList(none, all), h('p', { class: 'note', text: 'RankPilot does not write for these. It links from their pages to the ones that can bring customers.' })));
+      if (t.by !== 'ai') p.appendChild(h('p', { class: 'note', text: 'Weighed by plain rules. With an AI service set up, RankPilot also thinks through what this very business sells and who buys it.' }));
+    }
     return p;
   }
   function pages(s) {
@@ -179,7 +200,7 @@
       box.appendChild(h('div', { class: 'page-head' }, h('div', null, h('h1', { text: site.replace(/^sc-domain:/, '') }), h('p', { text: 'RankPilot reads every page, asks Google about each of them, looks at the pages that rank above yours, and then says for every single page what it needs. The first verdicts take a few minutes.' })), b));
       return;
     }
-    [top(v), needs(v.needs), v.study.counts ? pages(v.study) : null, results(v.results), competitors(v.study.competitors), ai(v.study), more(v.study)].forEach(function (x) { if (x) box.appendChild(x); });
+    [top(v), needs(v.needs), business(v.study), v.study.counts ? pages(v.study) : null, results(v.results), competitors(v.study.competitors), ai(v.study), more(v.study)].forEach(function (x) { if (x) box.appendChild(x); });
   }
   function refresh() {
     clearTimeout(timer);

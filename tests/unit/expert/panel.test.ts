@@ -35,7 +35,7 @@ describe("the expert's findings on the start page", () => {
     const m = await mount(() => VIEW);
     expect(m.doc.querySelector('h1')!.textContent).toBe('Acme');
     const text = m.text();
-    const order = ['Google shows the whole site almost not at all since 14 December', 'What only you can do', 'Manual actions, Security issues and Removals', 'Every page, and what happens with it', 'What the changes did', 'Who ranks above you, and why', 'AI search', 'Also found'].map((t) => text.indexOf(t));
+    const order = ['Google shows the whole site almost not at all since 14 December', 'What only you can do', 'Manual actions, Security issues and Removals', 'How RankPilot sees this business', 'It makes and sells wooden lamps.', 'page 3 or further', 'Works best here: Repairs (40 clicks from 900 views)', 'Searches that bring customers', '“wooden floor lamp” and searches like it (8% of the views): about to choose a lamp', 'Searches that bring views and no customers', '“watt chart” (50% of the views)', 'Every page, and what happens with it', 'What the changes did', 'Who ranks above you, and why', 'AI search', 'Also found'].map((t) => text.indexOf(t));
     expect(order.every((x) => x >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(m.doc.querySelectorAll('#expert-body [aria-label="Pages and their verdicts"] tbody tr')).toHaveLength(4);
@@ -64,7 +64,7 @@ describe("the expert's findings on the start page", () => {
     m.button('Study this website').click();
     await new Promise((r) => setTimeout(r, 1600));
     expect(m.calls).toContain('POST /api/v1/expert/study');
-    expect(m.text()).toContain('Step 3 of 6: looking at the pages that rank above yours.');
+    expect(m.text()).toContain('Step 4 of 7: looking at the pages that rank above yours.');
     expect((m.button('Studying') as HTMLButtonElement).disabled).toBe(true);
   });
 });

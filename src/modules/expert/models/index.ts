@@ -38,6 +38,7 @@ const pageSchema = new Schema(
     next: { type: String, default: '' },
     /** more clicks a month, carefully estimated */
     gain: { type: Number, default: 0 },
+    value: { type: Number, default: 0 },
     order: { type: Number, default: 0 },
     clicks: { type: Number, default: 0 },
     impressions: { type: Number, default: 0 },

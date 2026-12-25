@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answeredWords, ctrCurve, isBrand, missingTopics, pageDemand, splits, topicKey } from '../../../src/modules/expert/engine/demand';
+import { ctrCurve, isBrand, missingTopics, pageDemand, splits, topicKey } from '../../../src/modules/expert/engine/demand';
+import { answeredWords, searchGroups, standing, valueOf, weigher } from '../../../src/modules/expert/engine/value';
 import { factsOf, twins } from '../../../src/modules/expert/engine/facts';
 import { rankingUpdates, readHealth, type Day } from '../../../src/modules/expert/engine/health';
 import { inOrder, judge, type PageInput } from '../../../src/modules/expert/engine/judge';
@@ -17,7 +18,7 @@ const page = (over: Partial<PageInput> = {}, queries: ReturnType<typeof q>[] = [
     clicks: queries.reduce((t, x) => t + x.clicks, 0), impressions, position, days: 90,
     demand: pageDemand(queries, usual, 'shop.test', 90), usualCtr: usual(position ?? 50),
     google: { asked: true, indexed: true, state: 'Submitted and indexed', fetch: 'SUCCESSFUL', canonical: null, lastVisit: null },
-    read: null, work: null, split: null, wanted: [], missing: [], typeClicks: 4, ...over,
+    read: null, work: null, split: null, wanted: [], askedFor: false, missing: [], typeClicks: 4, potential: 0, ...over,
   };
 };
 const read = (over: object = {}) => ({ at: '2026-12-01', status: 200, finalUrl: 'https://shop.test/bikes/heron', title: 'Heron', h1: 'Heron', words: 600, tables: 0, questions: 2, noindex: false, canonical: null, twin: null, linksIn: 9, answerGaps: [], ...over });
@@ -34,13 +35,16 @@ describe('one verdict for every page, with a reason and a next step', () => {
     ['competes with a stronger page', page({ split: { query: 'gravel bike', main: 'https://shop.test/bikes', others: ['https://shop.test/bikes/heron'], impressions: 400 } }, [q('gravel bike', 150, 1, 14)]), 'merge', 'rankpilot', /competes with https:\/\/shop\.test\/bikes/],
     ['was read and refused', page({ google: { asked: true, indexed: false, state: 'Crawled - currently not indexed', fetch: null, canonical: null, lastVisit: null }, read: read({ words: 90, linksIn: 1 }) }), 'not_in_google', 'rankpilot', /decided not to keep it.*only 90 words.*only 1 page of the site links to it/],
     ['was not asked about yet', page({ google: { asked: false, indexed: null, state: null, fetch: null, canonical: null, lastVisit: null } }), 'unseen', 'rankpilot', /has not been asked/],
-    ['is answered by Google itself', page({}, [q('tyre size chart', 5000, 3, 3)]), 'answered', 'rankpilot', /answers most of these searches/],
+    ['only brings people who look something up', page({}, [q('tyre size chart', 5000, 3, 3)]), 'answered', 'nobody', /only look something up \(“tyre size chart”\).*answer on its own results page/],
     ['wins', page({}, [q('heron gravel bike', 1000, 200, 1.4)]), 'winning', 'nobody', /gets the clicks it should/],
     ['is seen but not clicked', page({}, [q('gravel bike for commuting', 2000, 40, 5)]), 'click', 'rankpilot', /do not click/],
     ['is close', page({ missing: ['a table of sizes (3 of 3 pages above have it)'] }, [q('gravel bike', 900, 25, 8)]), 'improve', 'rankpilot', /Close to the clicks.*“gravel bike”/],
     ['is far down', page({}, [q('gravel bike', 300, 0, 34)]), 'grow', 'rankpilot', /far down/],
     ['could be found', page({ wanted: ['heron bike review'] }), 'grow', 'rankpilot', /people do search for it: “heron bike review”/],
     ['has no searches', page(), 'quiet', 'nobody', /no searches for its subject/],
+    ['weighs the site down', page({ askedFor: true, read: read({ words: 60 }) }), 'thin', 'developer', /only 60 words of its own.*lower how Google rates the whole site/],
+    ['is a further page of a list', page({ url: 'https://shop.test/bikes/page/3' }, [q('gravel bikes', 300, 0, 30)]), 'off', 'nobody', /further page of a list/],
+    ['was taken down on purpose', page({ inSitemap: false, read: read({ status: 410 }) }), 'off', 'nobody', /taken down \(410\)/],
   ];
   it.each(cases)('a page that %s', (_what, input, verdict, who, why) => {
     const j = judge(input);
@@ -57,12 +61,12 @@ describe('one verdict for every page, with a reason and a next step', () => {
     expect(judge(cases[7]![1]).focus).toMatchObject({ query: null, linkTo: 'https://shop.test/bikes' });
   });
 
-  it('puts the pages with the most clicks to gain first', () => {
+  it('puts what is worth the most to the business first, not what is seen the most', () => {
     const near = judge(cases[13]![1]);
     const far = judge(cases[14]![1]);
     expect(near.gain).toBeGreaterThan(far.gain);
     expect(far.gain).toBeGreaterThan(0);
-    expect(inOrder([{ url: 'b', impressions: 1, gain: 1 }, { url: 'a', impressions: 1, gain: 1 }, { url: 'c', impressions: 9, gain: 5 }]).map((p) => p.url)).toEqual(['c', 'a', 'b']);
+    expect(inOrder([{ url: 'b', impressions: 1, gain: 1, value: 1 }, { url: 'a', impressions: 1, gain: 1, value: 1 }, { url: 'seen', impressions: 9000, gain: 5, value: 0 }, { url: 'c', impressions: 9, gain: 3, value: 6 }]).map((p) => p.url)).toEqual(['c', 'a', 'b', 'seen']);
   });
 });
 
@@ -76,15 +80,44 @@ describe('what people search', () => {
     // searches Google answers itself say nothing about the others
     expect(ctrCurve([q('pin code', 50_000, 20, 1)])(1)).toBeCloseTo(0.28);
   });
-  it('knows searches Google answers itself, by their words', () => {
-    const rows = [q('pin code of heronville', 900, 0, 4), q('heronville pin code', 800, 1, 5), q('heron bike shop', 500, 60, 2)];
-    expect(answeredWords(rows)[0]).toMatchObject({ word: 'pin code', impressions: 1700, clicks: 1 });
-    expect(pageDemand(rows.slice(0, 2), usual, 'x.test', 90)).toMatchObject({ main: null, answeredShare: 1, gain: 0 });
+  it('knows searches Google answers itself, by their words, and never blames the words of the business', () => {
+    const rows = [q('tyre chart of heronville', 900, 0, 4), q('heronville tyre chart', 800, 1, 5), q('heronville bike', 600, 0, 34), q('heron bike', 1500, 0, 6), q('buy heron saddle', 2000, 0, 5)];
+    // "heronville" is only seen with the chart or far down; "bike" is what the shop lives from; who wants to buy is never given up
+    expect(answeredWords(rows, 'Heron: bikes made in Leeds')).toEqual([{ word: 'tyre chart', impressions: 1700, clicks: 1 }]);
+  });
+  it('weighs a search by what it brings the business: the same look-up is nothing to one and everything to another', () => {
+    const agent = weigher({ about: 'Flats and plots for sale and rent in Leeds', ratings: [], answered: ['tyre chart'] });
+    expect(['leeds zip code', '20 acres to square feet', 'tyre chart 28', 'leeds park', 'how to sell a flat', 'best flats in leeds', 'flats in leeds price'].map(agent)).toEqual([0, 0, 0, 1, 0.5, 1.5, 2]);
+    expect(weigher({ about: 'Every zip code of England', ratings: [], answered: [] })('leeds zip code')).toBe(1);
+    // what the analysis of this business says counts more than plain rules, except that nobody writes off a buyer
+    const rated = weigher({ about: 'Flats in Leeds', ratings: [{ words: 'leed park', value: 0 }, { words: 'stamp duty', value: 3 }, { words: 'mill', value: 1 }], answered: [] });
+    expect(['leeds park opening', 'stamp duty', 'mill road', 'mill road flats price'].map(rated)).toEqual([0, 2, 0.5, 1]);
+    expect([0, 0.5, 1, 1.5, 2].map(valueOf)).toEqual([0, 1, 2, 2, 3]);
+  });
+  it('a page is worked on for the searches that bring customers, however few they are', () => {
+    const weigh = weigher({ about: 'Flats in Leeds', ratings: [], answered: [] });
+    const d = pageDemand([q('mill road zip code', 5000, 2, 9), q('flats mill road price', 40, 0, 14), q('ls1 4ab', 300, 0, 9)], usual, 'x.test', 90, weigh);
+    expect(d).toMatchObject({ main: { query: 'flats mill road price' }, lookup: 'mill road zip code' });
+    expect(d.worth).toHaveLength(1);
+    expect(d.value).toBeCloseTo(d.gain * 2);
+  });
+  it('says where the site stands for its customers, which decides what kind of work helps', () => {
+    const at = (position: number, n: number) => Array.from({ length: n }, (_, i) => q(`bike ${position} model ${i}`, 10, 0, position));
+    const all = () => 1;
+    expect(standing([...at(2, 5), ...at(30, 20)], all, 'x.test')).toMatchObject({ searches: 25, top: 0.2, further: 0.8, text: expect.stringMatching(/^For 80% .* page 3 or further\. New titles do not change that/) });
+    expect(standing([...at(6, 20), ...at(30, 5)], all, 'x.test')!.text).toMatch(/on the first page already/);
+    expect(standing([...at(14, 20), ...at(30, 5)], all, 'x.test')!.text).toMatch(/on page 2: the closest gains/);
+    expect(standing(at(5, 10), all, 'x.test')).toBeNull();
+  });
+  it('groups what a site is found for, so the business can be thought through as a whole', () => {
+    const g = searchGroups([q('heron pin code', 900, 1, 4), q('pin code 122001', 500, 0, 4), q('gravel bike hire', 300, 9, 4), q('gravel bike', 200, 4, 8), q('egret', 90, 4, 8)]);
+    expect(g.map((x) => [x.words, x.impressions])).toEqual([['pin code', 1400], ['gravel bike', 500], ['egret', 90]]);
+    expect(g[0]!.examples).toEqual(['heron pin code', 'pin code 122001']);
   });
   it('finds pages that compete, and topics without a page', () => {
     const rows = [row('brake pads', '/a', 200, 3, 9), row('brake pads', '/b', 180, 1, 11), row('e-bike hire leeds', '/a', 120, 0, 41), row('hire e bike leeds', '/a', 60, 0, 44), row('acmebikes login', '/c', 300, 100, 30)];
     expect(splits(rows, 'x.test')).toEqual([{ query: 'brake pads', main: '/a', others: ['/b'], impressions: 380 }]);
-    expect(missingTopics(rows, () => 'brake pads', 'acmebikes.test')).toEqual([expect.objectContaining({ topic: 'e-bike hire leeds', impressions: 180, searches: ['e-bike hire leeds', 'hire e bike leeds'] })]);
+    expect(missingTopics(rows, (query) => /brake/.test(query), 'acmebikes.test')).toEqual([expect.objectContaining({ topic: 'e-bike hire leeds', impressions: 180, searches: ['e-bike hire leeds', 'hire e bike leeds'] })]);
     expect(topicKey('flats in sector 65')).toBe(topicKey('Sector 65 flat'));
   });
   it('a common word as a name is no brand search', () => {

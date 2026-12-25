@@ -30,6 +30,7 @@ const KINDS: [RegExp, RegExp][] = [
   [/\b(rent|rental|rentals|lease)\b/, /\b(sale|buy|purchase)\b/],
   [/\b(flat|flats|apartment|apartments)\b/, /\b(plot|plots|office|offices|shop|shops)\b/],
   [/\b(new)\b/, /\b(used|second hand|resale)\b/],
+  [/\b(new launch|under construction|upcoming)\b/, /\bready to move\b/],
   [/\b(men|mens)\b/, /\b(women|womens)\b/],
 ];
 const STOP = new Set('a an the in at of for to on and or with by from is are be your our best top buy new all near more'.split(' '));

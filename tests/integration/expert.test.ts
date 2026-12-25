@@ -15,6 +15,7 @@ import { config } from '../../src/config';
 import { Campaign } from '../../src/modules/campaigns/models';
 import { campaignDeps } from '../../src/modules/campaigns/service';
 import { ExpertPage, ExpertStudy } from '../../src/modules/expert/models';
+import { thinkDeps } from '../../src/modules/expert/services/think';
 import { picks } from '../../src/modules/expert/services/act';
 import { marketDeps } from '../../src/modules/expert/services/market';
 import { runStudy } from '../../src/modules/expert/services/study';
@@ -123,7 +124,7 @@ beforeAll(async () => {
     return { results: ['one', 'two', 'three'].map((n, i) => ({ position: i + 1, title: n, url: `https://${n}.test/lamps`, domain: `${n}.test`, snippet: null, type: 'organic' })) };
   } }) as never;
   campaignDeps.scrape = async (url) => extractPage({ html: url.startsWith(SITE) ? site[new URL(url).pathname]!.body! : rival(new URL(url).hostname.split('.')[0]!), requestedUrl: url, finalUrl: url, statusCode: 200, contentType: 'text/html', xRobotsTag: null, redirectChain: [] });
-  freeKeywordDeps.suggest = (() => ({ suggest: async (q: string) => (q.toLowerCase().includes('hull') ? ['hull lamp shop', 'hull shop opening hours'] : [])  })) as never;
+  freeKeywordDeps.suggest = (() => ({ suggest: async (q: string) => (q.toLowerCase().includes('hull') ? ['hull lamp shop', 'hull shop opening hours'] : q.includes('restoration') ? ['lamp restoration service leeds'] : [])  })) as never;
   clearInstallationTokens();
   gh = new FakeGitHub('acme/site', FILES);
   vi.stubGlobal('fetch', gh.fetch);
@@ -168,6 +169,30 @@ describe('the expert, on any website', () => {
     expect(s.data.competitors.rivals.map((r: any) => r.domain)).toEqual(expect.arrayContaining(['one.test', 'two.test', 'three.test']));
     expect(s.data.topics.map((t: any) => t.topic)).toEqual(['lamp repair near me']);
     expect(s.data.ai).toMatchObject({ clicks: 4, impressions: 70 });
+  });
+
+  it('thinks the business through first: who pays, which searches bring them, and what else they ask, checked with Google', async () => {
+    const s = (await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any;
+    expect(s.data.strategy).toMatchObject({ by: 'rules', groups: expect.arrayContaining([expect.objectContaining({ words: 'watt chart', value: 0 })]) });
+    let prompt = '';
+    const before = thinkDeps.provider;
+    thinkDeps.provider = () => ({ name: 'fake', model: 'fake-1', synthetic: false, generateText: async () => { throw new Error('unused'); }, generateStructuredOutput: async (req: any) => {
+      prompt = req.prompt;
+      const n = (words: string) => Number(new RegExp(`(\\d+)\\. ${words}:`).exec(req.prompt)?.[1]);
+      return { data: req.schema.parse({ business: 'It makes and sells wooden lamps.', customers: 'People who furnish a home and want a lamp that lasts.', groups: [{ n: n('watt chart'), value: 0, why: 'they only want a figure' }, { n: n('wall lamp'), value: 3, why: 'about to choose a lamp' }], ideas: ['lamp restoration service', 'glass lamp museum'] }), provider: 'fake', model: 'fake-1', usage: { inputTokens: 1, outputTokens: 1 }, attempts: 1, fromCache: false };
+    } }) as never;
+    await runStudy(PROPERTY, soon());
+    thinkDeps.provider = before;
+    const t = (await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any;
+    expect(t.data.strategy).toMatchObject({ by: 'ai', customers: expect.stringMatching(/furnish a home/) });
+    expect(t.data.strategy.groups.find((g: any) => g.words === 'wall lamp')).toMatchObject({ value: 3, why: 'about to choose a lamp', impressions: 2000 });
+    // no figure from Search Console leaves the house
+    expect(prompt).toMatch(/wall lamp: wall lamp with switch/);
+    expect(prompt).not.toMatch(/2,?000|1,?200|6,?000/);
+    // an idea counts only once people really type it
+    expect(t.data.strategy.ideas).toEqual([{ query: 'lamp restoration service', asked: true }, { query: 'glass lamp museum', asked: false }]);
+    expect(t.data.topics.map((x: any) => x.topic)).toEqual(['lamp repair near me', 'lamp restoration service']);
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'data.strategy.ideas': [] } });
   });
 
   it('goes on where it stopped when the time is up, and does not ask Google for the same results twice', async () => {
