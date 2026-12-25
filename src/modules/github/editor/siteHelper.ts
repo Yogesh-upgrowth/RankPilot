@@ -8,6 +8,7 @@
 export const SITE_HELPER_MARK = 'RankPilot page changes v4';
 
 export const SITE_HELPER_TSX = `// Added by RankPilot (RankPilot page changes v4).
+/* eslint-disable */
 // Shows reviewed changes to a page's title, description and text. Every changed page has its own file in ./pages, so two
 // pull requests only touch the same data file when they change the same page. A page without a file is left exactly as it is.
 // To undo a change, delete the page's file, or the part of it you do not want.
