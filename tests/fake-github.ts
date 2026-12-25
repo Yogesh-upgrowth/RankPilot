@@ -141,7 +141,7 @@ export class FakeGitHub {
 
   private pullJson(p: Pull) {
     const head = p.headSha ?? this.head(p.head);
-    return { number: p.number, html_url: `https://github.com/${this.repo}/pull/${p.number}`, state: p.state, merged: p.merged, merged_at: p.merged_at, merge_commit_sha: p.merge_commit_sha, title: p.title, body: p.body, head: { ref: p.head, sha: head, repo: { full_name: this.repo } }, base: { ref: p.base }, mergeable: p.state === 'open' ? this.mergeable(p) : null, mergeable_state: 'clean' };
+    return { number: p.number, html_url: `https://github.com/${this.repo}/pull/${p.number}`, state: p.state, merged: p.merged, merged_at: p.merged_at, merge_commit_sha: p.merge_commit_sha, title: p.title, body: p.body, created_at: '2026-12-01T00:00:00Z', user: { login: 'rankpilot[bot]', type: 'Bot' }, head: { ref: p.head, sha: head, repo: { full_name: this.repo } }, base: { ref: p.base }, mergeable: p.state === 'open' ? this.mergeable(p) : null, mergeable_state: 'clean' };
   }
 
   readonly fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {

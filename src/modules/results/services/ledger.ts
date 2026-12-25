@@ -168,7 +168,7 @@ export async function restingPages(siteOrPageUrl: string, now = Date.now()): Pro
   const since = new Date(now - REST_DAYS * DAY);
   const rows = (await SeoChange.find(
     { host: hostKey(siteOrPageUrl), 'source.kind': { $ne: 'links' }, $or: [{ status: { $in: ['in_pr', 'merged'] } }, { status: { $in: ['live', 'measured', 'not_live'] }, mergedAt: { $gte: since } }, { status: { $in: ['left_out', 'closed', 'undone'] }, closedAt: { $gte: since } }] },
-    { path: 1, pageUrl: 1, pr: 1, status: 1, liveAt: 1, mergedAt: 1, closedAt: 1, handoffId: 1 },
+    { path: 1, pageUrl: 1, pr: 1, status: 1, openedAt: 1, liveAt: 1, mergedAt: 1, closedAt: 1, handoffId: 1 },
   )
     .sort({ openedAt: 1 })
     .lean()) as LeanDoc[];

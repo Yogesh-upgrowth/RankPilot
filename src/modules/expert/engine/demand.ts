@@ -40,11 +40,15 @@ export const groupBy = <T,>(rows: T[], key: (r: T) => string): Map<string, T[]> 
 
 /** Clicks per view at a position. */
 export type Curve = (position: number) => number;
-/** The usual curve, bent towards what this site really gets once a position has enough views (1,000 count as much as the usual figure). */
+/**
+ * The usual curve, bent towards what this site really gets once a position has enough views (1,000 count as much as the
+ * usual figure). Searches Google answers itself are left out: they would make every other page look good enough.
+ */
 export function ctrCurve(rows: PageQuery[]): Curve {
   const clicks = new Array<number>(51).fill(0);
   const views = new Array<number>(51).fill(0);
   for (const r of rows) {
+    if (answered(r)) continue;
     const p = Math.min(50, Math.max(1, Math.round(r.position)));
     clicks[p]! += r.clicks;
     views[p]! += r.impressions;

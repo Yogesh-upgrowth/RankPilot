@@ -16,7 +16,7 @@ import type { Lesson } from './learn';
 export const PER_TURN = 20;
 
 export interface Picks {
-  pages: (PageFocus & { verdict: Verdict; gain: number; linkTo: string | null })[];
+  pages: (PageFocus & { verdict: Verdict; gain: number; type: string; linkTo: string | null })[];
   /** kinds of change this site should not get now, and why */
   hold: { change: string; why: string }[];
 }
@@ -37,14 +37,14 @@ export async function picks(siteUrl: string, limit: number, leaveOut: string[] =
     ...(down ? WORDING.map((change) => ({ change, why: 'the whole site is shown less by Google, and new wording does not repair that' })) : []),
   ];
   const rows = (await ExpertPage.find({ siteUrl, who: 'rankpilot', focus: { $ne: null }, url: { $nin: leaveOut }, verdict: { $nin: down ? ['click', 'unseen'] : ['unseen'] } }).sort({ order: 1 }).limit(limit).lean()) as LeanDoc[];
-  return { hold, pages: rows.map((r) => ({ url: r.url, name: r.name, verdict: r.verdict, gain: r.gain, why: r.why, ...(r.focus as Focus) })) };
+  return { hold, pages: rows.map((r) => ({ url: r.url, name: r.name, type: r.type, verdict: r.verdict, gain: r.gain, why: r.why, ...(r.focus as Focus) })) };
 }
 
 /** Pages that Google ignores or ranks low get links from pages of the site it already shows, the closest ones first. */
-export async function linksFor(siteUrl: string, targets: { url: string; name: string; linkTo: string | null }[]): Promise<{ from: string; to: string; text: string }[]> {
+export async function linksFor(siteUrl: string, targets: { url: string; name: string; type: string; linkTo: string | null }[]): Promise<{ from: string; to: string; text: string }[]> {
   if (!targets.length) return [];
   const [pages, resting] = await Promise.all([
-    ExpertPage.find({ siteUrl, verdict: { $nin: ['fix', 'off', 'working', 'not_in_google', 'unseen', 'merge'] } }, { url: 1, name: 1, impressions: 1, links: 1 }).sort({ impressions: -1, order: 1 }).limit(3000).lean() as Promise<LeanDoc[]>,
+    ExpertPage.find({ siteUrl, verdict: { $nin: ['fix', 'off', 'working', 'not_in_google', 'unseen', 'merge'] } }, { url: 1, name: 1, type: 1, impressions: 1, links: 1 }).sort({ impressions: -1, order: 1 }).limit(3000).lean() as Promise<LeanDoc[]>,
     restingPages(siteUrl),
   ]);
   const words = new Map([...pages, ...targets].map((p) => [p.url as string, new Set(terms(String(p.name)))]));
@@ -62,7 +62,8 @@ export async function linksFor(siteUrl: string, targets: { url: string; name: st
       .map((p) => {
         const parent = key.startsWith(`${pageKey(p.url)}/`) && pageKey(p.url).includes('/') ? 1 : 0;
         const shared = own.filter((w) => words.get(p.url)!.has(w)).length / Math.max(1, own.length);
-        return { p, score: (parent + shared) * Math.log10(10 + Number(p.impressions)) };
+        const sibling = p.type === t.type ? 0.2 : 0;
+        return { p, score: (parent + shared + sibling) * Math.log10(10 + Number(p.impressions)) };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
@@ -93,7 +94,7 @@ export async function act(siteUrl: string, publish: { installationId: number; re
   if (!next.pages.length) return { pages: 0, campaignId: null, links: 0, note: room <= 0 ? `${MAX_PAGES_PER_PR} changed pages wait for your answer.` : 'Every page RankPilot can improve is being worked on or measured.' };
   const c = await createCampaign({ siteUrl, source: 'paste', name: `Expert: ${next.pages.length} pages, ${new Date().toISOString().slice(0, 10)}`, urls: next.pages.map((p) => p.url) }, 'expert');
   if (next.hold.length) await updateCampaign(c.id, { fixes: { ...DEFAULT_FIXES, ...Object.fromEntries(next.hold.map((h) => [h.change, false])) } });
-  await seedCampaign(c.id, { brief: '', notes: next.hold.map((h) => `Not used now: ${h.change.replace(/_/g, ' ')} (${h.why}).`), trend: null, pages: next.pages.map(({ verdict: _v, gain: _g, linkTo: _l, ...p }) => p) });
+  await seedCampaign(c.id, { brief: '', notes: next.hold.map((h) => `Not used now: ${h.change.replace(/_/g, ' ')} (${h.why}).`), trend: null, pages: next.pages.map(({ verdict: _v, gain: _g, type: _t, linkTo: _l, ...p }) => p) });
   await setAutoPublish(c.id, publish);
   await startDrafts(c.id);
   // links need no writing, so they are in the pull request within the minute

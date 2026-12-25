@@ -69,10 +69,12 @@ describe('one verdict for every page, with a reason and a next step', () => {
 describe('what people search', () => {
   it('learns how many clicks a position brings here, once there is enough to learn from', () => {
     expect(usual(1)).toBeCloseTo(0.28);
-    const here = ctrCurve([q('x', 50_000, 500, 1)]);
-    expect(here(1)).toBeLessThan(0.02);
+    const here = ctrCurve([q('x', 50_000, 4000, 1)]);
+    expect(here(1)).toBeLessThan(0.1);
     expect(here(2)).toBeLessThanOrEqual(here(1));
     expect(usual(4.5)).toBeGreaterThan(usual(5));
+    // searches Google answers itself say nothing about the others
+    expect(ctrCurve([q('pin code', 50_000, 20, 1)])(1)).toBeCloseTo(0.28);
   });
   it('knows searches Google answers itself, by their words', () => {
     const rows = [q('pin code of heronville', 900, 0, 4), q('heronville pin code', 800, 1, 5), q('heron bike shop', 500, 60, 2)];
