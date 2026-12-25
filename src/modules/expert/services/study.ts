@@ -44,7 +44,8 @@ const DAYS = 90;
 const SEARCHES = 12;
 const READS_PER_DAY = 400;
 const READ_AGAIN = 14 * DAY;
-const SUGGESTIONS_PER_DAY = 40;
+/** subjects whose searches are looked up a day; all pages about one subject share the answer */
+const SUBJECTS_PER_DAY = 300;
 const STAGES = ['pages', 'market', 'think', 'competitors', 'judge', 'rest', 'settle'] as const;
 type Stage = (typeof STAGES)[number];
 
@@ -196,7 +197,7 @@ async function readPages(site: Site, until: number, max: number): Promise<{ read
     }
   };
   await Promise.all([worker(0), worker(1)]);
-  s.reads = { day: iso(now), n: used + read, slow: Boolean(s.reads?.slow) };
+  s.reads = { day: iso(now), n: used + read, slow: Boolean(s.reads?.slow), asks: s.reads?.day === iso(now) ? (s.reads.asks ?? 0) : 0 };
   const parts = [...shut].filter(([, n]) => n >= TRIES).map(([p]) => p);
   s.refused = last ? { ...(last as Omit<Refused, 'parts' | 'all'>), parts, all: !known && refusals > 2 * read } : known;
   await save(siteUrl, { reads: s.reads, refused: s.refused });
@@ -225,7 +226,7 @@ async function market(site: Site): Promise<Outcome> {
     // an error or a robot check is not the start page
     soft(async () => { const r = await marketDeps.fetch(`${origin}/`); return r.status < 400 ? r.body : null; }),
   ]);
-  const visits = (await InventoryPage.find({ siteUrl, inspectedAt: { $gte: new Date(Date.now() - 21 * DAY) } }, { lastCrawlTime: 1, inspectedAt: 1 }).lean()) as LeanDoc[];
+  const visits = (await InventoryPage.find({ siteUrl, inspected: true, inspectedAt: { $gte: new Date(Date.now() - 21 * DAY) } }, { lastCrawlTime: 1, inspectedAt: 1 }).lean()) as LeanDoc[];
   // Search Console leaves out days without a single view
   const days: Day[] = [];
   if (byDay?.length) {
@@ -453,12 +454,20 @@ async function verdicts(site: Site): Promise<Outcome> {
   /** A search belongs to a page unless another page is about just that and this one is less so. */
   const belongs = (k: string, query: string): boolean => (!bestFor(query) || shares(k, query) > bestFor(query) || (shares(k, query) === bestFor(query) && shares(k, query) === own.get(k)!.length)) && !identityProblem(query, { url: list.get(k)!.url, title: null, h1: nameOf(k), text: '' }, false);
   const volume = new Map(uploaded.map((u) => [u.query, u.views]));
+  // Google's suggestions also name other places and things ("3 bhk in sector 85 faridabad"): only words that searches or pages
+  // of this site use count, once there are enough of them to tell
+  const used = new Map<string, number>();
+  for (const query of new Set(d.rows.map((r) => r.query))) for (const w of new Set(terms(query))) used.set(w, (used.get(w) ?? 0) + 1);
+  const familiar = (w: string) => used.size < 300 || pagesWith.has(w) || (used.get(w) ?? 0) >= 3;
   const wantedFor = (k: string): string[] => {
     const o = [...own.get(k)!].sort((x, y) => spread.get(x)! - spread.get(y)!);
     if (!o.length) return [];
     const mine = new Set((d.queries.get(k) ?? []).map((q) => q.query));
     const strange = (query: string) => subjectOf(query).filter((w) => !o.includes(w)).length;
-    const found = [...(byWord.get(o[0]!) ?? []).map((x) => x.query), ...((before.get(k)?.wanted as string[] | undefined) ?? []).filter(weigh)];
+    const at = new Set(terms(k.replace(/[-_/.]+/g, ' ')));
+    const near = (x: string) => terms(x).filter((w) => at.has(w)).length;
+    const suggested = ((before.get(k)?.wanted as string[] | undefined) ?? []).filter((x) => terms(x).length > 1 && weigh(x) && terms(x).every(familiar)).sort((x, y) => near(y) - near(x));
+    const found = [...(byWord.get(o[0]!) ?? []).map((x) => x.query), ...suggested];
     return [...new Set(found)].filter((x) => !mine.has(x) && shares(k, x) >= Math.ceil(o.length * 0.75) && strange(x) <= 1 && belongs(k, x)).slice(0, 8);
   };
   // kinds of pages people only come to for a look-up: there, a bare number is one too
@@ -533,15 +542,15 @@ async function verdicts(site: Site): Promise<Outcome> {
   const usual = allKinds.reduce((t, k) => t + k.clicks, 0) / Math.max(1, allKinds.reduce((t, k) => t + k.impressions, 0));
   const strengths = allKinds.filter((k) => k.impressions >= 100 && k.clicks >= 5 && k.clicks / k.impressions >= 2 * usual).sort((a, b) => b.clicks / b.impressions - a.clicks / a.impressions).slice(0, 4);
   const totals = { pages: out.length, clicks: out.reduce((t, p) => t + p.clicks, 0), impressions: out.reduce((t, p) => t + p.impressions, 0), days: DAYS, read: readPagesList.length, asked: inventory.filter((i) => i.inspected && !i.missingSince).length, connected: d.connected, reason: d.reason };
-  const patch = { standing: standing(d.rows, weigh, host), strengths, counts, gain, totals, kinds, fixes: fixes.slice(0, 20), answerGaps, topics: gaps.slice(0, 40), answered: answeredWords(d.rows, businessOf(study?.data as never, []).about), splits: allSplits.slice(0, 20), learned: await learned(siteUrl), headline: headline(study?.data?.health ?? null, { pages: out.length, gain, rankpilot: count((p) => p.who === 'rankpilot'), developer: count((p) => p.who === 'developer'), waiting: count((p) => p.who === 'you'), connected: d.connected }), judgedAt: now };
+  const patch = { standing: standing(d.rows, weigh, host), strengths, counts, gain, totals, kinds, fixes: fixes.slice(0, 20), answerGaps, topics: gaps.slice(0, 40), answered: answeredWords(d.rows, businessOf(study?.data as never, []).about), splits: allSplits.slice(0, 20), learned: await learned(siteUrl), headline: headline(study?.data?.health ?? null, { pages: out.length, gain, rankpilot: count((p) => p.who === 'rankpilot' && Boolean(p.focus) && p.verdict !== 'unseen'), checking: count((p) => p.who === 'rankpilot' && (!p.focus || p.verdict === 'unseen')), developer: count((p) => p.who === 'developer'), waiting: count((p) => p.who === 'you'), connected: d.connected }), judgedAt: now };
   await save(siteUrl, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`data.${k}`, v])));
   return { note: `${out.length} pages were judged.` };
 }
 
 const longDay = (d: string): string => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** The one thing to know about the site today. */
-export function headline(h: Health | null, x: { pages: number; gain: number; rankpilot: number; developer: number; waiting: number; connected: boolean }): string {
-  const work = [x.rankpilot ? `RankPilot can improve ${num(x.rankpilot)}${x.gain ? `, worth about ${num(x.gain)} more clicks a month` : ''}` : '', x.waiting ? `${num(x.waiting)} wait for your answer` : '', x.developer ? `${num(x.developer)} need a developer` : ''].filter(Boolean).join('; ');
+export function headline(h: Health | null, x: { pages: number; gain: number; rankpilot: number; checking?: number; developer: number; waiting: number; connected: boolean }): string {
+  const work = [x.rankpilot ? `RankPilot can improve ${num(x.rankpilot)}${x.gain ? `, worth about ${num(x.gain)} more clicks a month` : ''}` : '', x.checking ? `it is still looking into ${num(x.checking)}` : '', x.waiting ? `${num(x.waiting)} wait for your answer` : '', x.developer ? `${num(x.developer)} need a developer` : ''].filter(Boolean).join('; ');
   const pagesSay = `All ${num(x.pages)} pages were judged${work ? `: ${work}` : ''}.`;
   if (h && (h.state === 'collapsed' || h.state === 'falling')) return `Google shows the whole site ${h.state === 'collapsed' ? 'almost not at all' : 'much less'} since ${longDay(h.since!)}: about ${num(h.before)} views a day before, ${num(h.now)} now. That comes first, because it hits every page at once. ${pagesSay}`;
   return x.connected ? pagesSay : `${pagesSay} Without Search Console, RankPilot cannot see what people search and how the pages do.`;
@@ -550,35 +559,48 @@ export function headline(h: Health | null, x: { pages: number; gain: number; ran
 // ------------------------------------------------------------------ 6. the rest
 
 /** What people type about pages nobody finds yet, from Google's own suggestions. */
-async function suggestions(site: Site): Promise<number> {
-  const rows = (await ExpertPage.find({ siteUrl: site.siteUrl, verdict: { $in: ['quiet', 'not_in_google'] }, wanted: { $size: 0 }, $or: [{ wantedAt: null }, { wantedAt: { $lt: new Date(Date.now() - 30 * DAY) } }] }, { url: 1, name: 1 }).sort({ wantedAt: 1, order: 1 }).limit(SUGGESTIONS_PER_DAY).lean()) as LeanDoc[];
-  const country = String(site.s.data?.profile?.country ?? config.competitors.market.country);
+/** Do people search for the subjects of the pages nobody sees? Asked once per subject, the best pages first. */
+async function suggestions(site: Site): Promise<{ n: number; left: number }> {
+  const { siteUrl, s } = site;
+  const target = { country: String(s.data?.profile?.country ?? config.competitors.market.country), language: config.competitors.market.language };
+  const room = SUBJECTS_PER_DAY - Number(s.reads?.asks ?? 0);
   let n = 0;
-  const ideas = (((await ExpertStudy.findOne({ siteUrl: site.siteUrl }, { 'data.strategy.ideas': 1 }).lean()) as LeanDoc | null)?.data?.strategy?.ideas ?? []) as Idea[];
+  let silent = false;
+  const ask = async (q: string): Promise<string[] | null> => {
+    if (silent || n >= room || !hasTime(site.deadline, 15_000)) return null;
+    const list = await freeKeywordDeps.suggest('google_suggest').suggest(q, target).catch(() => null);
+    if (!list) silent = true; // Google does not answer now; tomorrow again
+    else n++;
+    if (config.env !== 'test') await new Promise((ok) => setTimeout(ok, 150));
+    return list;
+  };
+  const ideas = (((await ExpertStudy.findOne({ siteUrl }, { 'data.strategy.ideas': 1 }).lean()) as LeanDoc | null)?.data?.strategy?.ideas ?? []) as Idea[];
   for (const i of ideas.filter((x) => x.asked === null)) {
-    if (!hasTime(site.deadline, 15_000)) break;
-    const list = await freeKeywordDeps.suggest('google_suggest').suggest(i.query, { country, language: config.competitors.market.language }).catch(() => null);
+    const list = await ask(i.query);
     if (!list) break;
     i.asked = list.some((q: string) => covers(i.query, q) >= 0.75);
-    n++;
   }
-  if (n) await save(site.siteUrl, { 'data.strategy.ideas': ideas });
-  for (const p of rows.slice(0, SUGGESTIONS_PER_DAY - n)) {
-    if (!hasTime(site.deadline, 15_000)) break;
-    const name = pageName(p.url);
-    const list = await freeKeywordDeps.suggest('google_suggest').suggest(name, { country, language: config.competitors.market.language }).catch(() => null);
-    if (!list) break; // Google does not answer now; tomorrow again
+  if (n) await save(siteUrl, { 'data.strategy.ideas': ideas });
+  const rows = (await ExpertPage.find({ siteUrl, verdict: { $in: ['quiet', 'not_in_google'] }, wanted: { $size: 0 }, $or: [{ wantedAt: null }, { wantedAt: { $lt: new Date(Date.now() - 30 * DAY) } }] }, { url: 1 }).sort({ wantedAt: 1, order: 1 }).lean()) as LeanDoc[];
+  const subjects = [...groupBy(rows, (p) => pageName(p.url))];
+  let done = 0;
+  for (const [name, pages] of subjects) {
+    const list = await ask(name);
+    if (!list) break;
+    done++;
     const own = terms(name);
-    await ExpertPage.updateOne({ _id: p._id }, { $set: { wantedAt: new Date(), wanted: list.filter((q: string) => { const t = new Set(terms(q)); return own.filter((w) => t.has(w)).length >= Math.max(1, own.length * 0.6); }).slice(0, 8) } });
-    n++;
+    const wanted = list.filter((q: string) => { const t = new Set(terms(q)); return own.filter((w) => t.has(w)).length >= Math.max(1, own.length * 0.6); }).slice(0, 8);
+    await ExpertPage.updateMany({ _id: { $in: pages.map((p) => p._id) } }, { $set: { wantedAt: new Date(), wanted } });
   }
-  return n;
+  s.reads = { ...s.reads, asks: Number(s.reads?.asks ?? 0) + n };
+  await save(siteUrl, { reads: s.reads });
+  return { n, left: silent || n >= room ? 0 : subjects.length - done };
 }
 async function rest(site: Site): Promise<Outcome> {
   const r = await readPages(site, site.deadline, READS_PER_DAY);
   if (r.left && r.read && Number(site.s.reads?.n ?? 0) < READS_PER_DAY) return { note: `${r.read} more pages were read; ${num(r.left)} are left.`, more: true };
-  const n = await suggestions(site);
-  return { note: `${r.read} more pages were read; Google's suggestions were asked ${n} times.` };
+  const a = await suggestions(site);
+  return { note: `${r.read} more pages were read; the searches for ${a.n} subjects were looked up.`, more: a.n > 0 && a.left > 0 };
 }
 
 // ------------------------------------------------------------------ the study

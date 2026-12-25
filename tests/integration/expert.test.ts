@@ -226,7 +226,7 @@ describe('the expert, on any website', () => {
     expect(kinds(p.pages)).not.toContain('homes');
     expect(kinds(p.shut)).toEqual(['homes']);
     const need = ((await expertView(PROPERTY)) as any).needs.find((n: any) => n.id === 'firewall');
-    expect(need.text).toMatch(/prove that it is no robot \(error 429\) on pages like \/homes\/.*RankPilotBot.*\d of them worth improving.*OAI-SearchBot/);
+    expect(need.text).toMatch(/prove that it is no robot \(error 429\) on pages like \/homes\/.*RankPilotBot.*\d of them worth improving now.*OAI-SearchBot/);
     // Google itself comes by less and less: said before the views fall
     await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'data.crawl': { checked: 160, weeks: 4, recent: 26, before: 68, state: 'fading' }, outages: [{ from: '2026-12-12T10:00:00Z', to: '2026-12-13T09:36:00Z', status: 402 }] } });
     const crawl = ((await expertView(PROPERTY)) as any).needs.find((n: any) => n.id === 'crawl');

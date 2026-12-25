@@ -39,11 +39,11 @@ async function needs(siteUrl: string, s: LeanDoc): Promise<Need[]> {
   const r = s.refused as Refused | null;
   if (r) {
     const shut = shutPages(r);
-    const wait = shut ? await ExpertPage.countDocuments({ siteUrl, url: shut, who: 'rankpilot' }) : 0;
+    const wait = shut ? await ExpertPage.countDocuments({ siteUrl, url: shut, who: 'rankpilot', focus: { $ne: null }, verdict: { $ne: 'unseen' } }) : 0;
     out.push({
       id: 'firewall',
       where: 'Your website’s firewall',
-      text: `Let RankPilot in: ${r.check ? 'your host asks it to prove that it is no robot' : 'the website turns it away'} (error ${r.status})${!r.all ? ` on pages like ${new URL(r.example).pathname}` : ''}. Allow visitors whose user agent contains “RankPilotBot” (on Vercel: Firewall, a custom rule with the action Bypass, above the others). Until then it cannot read, check or improve ${wait ? `these pages, ${n(wait)} of them worth improving` : 'the pages'}.${r.check ? ' Look in the same place whether AI search bots (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are let through: the same rule can keep you out of their answers. Google’s own bot is usually let through by itself.' : ''}`,
+      text: `Let RankPilot in: ${r.check ? 'your host asks it to prove that it is no robot' : 'the website turns it away'} (error ${r.status})${!r.all ? ` on pages like ${new URL(r.example).pathname}` : ''}. Allow visitors whose user agent contains “RankPilotBot” (on Vercel: Firewall, a custom rule with the action Bypass, above the others). Until then it cannot read, check or improve ${wait ? `these pages, ${n(wait)} of them worth improving now` : 'the pages'}.${r.check ? ' Look in the same place whether AI search bots (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are let through: the same rule can keep you out of their answers. Google’s own bot is usually let through by itself.' : ''}`,
     });
   }
   const blocked = ((d.ai?.bots ?? []) as BotAccess[]).filter((b) => !b.allowed);

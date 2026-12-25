@@ -161,33 +161,36 @@ export async function refreshInventory(siteUrl: string, deadline: number): Promi
   if (!quotaHitToday && used < budget && hasTime(deadline, 20_000)) {
     const token = await gsc.getAccessToken().catch(() => null);
     const list = token ? await nextToInspect(siteUrl, Math.min(budget - used, 400)) : [];
-    for (const r of list) {
-      if (!hasTime(deadline, 15_000)) break;
-      try {
-        const ins = await gscRuntime.client.inspectUrl(token!, siteUrl, r.url);
-        used++;
-        out.inspected++;
-        const c = classify(ins, r.impressions ?? 0);
-        const from = (r.bucket ?? 'unknown') as Bucket;
-        const set: Record<string, unknown> = { inspected: true, inspectedAt: new Date(), coverageState: ins.coverageState, indexingState: ins.indexingState, pageFetchState: ins.pageFetchState, googleCanonical: ins.googleCanonical, userCanonical: ins.userCanonical, lastCrawlTime: ins.lastCrawlTime, indexed: c.indexed, bucket: c.bucket, reason: c.reason, action: c.action };
-        if (from !== c.bucket && r.inspected) {
-          set.history = [...((r.history ?? []) as unknown[]), { at: new Date(), from, to: c.bucket }].slice(-8);
-          transitions.push({ at: new Date(), url: r.url, from, to: c.bucket });
-          out.changed++;
+    // four at a time stays far below Google's 600 a minute, and a site of thousands of pages is known within days
+    const ask = async (): Promise<void> => {
+      for (let r = list.shift(); r && !out.quotaHit && hasTime(deadline, 15_000); r = list.shift()) {
+        try {
+          const ins = await gscRuntime.client.inspectUrl(token!, siteUrl, r.url);
+          used++;
+          out.inspected++;
+          const c = classify(ins, r.impressions ?? 0);
+          const from = (r.bucket ?? 'unknown') as Bucket;
+          const set: Record<string, unknown> = { inspected: true, inspectedAt: new Date(), coverageState: ins.coverageState, indexingState: ins.indexingState, pageFetchState: ins.pageFetchState, googleCanonical: ins.googleCanonical, userCanonical: ins.userCanonical, lastCrawlTime: ins.lastCrawlTime, indexed: c.indexed, bucket: c.bucket, reason: c.reason, action: c.action };
+          if (from !== c.bucket && r.inspected) {
+            set.history = [...((r.history ?? []) as unknown[]), { at: new Date(), from, to: c.bucket }].slice(-8);
+            transitions.push({ at: new Date(), url: r.url, from, to: c.bucket });
+            out.changed++;
+          }
+          await InventoryPage.updateOne({ _id: r._id }, { $set: set });
+        } catch (e) {
+          if (e instanceof Error && /quota|rate/i.test(e.message)) {
+            out.quotaHit = true;
+            await InventorySite.updateOne({ siteUrl }, { $set: { quotaHitAt: new Date() } });
+            return;
+          }
+          logger.debug({ err: (e as Error).message }, 'inspection failed');
+          await InventoryPage.updateOne({ _id: r._id }, { $set: { inspectedAt: new Date() } }); // try others first next time
         }
-        await InventoryPage.updateOne({ _id: r._id }, { $set: set });
-      } catch (e) {
-        if (e instanceof Error && /quota|rate/i.test(e.message)) {
-          out.quotaHit = true;
-          await InventorySite.updateOne({ siteUrl }, { $set: { quotaHitAt: new Date() } });
-          break;
-        }
-        logger.debug({ err: (e as Error).message }, 'inspection failed');
-        await InventoryPage.updateOne({ _id: r._id }, { $set: { inspectedAt: new Date() } }); // try others first next time
+        if (out.inspected % 25 === 0) await InventorySite.updateOne({ siteUrl }, { $set: { quota: { day, used } } });
+        await sleep(siteInventoryDeps.pauseMs);
       }
-      if (out.inspected % 25 === 0) await InventorySite.updateOne({ siteUrl }, { $set: { quota: { day, used } } });
-      await sleep(siteInventoryDeps.pauseMs);
-    }
+    };
+    await Promise.all([ask(), ask(), ask(), ask()]);
   }
   const summary = await summarize(siteUrl);
   await InventorySite.updateOne(
