@@ -196,6 +196,12 @@ export async function queryPagesForRange(siteUrl: string, startDate: string, end
   });
 }
 
+/** Every page Search Console has numbers for in startDate..endDate (YYYY-MM-DD), biggest first (at most 25,000). */
+export async function pagesInRange(siteUrl: string, startDate: string, endDate: string): Promise<RangeMetrics[]> {
+  const rows = await gscRuntime.client.query(await accessToken(), siteUrl, { startDate, endDate, dimensions: ['page'], rowLimit: 25000 });
+  return rows.filter((r) => r.keys[0]).map((r) => ({ url: r.keys[0]!, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+}
+
 /** A short-lived access token for other modules that call read-only Search Console endpoints (URL Inspection, sitemaps). */
 export async function getAccessToken(): Promise<string> {
   return accessToken();

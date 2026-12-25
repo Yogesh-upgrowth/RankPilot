@@ -4,6 +4,7 @@ import { SeoLoop } from '../../seo-loop/models';
 // importing these registers their jobs (inventory.refresh; opportunities.refresh and opportunities.follow)
 import '../../url-inventory/services/siteInventoryService';
 import '../../opportunities/services/opportunityService';
+import '../../results/services/follow';
 import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
 import { enqueueScheduledRun } from '../../trends/scheduled';
 
@@ -14,6 +15,7 @@ import { enqueueScheduledRun } from '../../trends/scheduled';
  *   inventory.refresh       daily, per loop with discovery on: sitemaps, Search Console pages, URL Inspection (quota-capped)
  *   opportunities.refresh   weekly, per loop with discovery on: new pages, inventory work items, weak-quality templates
  *   opportunities.follow    daily: pull requests of published hubs (merged = live)
+ *   results.follow          every 15 minutes: what became of each change (merged, live, read by Google, results)
  *   approvals.expire        daily: approvals left undecided for 21 days expire
  *   backlinks.bing          weekly, per loop, when BING_WEBMASTER_API_KEY is set: who links to us, from Bing
  *   backlinks.verify        daily: re-check the linking pages we know of
@@ -21,12 +23,14 @@ import { enqueueScheduledRun } from '../../trends/scheduled';
  */
 
 const DAY = 86_400_000;
+const MINUTE = 60_000;
 
 defineJob({ kind: 'approvals.expire', reserveMs: 10_000, run: async () => ({ expired: await expireStaleApprovals() }) });
 
 export async function enqueueSchedules(now = Date.now()): Promise<number> {
   let n = 0;
   const count = (r: unknown) => void (r && (r as { created?: boolean }).created && n++);
+  count(await enqueuePeriodic('results.follow', {}, { scope: 'all', everyMs: 15 * MINUTE, now }));
   count(await enqueuePeriodic('approvals.expire', {}, { scope: 'all', everyMs: DAY, now }));
   count(await enqueuePeriodic('opportunities.follow', {}, { scope: 'all', everyMs: DAY, now }));
   const loops = (await SeoLoop.find({ enabled: true, discovery: { $ne: false } }, { siteUrl: 1 }).lean()) as unknown as { siteUrl: string }[];

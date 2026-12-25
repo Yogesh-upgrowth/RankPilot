@@ -2,7 +2,8 @@
  * Campaigns: the five steps of the analyze page. A person picks pages (a URL group from the inventory, Search
  * Console's page-2 pages, or a pasted list), sees who ranks above them and what those pages have, switches kinds of
  * change on or off, checks the drafts (made by autopilot in small batches, then checked like the closed loop's), and
- * publishes: one pull request per batch, then Google and IndexNow are told and the results are tracked for 28 days.
+ * publishes: the changes join the site's open pull request. Once it is merged and the pages show the change, search
+ * engines are told and the results are measured for 28 days (results/services/follow.ts).
  * Every figure shown comes from Search Console, the inventory, Google's results or a page that was read; nothing is
  * estimated without saying so.
  */
@@ -17,7 +18,7 @@ import { linkGap, referringDomains } from '../backlinks/services/core';
 import { publishHandoff } from '../github/services/publishService';
 import { createHandoff, decideMany, getHandoff } from '../handoff/services/handoffService';
 import type { HandoffPack } from '../handoff/types';
-import { createImpact } from '../impact-tracker/services/impactService';
+import { followHooks } from '../results/services/follow';
 import { PageDraftDoc } from '../page-draft-generator/models';
 import { AI_MAX_PAGES } from '../page-draft-generator/services/draftService';
 import { CHANGE_TYPES } from '../page-draft-generator/types';
@@ -36,7 +37,7 @@ import { batchSize, buildBrief, compare, featuresOf, mainQuery, pageName, pathOf
 import { analyzeSnapshot, crawlSnapshot } from '../serp-snapshots/pages';
 import { captureSnapshot } from '../serp-snapshots/service';
 import { Campaign, type LeanDoc } from './models';
-import { pingIndexNow, resubmitSitemaps, type StepResult } from './notify';
+import type { StepResult } from './notify';
 
 export const MAX_CAMPAIGN_PAGES = 1000;
 
@@ -575,7 +576,7 @@ async function maybeAutoPublish(id: string): Promise<void> {
   const cfg = c?.autoPublish as { installationId: number; repo: string; base?: string; userId: string } | null | undefined;
   if (!c || !cfg || c.stage !== 'review') return;
   try {
-    await publishCampaign(id, { installationId: cfg.installationId, repo: cfg.repo, base: cfg.base, userId: cfg.userId });
+    await publishCampaign(id, { installationId: cfg.installationId, repo: cfg.repo, base: cfg.base, userId: cfg.userId, readBy: null });
   } catch (e) {
     logger.warn({ err: (e as Error).message, campaignId: id }, 'campaign: the automatic pull request could not be opened');
     await Campaign.updateOne({ _id: c._id }, { $push: { notes: `The pull request could not be opened automatically: ${(e as Error).message.slice(0, 200)}. Open it from step 5.` } });
@@ -655,22 +656,45 @@ export interface PublishCampaign {
   base?: string;
   userId: string;
   submit?: Partial<typeof DEFAULT_SUBMIT>;
+  /** the GitHub name of the person who read the drafts and pressed Publish; null for the automatic run */
+  readBy?: string | null;
 }
 
+interface BatchPr {
+  batch: number;
+  number: number | null;
+  url: string | null;
+  applied: number;
+  pages: number;
+  note: string | null;
+}
+
+/** What happens after the merge, said when the pull request is opened. The follow job (results/services/follow.ts) does it. */
+const LATER: Record<'sitemap' | 'indexnow' | 'inspect' | 'track', { name: string; detail: string }> = {
+  sitemap: { name: 'Ask Google to read the sitemaps again', detail: 'Happens by itself once the pull request is merged and the pages show the change.' },
+  indexnow: { name: 'Tell Bing and others (IndexNow)', detail: 'Happens by itself once the pages show the change, so they never visit the old version.' },
+  inspect: { name: 'Check the pages in Google again first', detail: 'RankPilot watches for Google\u2019s next visit from the moment the change is live.' },
+  track: { name: 'Measure clicks for 28 days', detail: 'Counted from the day the change is live, next to similar pages nobody changed.' },
+};
+
+/**
+ * Adds a campaign's checked changes to the site's open pull request (or opens it). Nothing is live yet: everything that
+ * belongs after the merge is done by the follow job, from the day the pages really show the change.
+ */
 export async function publishCampaign(id: string, b: PublishCampaign) {
   const c = await load(id);
   if (c.stage === 'drafting') throw new AppError(409, 'STILL_DRAFTING', 'The drafts are still being made.');
   if (c.stage !== 'review' && c.stage !== 'published') throw new AppError(409, 'NOT_READY', 'Make and check the drafts first.');
   const submit = { ...DEFAULT_SUBMIT, ...(c.submit ?? {}), ...(b.submit ?? {}), github: true };
   const types = onTypes(c);
-  const prs: { batch: number; number: number | null; url: string | null; applied: number; pages: number; note: string | null }[] = [];
-  const appliedPages = new Set<string>();
-  const tracked: { handoffId: string; changeIds: string[] }[] = [];
+  const skip = (Object.keys(LATER) as (keyof typeof LATER)[]).filter((k) => !submit[k]);
+  const prs: BatchPr[] = [];
   const batches = (c.batches ?? []) as LeanDoc[];
+  let added = 0;
   for (let i = 0; i < batches.length; i++) {
     const bt = batches[i]!;
     if (!bt.handoffId || bt.publishedPr) {
-      if (bt.publishedPr) prs.push({ batch: i + 1, number: bt.publishedPr.number, url: bt.publishedPr.url, applied: bt.publishedPr.applied ?? 0, pages: bt.publishedPr.pages ?? 0, note: 'Opened earlier.' });
+      if (bt.publishedPr) prs.push({ batch: i + 1, number: bt.publishedPr.number, url: bt.publishedPr.url, applied: bt.publishedPr.applied ?? 0, pages: bt.publishedPr.pages ?? 0, note: 'Added earlier.' });
       continue;
     }
     const pack = (await getHandoff(bt.handoffId)).report as HandoffPack;
@@ -680,49 +704,49 @@ export async function publishCampaign(id: string, b: PublishCampaign) {
     const notApproved = await unapprovedChanges(bt.handoffId, textOf.filter((t) => held.has(t.changeId)));
     const exclude = [...new Set([...notApproved, ...((bt.blocked ?? []) as string[])])];
     try {
-      const out = await publishHandoff({ userId: b.userId, handoffId: bt.handoffId, installationId: b.installationId, repo: b.repo, base: b.base, dryRun: false, types, branch: `rankpilot/campaign-${String(c._id).slice(-8)}-${i + 1}`, excludeChangeIds: exclude });
+      const out = await publishHandoff({ userId: b.userId, handoffId: bt.handoffId, installationId: b.installationId, repo: b.repo, base: b.base, dryRun: false, types, excludeChangeIds: exclude, source: { kind: 'campaign', id: String(c._id), skip }, readBy: b.readBy ?? null });
       const applied = out.pages.flatMap((p) => p.results.filter((r) => r.status === 'applied').map((r) => ({ id: r.changeId, page: p.pageUrl })));
-      for (const a of applied) appliedPages.add(a.page);
+      const pages = new Set(applied.map((a) => a.page)).size;
       const pr = out.pullRequest;
-      prs.push({ batch: i + 1, number: pr?.number ?? null, url: pr?.url ?? null, applied: applied.length, pages: new Set(applied.map((a) => a.page)).size, note: pr ? null : (out.reason ?? out.note) });
-      if (pr) {
-        batches[i] = { ...bt, publishedPr: { number: pr.number, url: pr.url, applied: applied.length, pages: new Set(applied.map((a) => a.page)).size } } as LeanDoc;
-        tracked.push({ handoffId: bt.handoffId, changeIds: applied.map((a) => a.id) });
-        // the change pack records where each change went, so it is never published twice
-        if (applied.length) await decideMany(bt.handoffId, applied.map((a) => a.id), 'published', `In pull request #${pr.number} (RankPilot campaign "${c.name}").`);
-      }
+      prs.push({ batch: i + 1, number: pr?.number ?? null, url: pr?.url ?? null, applied: pr ? applied.length : 0, pages: pr ? pages : 0, note: pr ? null : (out.reason ?? out.note) });
+      if (!pr) continue;
+      batches[i] = { ...bt, waiting: false, publishedPr: { number: pr.number, url: pr.url, applied: applied.length, pages } } as LeanDoc;
+      added += pages;
+      // "published" is written when the pull request is merged
+      if (applied.length) await decideMany(bt.handoffId, applied.map((a) => a.id), 'ready', `In pull request #${pr.number}, waiting for a person to merge it (campaign "${c.name}").`);
     } catch (e) {
+      const full = e instanceof AppError && e.code === 'PR_FULL';
+      if (full) batches[i] = { ...bt, waiting: true } as LeanDoc;
       prs.push({ batch: i + 1, number: null, url: null, applied: 0, pages: 0, note: e instanceof AppError && e.code === 'NOTHING_TO_PUBLISH' ? 'Nothing in this batch can be published (switched off, failed a check, or waiting for approval).' : (e as Error).message });
     }
   }
-  const steps: { id: string; name: string; status: StepResult['status']; detail: string }[] = [];
   const opened = prs.filter((p) => p.number);
-  steps.push({ id: 'github', name: 'Pull request on GitHub', status: opened.length ? 'done' : 'failed', detail: opened.length ? `${opened.length} pull request${opened.length === 1 ? '' : 's'} opened with ${opened.reduce((n, p) => n + p.applied, 0)} changes. They go live when merged.` : 'No pull request was opened.' });
-  const urls = [...appliedPages];
-  const add = async (id: string, name: string, on: boolean, f: () => Promise<StepResult>) => {
-    if (!on) return steps.push({ id, name, status: 'skipped', detail: 'Switched off.' });
-    if (!urls.length) return steps.push({ id, name, status: 'skipped', detail: 'No page was changed.' });
-    const r = await f().catch((e: Error) => ({ status: 'failed' as const, detail: e.message }));
-    steps.push({ id, name, ...r });
-  };
-  await add('sitemap', 'Ask Google to read the sitemaps again', submit.sitemap, () => resubmitSitemaps(c.siteUrl));
-  await add('indexnow', 'Tell Bing and others (IndexNow)', submit.indexnow, () => pingIndexNow(urls));
-  await add('inspect', 'Check the pages in Google again first', submit.inspect, async () => {
-    const r = await InventoryPage.updateMany({ siteUrl: c.siteUrl, url: { $in: urls } }, { $set: { inspectedAt: null } });
-    return { status: 'done', detail: `${r.modifiedCount} page${r.modifiedCount === 1 ? '' : 's'} go to the front of the daily URL Inspection list.` };
-  });
-  await add('track', 'Measure clicks for 28 days', submit.track, async () => {
-    let n = 0;
-    for (const t of tracked) if (t.changeIds.length) { await createImpact({ handoffId: t.handoffId, siteUrl: c.siteUrl, windowDays: 28, changeIds: t.changeIds }); n++; }
-    if (!n) return { status: 'skipped', detail: 'No change was applied, so there is nothing to measure.' };
-    return { status: 'done', detail: `Clicks, views and position of the changed pages are compared for 28 days before and after today. If the pull request is merged later, the first days show no change yet.` };
-  });
-  // sending to Google happens when the pull request is merged and deployed; the sitemap and IndexNow steps above tell
-  // engines to look again, and they see the new text only once it is live
-  const published = { at: new Date().toISOString(), pullRequests: prs, steps, pagesChanged: urls.length, note: 'The changes are live once the pull requests are merged and the site has deployed.' };
-  await Campaign.updateOne({ _id: c._id }, { $set: { batches, published, submit, stage: 'published' } });
+  const numbers = [...new Set(opened.map((p) => p.number))];
+  const waiting = batches.filter((x) => x.waiting).length;
+  const changes = opened.reduce((n, p) => n + p.applied, 0);
+  const steps: { id: string; name: string; status: StepResult['status']; detail: string }[] = [
+    {
+      id: 'github',
+      name: 'Pull request on GitHub',
+      status: opened.length ? 'done' : waiting ? 'waiting' : 'failed',
+      detail: `${opened.length ? `${changes} change${changes === 1 ? ' is' : 's are'} in pull request ${numbers.map((x) => `#${x}`).join(' and ')}. They go live when it is merged.` : waiting ? '' : 'Nothing was added to a pull request.'}${waiting ? `${opened.length ? ' ' : ''}${waiting} batch${waiting === 1 ? ' waits' : 'es wait'} until the open pull request is merged or closed, and ${waiting === 1 ? 'is' : 'are'} then added by itself.` : ''}`,
+    },
+    ...(Object.keys(LATER) as (keyof typeof LATER)[]).map((k) =>
+      !submit[k] ? { id: k, name: LATER[k].name, status: 'skipped' as const, detail: 'Switched off.' } : opened.length || waiting ? { id: k, name: LATER[k].name, status: 'waiting' as const, detail: LATER[k].detail } : { id: k, name: LATER[k].name, status: 'skipped' as const, detail: 'No page was changed.' },
+    ),
+  ];
+  const published = { at: new Date().toISOString(), pullRequests: prs, steps, pagesChanged: added || (c.published?.pagesChanged ?? 0), note: 'The changes are live once the pull request is merged and the site has deployed. RankPilot checks that by itself and shows it under Results.' };
+  await Campaign.updateOne({ _id: c._id }, { $set: { batches, published, submit, stage: 'published', publishWith: { installationId: b.installationId, repo: b.repo, base: b.base, userId: b.userId, readBy: b.readBy ?? null } } });
   return serialize(await load(id));
 }
+
+/** Batches that found the pull request full are added when it is merged or closed. */
+export async function publishWaitingBatches(repo: string): Promise<number> {
+  const rows = (await Campaign.find({ 'publishWith.repo': repo, 'batches.waiting': true }).sort({ createdAt: 1 }).limit(10).lean()) as LeanDoc[];
+  for (const c of rows) await publishCampaign(String(c._id), c.publishWith as PublishCampaign);
+  return rows.length;
+}
+followHooks.settled.push(async (e) => void (await publishWaitingBatches(e.repo)));
 
 /** The home page: Search Console totals against the period before, what Google has, what waits for a person, campaigns. */
 export async function home(siteUrl: string) {
@@ -773,7 +797,7 @@ export function stageLine(c: ReturnType<typeof serialize>): string {
     case 'review':
       return 'Step 4 of 5: check drafts';
     case 'published':
-      return 'Published: tracking for 28 days';
+      return 'In a pull request: see Results';
     default:
       return 'Step 1 of 5: choose pages';
   }

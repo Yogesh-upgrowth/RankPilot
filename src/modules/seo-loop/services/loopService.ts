@@ -16,7 +16,7 @@ import { createHandoff, decideMany, getHandoff } from '../../handoff/services/ha
 import type { HandoffPack } from '../../handoff/types';
 import { createImpact, measureImpact } from '../../impact-tracker/services/impactService';
 import type { PageImpact } from '../../impact-tracker/types';
-import { markUndone } from '../../results/services/ledger';
+import { markUndone, restingPages } from '../../results/services/ledger';
 import { AUTO_MERGE_TYPES, DAY_MS, NO_CHECK_GRACE_MS, decideMerge, nextRunAfter, summarizeVerdicts, type MergeDecision, type PageVerdict } from '../engine/policy';
 import { SeoLoop, SeoLoopCycle, type LeanDoc } from '../models';
 import { CYCLE_STAGES, STAGE_LABELS, type CycleStage, type UpsertLoopBody } from '../types';
@@ -295,9 +295,9 @@ async function runStage(stage: CycleStage, cycle: LeanDoc, loop: LeanDoc, deadli
 async function stageAutopilot(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const a = loop.autopilot ?? {};
   if (!cycle.runId) {
-    const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id)))])];
+    const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id))), ...[...(await restingPages(loop.siteUrl)).values()].map((r) => r.pageUrl)])];
     const runId = await startAutopilot({ siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
-    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change is measured or waits for approval` : ''}.` };
+    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change waits, is measured or was declined` : ''}.` };
   }
   const run = await getRun(cycle.runId);
   if (run.status === 'queued' || run.status === 'running') return { wait: 15 * 60_000 };

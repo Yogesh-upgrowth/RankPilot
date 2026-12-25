@@ -96,8 +96,10 @@ async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number
 /** The next URLs to inspect, most useful first. */
 async function nextToInspect(siteUrl: string, n: number): Promise<LeanDoc[]> {
   if (n <= 0) return [];
-  // never inspected first (a failed attempt sets inspectedAt, so it goes to the back of the line)
-  const fresh = (await InventoryPage.find({ siteUrl, inspected: false, missingSince: null }).sort({ inspectedAt: 1, impressions: 1, firstSeenAt: 1 }).limit(n).lean()) as LeanDoc[];
+  // pages that were just changed: their date was cleared to ask for a new look (an empty date never matches "older than")
+  const asked = (await InventoryPage.find({ siteUrl, inspected: true, inspectedAt: null, missingSince: null }).sort({ impressions: -1 }).limit(n).lean()) as LeanDoc[];
+  // then never inspected (a failed attempt sets inspectedAt, so it goes to the back of the line)
+  const fresh = [...asked, ...(asked.length < n ? ((await InventoryPage.find({ siteUrl, inspected: false, missingSince: null }).sort({ inspectedAt: 1, impressions: 1, firstSeenAt: 1 }).limit(n - asked.length).lean()) as LeanDoc[]) : [])];
   if (fresh.length >= n) return fresh;
   const now = Date.now();
   const stale = (await InventoryPage.find({

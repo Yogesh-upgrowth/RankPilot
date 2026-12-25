@@ -38,6 +38,8 @@ import { Campaign } from '../../src/modules/campaigns/models';
 import { notifyDeps } from '../../src/modules/campaigns/notify';
 import { campaignDeps, publishCampaign } from '../../src/modules/campaigns/service';
 import { GoogleSearchConsoleClient, gscRuntime, type GscRow } from '../../src/modules/search-console/client/googleClient';
+import { HandoffDoc } from '../../src/modules/handoff/models';
+import { ImpactDoc } from '../../src/modules/impact-tracker/models';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 import { backgroundIdle } from '../../src/shared/runtime/background';
@@ -209,19 +211,23 @@ describe('campaigns', () => {
     expect(gh.calls).toHaveLength(0);
   });
 
-  it('step 5: opens one pull request per batch, then says what it told Google and Bing, and starts tracking', async () => {
-    const r = await publishCampaign(id, { installationId: 1, repo: 'acme/site', userId: 'u1' });
+  it('step 5: adds the changes to the site’s open pull request, and leaves everything else for after the merge', async () => {
+    const r = await publishCampaign(id, { installationId: 1, repo: 'acme/site', userId: 'u1', readBy: 'alice', submit: { indexnow: false } });
     expect(gh.calls).toHaveLength(1);
-    expect(gh.calls[0].branch).toMatch(/^rankpilot\/campaign-[a-f\d]{8}-1$/);
+    expect(gh.calls[0].branch).toBeUndefined(); // no branch of its own: it joins the one open pull request
+    expect(gh.calls[0]).toMatchObject({ readBy: 'alice', source: { kind: 'campaign', id, skip: ['indexnow'] } });
     expect(gh.calls[0].types).not.toContain('rewrite_text');
     expect(r.stage).toBe('published');
     const steps = Object.fromEntries((r.published as any).steps.map((s: any) => [s.id, s]));
     expect(steps.github.status).toBe('done');
-    expect(steps.sitemap).toMatchObject({ status: 'skipped' });
-    expect(steps.sitemap.detail).toMatch(/read-only/);
-    expect(steps.indexnow).toMatchObject({ status: 'skipped' });
-    expect(steps.inspect.status).toBe('done');
-    expect(steps.track.status).toBe('done');
+    // nothing is live yet, so nobody is told and nothing is measured before the merge
+    for (const s of ['sitemap', 'inspect', 'track']) expect(steps[s].status).toBe('waiting');
+    expect(steps.indexnow).toMatchObject({ status: 'skipped', detail: 'Switched off.' });
+    expect(await ImpactDoc.countDocuments({})).toBe(0);
+    const pack = (await HandoffDoc.findById(gh.calls[0].handoffId).lean())!.report as any;
+    const mine = pack.pages.flatMap((p: any) => p.changes).filter((x: any) => x.note);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const x of mine) expect(x).toMatchObject({ decision: 'ready', note: expect.stringMatching(/^In pull request #7, waiting for a person to merge it/) });
     // publishing again does not open a second pull request for the same batch
     await publishCampaign(id, { installationId: 1, repo: 'acme/site', userId: 'u1' });
     expect(gh.calls).toHaveLength(1);

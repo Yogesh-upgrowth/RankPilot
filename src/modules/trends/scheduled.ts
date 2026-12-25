@@ -5,7 +5,8 @@
  *
  *  - keywords come ONLY from uploaded exports (source "import:*"), highest monthly searches first, real estate in
  *    Gurgaon only, no price / RERA phrases, not looked at in the cooldown, and no two nearly identical ones;
- *  - it will not start while too many of its own pull requests are still open (default 5), so a person can keep up;
+ *  - it will not start while too many of its own pull requests are still open (default 5), while 25 changed pages wait
+ *    for a person, or while a change has waited 14 days for an answer, so a person can keep up;
  *  - it is off until someone switches it on, and the settings live in the database (one record).
  *
  * The settings and the last result are in SystemState under "trends.auto".
@@ -14,6 +15,8 @@ import { logger } from '../../shared/logger';
 import { defineJob } from '../../shared/jobs/queue';
 import { AppError } from '../../shared/errors';
 import { getPullRequest } from '../github/services/prService';
+import { MAX_PAGES_PER_PR } from '../github/services/rollingService';
+import { waitingFor } from '../results/services/ledger';
 import { Campaign } from '../campaigns/models';
 import { KeywordVolume } from '../seo-research/models/keywordVolume';
 import { SystemState } from '../system/models';
@@ -48,6 +51,21 @@ export interface AutoState {
 }
 
 export const DEFAULT_SCHEDULE = { count: 3, everyHours: 4, maxOpenPrs: 5 };
+/** Nothing new is proposed while the oldest change has waited this long for an answer. */
+export const MAX_WAIT_DAYS = 14;
+
+/**
+ * Why nothing new should be proposed for a site right now, or null. More proposals do not help a person who has not read
+ * the last ones: they make the pile harder to start on.
+ */
+export async function pileUp(siteUrl: string, now = Date.now()): Promise<string | null> {
+  const w = await waitingFor(siteUrl);
+  if (!w.pages) return null;
+  const where = `pull request${w.pullRequests.length === 1 ? '' : 's'} ${w.pullRequests.map((n) => `#${n}`).join(', ')}`;
+  if (w.pages >= MAX_PAGES_PER_PR) return `${w.pages} changed pages already wait in ${where}. Merge or close ${w.pullRequests.length === 1 ? 'it' : 'some'}, then it continues.`;
+  const days = Math.floor((now - new Date(w.since!).getTime()) / 86_400_000);
+  return days >= MAX_WAIT_DAYS ? `A change in ${where} has waited ${days} days for an answer. Merge or close it, then it continues.` : null;
+}
 
 export async function getState(): Promise<AutoState> {
   const d = (await SystemState.findOne({ key: KEY }).lean()) as { value?: Partial<AutoState> } | null;
@@ -147,6 +165,8 @@ export async function runScheduled(opts: { force?: boolean } = {}): Promise<Sche
   try {
     const open = await openPrCount(s, state, scheduledDeps.getPr);
     if (open >= s.maxOpenPrs) return save({ status: 'skipped', note: `${open} pull requests are still open or being made (limit ${s.maxOpenPrs}). Review or close some, then it continues.`, keywords: [] });
+    const pile = await pileUp(s.siteUrl);
+    if (pile) return save({ status: 'skipped', note: pile, keywords: [] });
     const picked = await pickFromUploads(s.siteUrl, s.count);
     if (!picked.length) return save({ status: 'skipped', note: `No uploaded Keyword Planner keyword is left to use (real estate in Gurgaon, not looked at in ${COOLDOWN_DAYS} days). Upload another export under Keywords.`, keywords: [] });
     const result = await runAuto({

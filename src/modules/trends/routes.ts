@@ -96,7 +96,7 @@ trendsRouter.post(
   asyncHandler(async (req, res) => {
     const b = req.body as z.infer<typeof guidesPublishBody>;
     checkTarget(req, b);
-    res.json(await publishNewGuides({ siteUrl: b.siteUrl, ids: b.ids, dryRun: b.dryRun, publish: { installationId: b.installationId, repo: b.repo, base: b.base, userId: String(req.githubUser!._id) } }));
+    res.json(await publishNewGuides({ siteUrl: b.siteUrl, ids: b.ids, dryRun: b.dryRun, publish: { installationId: b.installationId, repo: b.repo, base: b.base, userId: String(req.githubUser!._id), readBy: req.githubUser!.login } }));
   }),
 );
 

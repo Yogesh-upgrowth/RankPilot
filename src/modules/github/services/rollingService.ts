@@ -18,7 +18,9 @@ import { assertRepo, branchHead, commitToBranch, listFiles, openPullRequest, rea
  * on top of what is there (never forced), and if the pull request was merged in the middle, the batch goes into a new one.
  */
 
-export type Lane = 'pages' | 'new-pages';
+/** Changes to pages that exist, new guide pages, new listing hubs: each kind is reviewed differently, so each has its own pull request. */
+export type Lane = 'pages' | 'new-pages' | 'hubs';
+const BRANCH: Record<Lane, string> = { pages: 'updates', 'new-pages': 'new-pages', hubs: 'new-hubs' };
 export interface LaneRef {
   installationId: number;
   repo: string;
@@ -83,6 +85,20 @@ export async function withLane<T>(l: LaneRef, work: (open: PrState | null) => Pr
   }
 }
 
+/** The pull request was merged, closed or changed on GitHub while a batch was being added: start again from what is there now. */
+const startAgain = (e: unknown) => e instanceof AppError && ['PR_CLOSED_MEANWHILE', 'BRANCH_MOVED'].includes(e.code);
+
+/** Runs `work` on the lane, and again when a person merged, closed or edited the pull request in the middle of it. */
+export async function inLane<T>(l: LaneRef, work: (open: PrState | null) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await withLane(l, work);
+    } catch (e) {
+      if (attempt >= 3 || !startAgain(e)) throw e;
+    }
+  }
+}
+
 export interface LanePush {
   files: FileEdit[];
   message: string;
@@ -108,7 +124,7 @@ export async function pushToLane(l: LaneRef, open: PrState | null, i: LanePush):
     await GithubRollingPr.updateOne({ key }, { $set: { lastCommitAt: now } });
     return { url: open.url, number: open.number, branch: open.headRef, base: open.baseRef || l.base, commitSha, files: i.files.map((f) => f.path) };
   }
-  const branch = `rankpilot/${l.lane === 'pages' ? 'updates' : 'new-pages'}-${now.toISOString().slice(0, 10)}-${rollingDeps.random()}`;
+  const branch = `rankpilot/${BRANCH[l.lane]}-${now.toISOString().slice(0, 10)}-${rollingDeps.random()}`;
   await GithubRollingPr.updateOne({ key }, { $set: { opening: branch } });
   const pr = await openPullRequest({ installationId: l.installationId, repo: l.repo, base: l.base, branch, files: i.files, title: i.title, body: i.body, message: i.message });
   await GithubRollingPr.updateOne({ key }, { $set: { pr: { number: pr.number, url: pr.url, branch: pr.branch }, opening: null, state: null, lastCommitAt: now } });

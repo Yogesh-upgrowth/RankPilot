@@ -38,7 +38,8 @@ export interface OpenedRow {
   base: string;
   pageUrl: string;
   path: string;
-  source: { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub'; id: string | null };
+  /** `skip`: steps after the merge that the person switched off (sitemap, indexnow, inspect, track) */
+  source: { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub'; id: string | null; skip?: string[] };
   handoffId: string | null;
   changes: { changeId: string; type: string; before: string | null; after: string }[];
   readBy: string | null;
@@ -91,6 +92,13 @@ export async function refreshRows(rows: LeanDoc[], view: { paths: string[]; read
   const paths = new Set(view.paths);
   const out: Refreshed = { rows: [], gone: [] };
   for (const r of rows) {
+    if (r.file && ['guide', 'hub'].includes(r.source?.kind)) {
+      // new pages are entries of one data file: the page is still in when its entry is
+      const slug = String(r.path).split('/').pop()!;
+      const data = paths.has(r.file) ? await view.read(r.file) : '';
+      out[new RegExp(`"slug"\\s*:\\s*"${slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(data) ? 'rows' : 'gone'].push(r);
+      continue;
+    }
     if (!isPageFile(r.file)) {
       out.rows.push(r);
       continue;
@@ -124,6 +132,7 @@ export async function rowsOfPr(repo: string, number: number, statuses?: ChangeSt
 export interface Resting {
   status: ChangeStatus;
   reason: string;
+  pageUrl: string;
   /** the pull request it was in */
   number: number;
   handoffIds: Set<string>;
@@ -155,7 +164,7 @@ export async function restingPages(siteOrPageUrl: string, now = Date.now()): Pro
   const since = new Date(now - REST_DAYS * DAY);
   const rows = (await SeoChange.find(
     { host: hostKey(siteOrPageUrl), $or: [{ status: { $in: ['in_pr', 'merged'] } }, { status: { $in: ['live', 'measured', 'not_live'] }, mergedAt: { $gte: since } }, { status: { $in: ['left_out', 'closed', 'undone'] }, closedAt: { $gte: since } }] },
-    { path: 1, pr: 1, status: 1, liveAt: 1, mergedAt: 1, closedAt: 1, handoffId: 1 },
+    { path: 1, pageUrl: 1, pr: 1, status: 1, liveAt: 1, mergedAt: 1, closedAt: 1, handoffId: 1 },
   )
     .sort({ openedAt: 1 })
     .lean()) as LeanDoc[];
@@ -165,7 +174,7 @@ export async function restingPages(siteOrPageUrl: string, now = Date.now()): Pro
     const ids = had?.handoffIds ?? new Set<string>();
     if (r.handoffId) ids.add(String(r.handoffId));
     if (had && had.status === 'in_pr' && r.status !== 'in_pr') continue;
-    out.set(r.path, { status: r.status, reason: restReason(r), number: r.pr.number, handoffIds: ids });
+    out.set(r.path, { status: r.status, reason: restReason(r), pageUrl: r.pageUrl, number: r.pr.number, handoffIds: ids });
   }
   return out;
 }
@@ -174,4 +183,18 @@ export async function restingPages(siteOrPageUrl: string, now = Date.now()): Pro
 export async function markUndone(repo: string, number: number | null | undefined, paths: string[], by: number, at = new Date()): Promise<void> {
   if (!number || !paths.length) return;
   await SeoChange.updateMany({ repo, 'pr.number': number, path: { $in: paths } }, { $set: { status: 'undone', closedAt: at, nextCheckAt: null, note: `Taken back in pull request #${by}.` } });
+}
+
+export interface Waiting {
+  pages: number;
+  /** open pull requests that hold them */
+  pullRequests: number[];
+  /** when the oldest of them was proposed */
+  since: Date | null;
+}
+
+/** What waits for a person on a site right now. */
+export async function waitingFor(siteOrPageUrl: string): Promise<Waiting> {
+  const rows = (await SeoChange.find({ host: hostKey(siteOrPageUrl), status: 'in_pr' }, { path: 1, pr: 1, openedAt: 1 }).sort({ openedAt: 1 }).lean()) as LeanDoc[];
+  return { pages: new Set(rows.map((r) => r.path)).size, pullRequests: [...new Set(rows.map((r) => r.pr.number as number))], since: rows[0]?.openedAt ?? null };
 }

@@ -83,6 +83,23 @@ export async function findPreview(installationId: number, repo: string, sha: str
   return { state: sawPending ? 'pending' : 'none', url: null, environment: null };
 }
 
+/** Whether the website's host finished putting one commit live, from GitHub's deployment records. */
+export async function findProduction(installationId: number, repo: string, sha: string): Promise<'ready' | 'pending' | 'failed' | 'none' | 'forbidden'> {
+  assertRepo(repo);
+  const token = await installationToken(installationId);
+  try {
+    const all = (await ghRequest<{ id: number; environment?: string }[]>(token, 'GET', `/repos/${repo}/deployments?sha=${encodeURIComponent(sha)}&per_page=10`)) ?? [];
+    const live = all.filter((d) => /production/i.test(d.environment ?? ''));
+    if (!live.length) return 'none';
+    const states = await Promise.all(live.map(async (d) => ((await ghRequest<{ state: string }[]>(token, 'GET', `/repos/${repo}/deployments/${d.id}/statuses?per_page=5`)) ?? [])[0]?.state));
+    if (states.some((s) => s === 'success' || s === 'inactive')) return 'ready'; // inactive: a newer deployment has replaced it
+    return states.some((s) => !s || ['pending', 'queued', 'in_progress'].includes(s)) ? 'pending' : 'failed';
+  } catch (e) {
+    if (forbidden(e)) return 'forbidden';
+    throw e;
+  }
+}
+
 /** Only https preview hosts on the allowed list (default: *.vercel.app) are ever opened, or sent the bypass secret. */
 export function isAllowedPreviewUrl(raw: string): boolean {
   try {

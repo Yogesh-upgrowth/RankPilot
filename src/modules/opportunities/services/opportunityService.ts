@@ -11,6 +11,7 @@ import { createProviders } from '../../seo-research/providers/factory';
 import { SeoLoop } from '../../seo-loop/models';
 import { adapterFor } from '../../site-model/adapters';
 import type { HubSpec } from '../../site-model/adapters/types';
+import { siteOrigin } from '../../site-model/identity';
 import { InventoryPage, InventorySite } from '../../url-inventory/models';
 import { reasonsByTemplate, sampleUrls } from '../../url-inventory/services/siteInventoryService';
 import type { Bucket } from '../../url-inventory/types';
@@ -285,14 +286,15 @@ export async function publishNewPages(body: PublishBody, actor: string) {
   if (body.ids) filter._id = { $in: body.ids };
   const items = (await Opportunity.find(filter).sort({ score: -1 }).limit(10).lean()) as LeanDoc[];
   if (!items.length) throw new AppError(409, 'NOTHING_ACCEPTED', 'Accept at least one new page first.');
-  const stamp = new Date().toISOString().slice(0, 10);
   const out = await publishHubs({
     installationId: gh.installationId,
     repo: gh.repo,
     base: gh.base,
     dryRun: body.dryRun,
-    branch: `rankpilot/new-hubs-${stamp}-${String(items[0]!._id).slice(-6)}`,
     siteHost: hostOf(body.siteUrl),
+    origin: await siteOrigin(body.siteUrl),
+    siteUrl: body.siteUrl,
+    readBy: actor,
     hubs: items.map((it) => ({
       spec: it.spec as HubSpec,
       reasons: ((it.evidence?.reasons ?? []) as string[]),

@@ -45,7 +45,7 @@ const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 export const GUIDES_HELPER_SOURCE = lines(
   `// Added by RankPilot (${GUIDES_VERSION_MARK}). Guides people search for, written from what they ask on Google, Reddit and Quora,`,
-  '// and approved by a person in a pull request. They are listed in ./guides.json (data only) and shown at /guides/<slug>.',
+  '// and merged by a person. They are listed in ./guides.json (data only) and shown at /guides/<slug>.',
   '// An entry that is not plain text, or that links anywhere but a path on this site, is ignored. To remove a guide, delete its entry.',
   'import data from "./guides.json";',
   '',
@@ -96,16 +96,25 @@ export const GUIDES_HELPER_SOURCE = lines(
   '}',
 );
 
-export const GUIDES_ROUTE_SOURCE = lines(
+/** The site a guide route is made for: its address without a trailing slash, and the name it signs its articles with. */
+export interface GuideSite {
+  origin: string;
+  name: string;
+}
+
+const literal = (s: string) => JSON.stringify(s).replace(/</g, '\\u003c');
+
+export const guidesRouteSource = (site: GuideSite): string => lines(
   `// Added by RankPilot (${GUIDES_VERSION_MARK}). Shows a guide listed in lib/rankpilot/guides.json at /guides/<slug>.`,
   'import type { Metadata } from "next";',
   'import Link from "next/link";',
   'import { notFound } from "next/navigation";',
-  'import { rankpilotGuide, rankpilotGuides } from "@/lib/rankpilot/guides";',
+  'import { rankpilotGuide, rankpilotGuides } from "../../../lib/rankpilot/guides";',
   '',
   'type PageParams = { params: Promise<{ slug: string }> };',
   '',
-  'const SITE = "https://www.homzrealtor.com";',
+  `const SITE = ${literal(site.origin)};`,
+  `const PUBLISHER = { "@type": "Organization", name: ${literal(site.name)}, url: SITE };`,
   '',
   'export const dynamicParams = false;',
   '',
@@ -134,7 +143,7 @@ export const GUIDES_ROUTE_SOURCE = lines(
   '  if (!g) notFound();',
   '  const url = SITE + "/guides/" + g.slug;',
   '  const graph: Record<string, unknown>[] = [',
-  '    { "@type": "Article", headline: g.h1, description: g.description, datePublished: g.createdAt, dateModified: g.updatedAt, mainEntityOfPage: url, author: { "@type": "Organization", name: "Homz Realtor" }, publisher: { "@type": "Organization", name: "Homz Realtor" } },',
+  '    { "@type": "Article", headline: g.h1, description: g.description, datePublished: g.createdAt, dateModified: g.updatedAt, mainEntityOfPage: url, author: PUBLISHER, publisher: PUBLISHER },',
   '    { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: SITE }, { "@type": "ListItem", position: 2, name: g.h1, item: url }] },',
   '  ];',
   '  if (g.faqs.length) graph.push({ "@type": "FAQPage", mainEntity: g.faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) });',
@@ -180,7 +189,19 @@ export const GUIDES_ROUTE_SOURCE = lines(
 
 const once = (src: string, anchor: string) => src.split(anchor).length === 2;
 
-/** The edits that list guides in the HomzRealtor sitemap. Returns null when the anchor is not exactly once in the file. */
+export const GUIDES_SITEMAP = 'app/guides/sitemap.ts';
+/** A sitemap of the guides alone (/guides/sitemap.xml), for a site whose own sitemap RankPilot cannot edit safely. */
+export const guidesSitemapSource = (site: GuideSite): string =>
+  lines(
+    `// Added by RankPilot (${GUIDES_VERSION_MARK}). Lists the guides at /guides/sitemap.xml.`,
+    'import { rankpilotGuideSitemap } from "../../lib/rankpilot/guides";',
+    '',
+    `export default function sitemap() {`,
+    `  return rankpilotGuideSitemap(${literal(site.origin)});`,
+    '}',
+  );
+
+/** The edits that list guides in a sitemap RankPilot knows. Returns null when the anchor is not exactly once in the file. */
 export const GUIDE_PATCHES: Patch[] = [
   {
     path: 'app/sitemap.ts',
@@ -193,6 +214,3 @@ export const GUIDE_PATCHES: Patch[] = [
     },
   },
 ];
-
-/** The block added to a related page so it links to the new guide (see RankpilotExtra in overrides.tsx, which shows it). */
-export const guideLinkBlock = (title: string, slug: string): { id: string; text: string } => ({ id: `rp-guide-${slug}`, text: `**Related guide**\n- [${title.replace(/[[\]()*]/g, '')}](/guides/${slug})` });

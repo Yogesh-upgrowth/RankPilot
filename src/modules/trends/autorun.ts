@@ -13,6 +13,9 @@ import { pageName } from '../campaigns/engine';
 import { setAutoPublish, startDrafts } from '../campaigns/service';
 import type { GuideEntry } from '../github/editor/guides';
 import { publishGuides, type GuidePublishOutcome } from '../github/services/guidePublishService';
+import { followHooks } from '../results/services/follow';
+import { SeoChange } from '../results/models';
+import { siteOrigin } from '../site-model/identity';
 import { InventoryPage } from '../url-inventory/models';
 import { discoverTopics, type Discovered } from './discover';
 import { pageKind, type SearchPhrase, type Tag, type TargetGroup } from './engine';
@@ -36,6 +39,8 @@ export interface PublishTarget {
   repo: string;
   base?: string;
   userId: string;
+  /** the person who read the new pages and pressed the button; not set for the automatic run */
+  readBy?: string | null;
 }
 
 export interface AutoInput {
@@ -259,8 +264,11 @@ export async function publishNewGuides(i: { siteUrl: string; ids?: string[]; pub
     base: i.publish.base,
     guides: docs.map((d) => ({ entry: d.entry as GuideEntry, evidence: (d.evidence ?? []) as string[] })),
     dryRun: i.dryRun,
-    branch: `rankpilot/guides-${new Date(autoDeps.now()).toISOString().slice(0, 10)}-${Math.floor(autoDeps.random() * 1e6).toString(36)}`,
     siteHost: host.replace(/^www\./, ''),
+    origin: await siteOrigin(i.siteUrl),
+    siteUrl: i.siteUrl,
+    readBy: i.publish.readBy ?? null,
+    evidenceOf: async (slugs) => new Map(((await GuidePage.find({ siteUrl: i.siteUrl, slug: { $in: slugs } }, { slug: 1, evidence: 1 }).lean()) as LeanDoc[]).map((g) => [g.slug as string, (g.evidence ?? []) as string[]])),
   });
   if (out.pullRequest) {
     const slugs = new Set(out.added);
@@ -268,3 +276,12 @@ export async function publishNewGuides(i: { siteUrl: string; ids?: string[]; pub
   }
   return out;
 }
+
+/** The new pages learn what became of their pull request. One a person turned down is not proposed again. */
+followHooks.settled.push(async (e) => {
+  const docs = (await GuidePage.find({ status: 'in_pr', 'pr.number': e.number }, { slug: 1 }).lean()) as LeanDoc[];
+  if (!docs.length) return;
+  const rows = (await SeoChange.find({ repo: e.repo, 'pr.number': e.number, 'source.kind': 'guide' }, { status: 1, 'source.id': 1 }).lean()) as LeanDoc[];
+  const status = new Map(rows.map((r) => [r.source.id as string, r.status as string]));
+  for (const d of docs) if (status.has(d.slug)) await GuidePage.updateOne({ _id: d._id }, { $set: { status: status.get(d.slug) === 'merged' ? 'merged' : 'declined' } });
+});

@@ -9,7 +9,8 @@ import { GscConnection } from '../search-console/models';
 import * as gsc from '../search-console/services/gscService';
 
 export interface StepResult {
-  status: 'done' | 'skipped' | 'failed';
+  /** waiting: it happens by itself once the pull request is merged and the pages show the change */
+  status: 'done' | 'skipped' | 'failed' | 'waiting';
   detail: string;
 }
 

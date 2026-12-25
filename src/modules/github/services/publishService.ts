@@ -13,7 +13,7 @@ import { planChanges, type ChangePlan, type PagePlan, type RepoView } from './ch
 import { getPullRequest, type PrState } from './prService';
 import { findPreviewTag, previewSentence, repoSettings, takePreview } from './repoSettings';
 import { MAX_FILES, listFiles, listRepos, openPullRequest, readFile, type FileEdit, type PullRequestResult } from './repoService';
-import { MAX_PAGES_PER_PR, peekLane, pushToLane, repairConflict, withLane, type LaneRef } from './rollingService';
+import { MAX_PAGES_PER_PR, inLane, peekLane, pushToLane, repairConflict, type LaneRef } from './rollingService';
 
 export interface HandoffPublishInput {
   userId: string;
@@ -256,9 +256,6 @@ async function publishInto(job: Job, lane: LaneRef, found: PrState | null): Prom
   return finish(job, b, pr, Boolean(open));
 }
 
-/** The pull request was merged, closed or changed on GitHub while a batch was being added: start again from what is there now. */
-const startAgain = (e: unknown) => e instanceof AppError && ['PR_CLOSED_MEANWHILE', 'BRANCH_MOVED'].includes(e.code);
-
 /**
  * Publishes the accepted changes of a hand-off pack: they are added to the one pull request RankPilot keeps open for the
  * site, or to a new one when there is none (see rollingService). Titles, descriptions, added text, tables and links go
@@ -278,13 +275,7 @@ export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOut
   }
   const lane: LaneRef = { installationId: i.installationId, repo: job.repo, base: job.base, lane: 'pages' };
   if (i.dryRun) return (await build(job, await peekLane(lane))).out;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await withLane(lane, (open) => publishInto(job, lane, open));
-    } catch (e) {
-      if (attempt >= 3 || !startAgain(e)) throw e;
-    }
-  }
+  return inLane(lane, (open) => publishInto(job, lane, open));
 }
 
 export interface PublishInput { userId: string; handoffId: string; pageUrl: string; installationId: number; repo: string; base?: string; dryRun: boolean; readBy?: string | null }

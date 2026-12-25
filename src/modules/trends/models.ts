@@ -42,7 +42,7 @@ const guidePageSchema = new Schema(
     slug: { type: String, required: true },
     topic: { type: String, required: true },
     trendId: { type: String, default: null },
-    status: { type: String, enum: ['draft', 'in_pr'], default: 'draft', index: true },
+    status: { type: String, enum: ['draft', 'in_pr', 'merged', 'declined'], default: 'draft', index: true },
     entry: { type: Schema.Types.Mixed, required: true },
     evidence: { type: [String], default: [] },
     dropped: { type: [String], default: [] },
