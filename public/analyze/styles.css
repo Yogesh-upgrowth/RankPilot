@@ -13,7 +13,7 @@ main { padding-bottom:48px; }
 h2 { margin:0 0 .75rem; font-size:19px; } h3 { margin:1rem 0 .4rem; font-size:15px; }
 label { display:block; font-weight:600; margin-bottom:.35rem; }
 .row { display:flex; gap:8px; flex-wrap:wrap; } .opts { margin-top:.75rem; align-items:center; }
-input[type=text], input[type=password], select { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+input[type=text], input[type=search], input[type=password], select { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
 #url, .row input.grow { flex:1 1 260px; min-width:0; }
 button, a.btn { font:inherit; font-weight:600; min-height:40px; padding:8px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
 a.btn { display:inline-block; text-decoration:none; } a.btn[hidden] { display:none; }
@@ -286,3 +286,4 @@ ol.x-needs { margin:0; padding-left:22px; display:grid; gap:10px; }
   .x-table td, .x-table tbody th { border-bottom:0; padding-block:5px; }
   .x-table td::before { content:attr(data-label) ": "; font-weight:600; color:var(--muted); }
 }
+@media (max-width:520px) { .x-panel .chip { width:auto; } }

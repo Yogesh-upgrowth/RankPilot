@@ -22,7 +22,7 @@ import { ExpertStudy } from '../expert/models';
 import { act } from '../expert/services/act';
 import { KeywordVolume } from '../seo-research/models/keywordVolume';
 import { SystemState } from '../system/models';
-import { COOLDOWN_DAYS, MAX_PER_RUN, autoDeps, runAuto, type AutoResult } from './autorun';
+import { COOLDOWN_DAYS, MAX_PER_RUN, autoDeps, runAuto, type AutoResult, topicsToWrite } from './autorun';
 import { TrendRun, type LeanDoc } from './models';
 import { isTopicPhrase, similar, takeDistinct } from './phrases';
 import { keyOf } from './service';
@@ -108,17 +108,10 @@ export async function pickFromUploads(siteUrl: string, count: number): Promise<{
   return takeDistinct(pool, n);
 }
 
-/**
- * What people look for that the site has no page about, from the study: searched often enough, not looked at lately, and
- * nothing that needs prices or legal details. None while Google shows the whole site less: more pages do not repair that.
- */
-export async function topicsToWrite(siteUrl: string, count: number): Promise<{ keyword: string; volume: number }[]> {
-  const study = (await ExpertStudy.findOne({ siteUrl }, { 'data.topics': 1, 'data.health': 1 }).lean()) as LeanDoc | null;
-  if (['collapsed', 'falling'].includes(study?.data?.health?.state)) return [];
-  const since = new Date(autoDeps.now() - 90 * 86_400_000);
-  const seen = ((await TrendRun.find({ siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[]).map((r) => r.topicKey as string);
-  const pool = ((study?.data?.topics ?? []) as { topic: string; impressions: number }[]).map((t) => ({ keyword: keyOf(t.topic), volume: t.impressions })).filter((t) => !/\b(price|prices|cost|rate|rates|rera|emi|loan|tax|legal)\b/i.test(t.keyword) && !seen.some((x) => x === t.keyword || similar(x, t.keyword)));
-  return takeDistinct(pool, Math.min(MAX_PER_RUN, count));
+/** The topics the next run writes about: what the study found, or the uploaded keywords until there is a study. */
+export async function plannedTopics(siteUrl: string, count: number) {
+  const studied = await ExpertStudy.exists({ siteUrl, 'data.judgedAt': { $ne: null } });
+  return studied ? topicsToWrite(siteUrl, count) : pickFromUploads(siteUrl, count);
 }
 
 export interface ScheduledOutcome {
@@ -148,7 +141,7 @@ export async function runScheduled(opts: { force?: boolean; deadline?: number } 
     const expert = await act(s.siteUrl, publish);
     const picked = expert ? await topicsToWrite(s.siteUrl, s.count) : await pickFromUploads(s.siteUrl, s.count);
     if (!picked.length && expert) return save({ status: expert.pages ? 'ran' : 'skipped', note: expert.note, keywords: [] });
-    if (!picked.length) return save({ status: 'skipped', note: `No uploaded Keyword Planner keyword is left to use (real estate in Gurgaon, not looked at in ${COOLDOWN_DAYS} days). Upload another export under Keywords.`, keywords: [] });
+    if (!picked.length) return save({ status: 'skipped', note: `No uploaded Keyword Planner keyword is left to use (none that was not looked at in ${COOLDOWN_DAYS} days), and the site has not been studied yet.`, keywords: [] });
     const result = await runAuto({
       siteUrl: s.siteUrl,
       count: picked.length,

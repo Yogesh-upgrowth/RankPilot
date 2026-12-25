@@ -32,7 +32,6 @@ import { trendDeps } from '../../src/modules/trends/sources';
 import { enqueuePeriodic } from '../../src/shared/jobs/queue';
 import { importKeywordExport } from '../../src/modules/seo-research/services/keywordVolumes';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
-import { SystemState } from '../../src/modules/system/models';
 import { SeoChange } from '../../src/modules/results/models';
 import { MAX_PAGES_PER_PR } from '../../src/modules/github/services/rollingService';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';

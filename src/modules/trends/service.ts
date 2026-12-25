@@ -50,7 +50,7 @@ export interface RunTrend {
 
 export async function runTrend(input: RunTrend) {
   const topic = input.topic.trim().replace(/\s+/g, ' ');
-  if (topic.length < 3) throw new AppError(400, 'VALIDATION_ERROR', 'Give a topic to look up, for example "Sector 56 Gurgaon".');
+  if (topic.length < 3) throw new AppError(400, 'VALIDATION_ERROR', 'Give a topic to look up, for example a place, a product or a question.');
   const pages = await sitePages(input.siteUrl);
   const extraDevelopers = developersOf(pages);
   const g = await gather(topic, hostOf(input.siteUrl));

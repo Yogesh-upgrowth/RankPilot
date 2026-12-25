@@ -46,7 +46,7 @@ async function researchVolumes(labels: string[]): Promise<Map<string, number | n
   if (config.research.provider !== 'dataforseo' || !labels.length) return out;
   try {
     const p = createProviders({ targetDomain: '', competitors: [], seeds: [], useSearchConsole: false });
-    const rows = await p.keyword!.getKeywordMetrics(labels.slice(0, 10), { target: { country: 'IN', language: 'en' } });
+    const rows = await p.keyword!.getKeywordMetrics(labels.slice(0, 10), { target: { country: config.competitors.market.country, language: 'en' } });
     for (const r of rows) out.set(r.keyword.toLowerCase(), r.searchVolume);
   } catch (e) {
     logger.warn({ err: (e as Error).message }, 'keyword volumes not read');

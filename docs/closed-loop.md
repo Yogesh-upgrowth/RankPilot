@@ -9,7 +9,7 @@ Configure it in the UI (`/analyze`, card "Closed loop") or with `PUT /api/v1/loo
 
 | Stage | What happens | Waits for |
 |---|---|---|
-| Autopilot | Search Console sync, the weakest pages ranked, audited, planned, drafted, accepted and re-audited (`src/modules/autopilot`). Pages whose last change is still being measured are left out, so each change is judged on its own. | the run to finish (a few minutes) |
+| Autopilot | Search Console sync, the pages the [study](expert.md) puts first (the weakest pages until there is one), audited, planned, drafted, accepted and re-audited (`src/modules/autopilot`). Pages whose last change is still being measured are left out, so each change is judged on its own. | the run to finish (a few minutes) |
 | Change pack | A hand-off pack is made from the re-audit, and the pages audited get a quality score. Any title or description that states a price, a listing count, a RERA number or status, a distance, a return or a possession date is **held for approval** (see below). | nothing |
 | Pull request | **Only title and meta description changes** go into one pull request on the chosen repository, through the overrides data file (no AI, no code edits), except the held ones. One pull request per cycle; a retried step finds and adopts its own pull request instead of opening a second. | nothing |
 | Merge | Followed until it is merged or closed. With auto-merge on, RankPilot merges it itself, but only under the rules below. Otherwise a person merges it. | the build checks, or a person |

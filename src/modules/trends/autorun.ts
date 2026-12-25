@@ -18,11 +18,14 @@ import { followHooks } from '../results/services/follow';
 import { SeoChange } from '../results/models';
 import { siteOrigin } from '../site-model/identity';
 import { InventoryPage } from '../url-inventory/models';
+import { ExpertStudy } from '../expert/models';
+import { siteAbout } from './about';
 import { discoverTopics, type Discovered } from './discover';
 import { pageKind, type SearchPhrase, type Tag, type TargetGroup } from './engine';
 import { writeGuide } from './guides';
 import { ALL_KEYWORDS } from './keywords';
 import { GuidePage, TrendRun, type LeanDoc } from './models';
+import { similar, takeDistinct } from './phrases';
 import { createTrendCampaign, keyOf, runTrend } from './service';
 
 export const autoDeps = {
@@ -94,10 +97,24 @@ export interface AutoResult {
   note: string;
 }
 
+/**
+ * What people look for that the site has no page about, from the study: searched often enough, not looked at lately, and
+ * nothing that needs prices or legal details. None while Google shows the whole site less: more pages do not repair that.
+ */
+export async function topicsToWrite(siteUrl: string, count: number): Promise<{ keyword: string; volume: number }[]> {
+  const study = (await ExpertStudy.findOne({ siteUrl }, { 'data.topics': 1, 'data.health': 1 }).lean()) as LeanDoc | null;
+  if (['collapsed', 'falling'].includes(study?.data?.health?.state)) return [];
+  const since = new Date(autoDeps.now() - 90 * 86_400_000);
+  const seen = ((await TrendRun.find({ siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[]).map((r) => r.topicKey as string);
+  const pool = ((study?.data?.topics ?? []) as { topic: string; impressions: number }[]).map((t) => ({ keyword: keyOf(t.topic), volume: t.impressions })).filter((t) => !/\b(price|prices|cost|rate|rates|rera|emi|loan|tax|legal)\b/i.test(t.keyword) && !seen.some((x) => x === t.keyword || similar(x, t.keyword)));
+  return takeDistinct(pool, Math.min(MAX_PER_RUN, count));
+}
+
 /** Topics from the list that were not looked at in the cooldown, in random order; or the ones given. */
 export async function pickKeywords(siteUrl: string, count: number, given?: string[]): Promise<string[]> {
   const n = Math.max(1, Math.min(MAX_PER_RUN, count));
   if (given?.length) return [...new Set(given.map((k) => k.trim()).filter((k) => k.length >= 3))].slice(0, n);
+  if (!(await siteAbout(siteUrl)).property) return (await topicsToWrite(siteUrl, n)).map((t) => t.keyword);
   const since = new Date(autoDeps.now() - COOLDOWN_DAYS * 86_400_000);
   const recent = (await TrendRun.find({ siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[];
   const seen = new Set(recent.map((r) => r.topicKey as string));
@@ -115,7 +132,10 @@ export async function keywordStatus(siteUrl: string) {
   const runs = (await TrendRun.find({ siteUrl }, { topicKey: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(2000).lean()) as LeanDoc[];
   const last = new Map<string, Date>();
   for (const r of runs) if (!last.has(r.topicKey)) last.set(r.topicKey, r.createdAt as Date);
-  return ALL_KEYWORDS.map((k) => ({ ...k, lastRunAt: last.get(keyOf(k.keyword)) ?? null }));
+  const study = (await ExpertStudy.findOne({ siteUrl }, { 'data.topics': 1 }).lean()) as LeanDoc | null;
+  const found = ((study?.data?.topics ?? []) as { topic: string }[]).map((x) => ({ group: 'Asked for, and no page about it', keyword: x.topic }));
+  const list = (await siteAbout(siteUrl)).property ? ALL_KEYWORDS : [];
+  return [...found, ...list].map((k) => ({ ...k, lastRunAt: last.get(keyOf(k.keyword)) ?? null }));
 }
 
 const pathOf = (url: string) => {
@@ -181,12 +201,12 @@ export async function createGuideFromTrend(trendId: string) {
     related.push(...extra);
   }
   const tags = (run.tags ?? []) as Tag[];
-  const res = await writeGuide({ topic: run.topic, kind: run.kind, brief: run.brief, tags, questions: run.questions ?? [], related, takenSlugs: await takenSlugs(run.siteUrl) });
+  const res = await writeGuide({ topic: run.topic, kind: run.kind, brief: run.brief, tags, questions: run.questions ?? [], related, takenSlugs: await takenSlugs(run.siteUrl), site: await siteAbout(run.siteUrl) });
   const src = Object.entries((run.sources ?? {}) as Record<string, { ok: boolean; count: number }>).filter(([, s]) => s.ok).map(([k, s]) => `${k} (${s.count} texts)`);
   const evidence = [
     `People look for this: ${src.join(', ') || 'no source gave data'}.`,
     `No page of the site matched the trending tags, so a new page was written.`,
-    ...(stoodIn ? [`Few pages matched the tags, so it also links to ${stoodIn} of the site's most viewed sector, project or developer pages.`] : []),
+    ...(stoodIn ? [`Few pages matched the tags, so it also links to ${stoodIn} of the site's most viewed pages.`] : []),
     ...(tags.length ? [`Trending: ${tags.slice(0, 6).map((t) => t.label).join(', ')}.`] : []),
     ...(res.dropped.length ? [`${res.dropped.length} sentence${res.dropped.length === 1 ? ' was' : 's were'} left out by the safety checks (prices, RERA, figures, praise, offers).`] : []),
   ];

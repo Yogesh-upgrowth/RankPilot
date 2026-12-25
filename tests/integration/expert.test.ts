@@ -27,9 +27,13 @@ import { extractPage } from '../../src/modules/scraper/extractors';
 import { GoogleSearchConsoleClient, gscRuntime, type QueryBody, type UrlInspection } from '../../src/modules/search-console/client/googleClient';
 import { freeKeywordDeps } from '../../src/modules/seo-research/providers/freeKeywords';
 import { enqueueSchedules } from '../../src/modules/system/services/schedules';
-import { runScheduled, saveSchedule, topicsToWrite } from '../../src/modules/trends/scheduled';
+import { siteAbout } from '../../src/modules/trends/about';
+import { pickKeywords, topicsToWrite } from '../../src/modules/trends/autorun';
+import { buildGuidePrompt, disclosure } from '../../src/modules/trends/guides';
+import { runScheduled, saveSchedule } from '../../src/modules/trends/scheduled';
 import { inventoryDeps } from '../../src/modules/url-inventory/services/inventoryService';
-import { siteInventoryDeps } from '../../src/modules/url-inventory/services/siteInventoryService';
+import { InventoryPage } from '../../src/modules/url-inventory/models';
+import { refreshInventory, siteInventoryDeps } from '../../src/modules/url-inventory/services/siteInventoryService';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 import { Job } from '../../src/shared/jobs/queue';
 import { FakeGitHub } from '../fake-github';
@@ -73,6 +77,7 @@ class FakeGoogle extends GoogleSearchConsoleClient {
   override async accessToken() { return 'at'; }
   override async listSitemaps() { return [at('/sitemap.xml')]; }
   override async inspectUrl(_t: string, _s: string, url: string): Promise<UrlInspection> {
+    asked.push(url);
     const g = site[new URL(url).pathname]?.google ?? 'Submitted and indexed';
     return { verdict: g.startsWith('Submitted') ? 'PASS' : 'NEUTRAL', coverageState: g, indexingState: null, robotsTxtState: null, pageFetchState: 'SUCCESSFUL', googleCanonical: null, userCanonical: null, lastCrawlTime: null } as UrlInspection;
   }
@@ -85,6 +90,7 @@ class FakeGoogle extends GoogleSearchConsoleClient {
     return [...new Set(QUERIES.map((x) => x[1]))].map((p) => { const own = QUERIES.filter((x) => x[1] === p); return r([at(p)], own.reduce((t, x) => t + x[2], 0), own.reduce((t, x) => t + x[3], 0), own[0]![4]); });
   }
 }
+const asked: string[] = [];
 const google = new FakeGoogle();
 const searches: { keyword: string; country: string }[] = [];
 const rival = (name: string) => html(`${name} lamps compared`, `${filler(60, name)}<h2>Which lamp lasts longest?</h2><p>Ours.</p><h2>How bright should a lamp be?</h2><p>Bright.</p><h2>Is wood safe near a bulb?</h2><p>Yes.</p><h2>Care and cleaning</h2>${filler(5, 'care')}<table><tr><th>Lamp</th><th>Watt</th></tr><tr><td>A</td><td>5</td></tr><tr><td>B</td><td>7</td></tr><tr><td>C</td><td>9</td></tr></table>`);
@@ -165,11 +171,11 @@ describe('the expert, on any website', () => {
   });
 
   it('goes on where it stopped when the time is up, and does not ask Google for the same results twice', async () => {
-    const asked = searches.length;
+    const before = searches.length;
     const first = await runStudy(PROPERTY, Date.now() + 45_000);
     expect(first.done).toBe(false);
     expect((await runStudy(PROPERTY, soon())).done).toBe(true);
-    expect(searches.length).toBe(asked);
+    expect(searches.length).toBe(before);
   });
 
   it('starts the work: the pages with the most to gain, each with its own needs, and links to the overlooked ones at once', async () => {
@@ -227,6 +233,13 @@ describe('the expert, on any website', () => {
     google.down = false;
     await runStudy(PROPERTY, soon());
     expect((await topicsToWrite(PROPERTY, 3)).map((t) => t.keyword)).toEqual(['lamp repair near me']);
+    // what is written about, and for whom, comes from this site and not from the one RankPilot was first made for
+    expect(await pickKeywords(PROPERTY, 3)).toEqual(['lamp repair near me']);
+    const about = await siteAbout(PROPERTY);
+    expect(about).toMatchObject({ name: 'Acme', property: false });
+    expect(['brass lamp repair', 'flats in gurgaon', 'lamp price list'].map(about.fits)).toEqual([true, false, false]);
+    expect(buildGuidePrompt({ topic: 'lamp repair', kind: 'other', brief: '', tags: [], questions: [], related: [], takenSlugs: [], site: about } as never)).toMatch(/Acme: Acme lamps/);
+    expect(disclosure(about.name)).toMatch(/approved by the Acme team/);
   });
 
   it('learns: a kind of change that did harm here is not made again', async () => {
@@ -246,6 +259,14 @@ describe('the expert, on any website', () => {
     expect([...(await restingPages(PROPERTY)).keys()]).toEqual(['/homes/wall-lamp']);
     await runStudy(PROPERTY, soon());
     expect(await verdictOf('/homes/wall-lamp')).toMatchObject({ verdict: 'working', who: 'you', why: expect.stringMatching(/waited in pull request #102/) });
+  });
+
+  it('a page that was just changed is looked up in Google again before all others', async () => {
+    await InventoryPage.updateMany({ siteUrl: PROPERTY }, { $set: { inspectedAt: new Date() } });
+    await InventoryPage.updateOne({ siteUrl: PROPERTY, url: at('/shops/york') }, { $set: { inspectedAt: null } });
+    asked.length = 0;
+    await refreshInventory(PROPERTY, soon());
+    expect(asked).toEqual([at('/shops/york')]);
   });
 
   it('works without Search Console and with a firewall in the way, and says what is missing', async () => {

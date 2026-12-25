@@ -19,6 +19,7 @@ import { linkGap, referringDomains } from '../backlinks/services/core';
 import { publishHandoff } from '../github/services/publishService';
 import { createHandoff, decideMany, getHandoff } from '../handoff/services/handoffService';
 import type { HandoffPack } from '../handoff/types';
+import { ExpertStudy } from '../expert/models';
 import { followHooks } from '../results/services/follow';
 import { PageDraftDoc } from '../page-draft-generator/models';
 import { AI_MAX_PAGES } from '../page-draft-generator/services/draftService';
@@ -368,6 +369,8 @@ export async function runCompetitors(id: string) {
     .sort((a, b) => (b.s?.impressions ?? 0) - (a.s?.impressions ?? 0))
     .slice(0, campaignDeps.maxSearches);
   const serp = campaignDeps.serp(ours);
+  const study = (await ExpertStudy.findOne({ siteUrl: c.siteUrl }, { 'data.profile.country': 1 }).lean()) as LeanDoc | null;
+  const country = String(study?.data?.profile?.country ?? config.competitors.market.country);
   const searches: Search[] = [];
   if (!serp) notes.push(`The top 10 could not be checked: ${competitorSerpStatus().reason ?? 'no Google results service is set up.'}`);
   for (const p of pages) {
@@ -379,7 +382,7 @@ export async function runCompetitors(id: string) {
       continue;
     }
     try {
-      const r = await serp.getSearchResults({ keyword: q.query, target: { country: 'IN', language: 'en' }, depth: 10 });
+      const r = await serp.getSearchResults({ keyword: q.query, target: { country, language: 'en' }, depth: 10 });
       base.engine = r.searchEngine;
       base.results = r.results.filter((x) => x.type !== 'other').slice(0, 10).map((x) => ({ position: x.position, title: x.title, url: x.url, domain: x.domain.replace(/^www\./, '') }));
       if (base.ourPosition === null) {

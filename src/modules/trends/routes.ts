@@ -7,7 +7,7 @@ import { ownsInstallation, requireUser } from '../github/controllers';
 import { assertRepo } from '../github/services/repoService';
 import { COOLDOWN_DAYS, MAX_PER_RUN, getGuide, keywordStatus, listGuides, publishNewGuides, runAuto } from './autorun';
 import { discoverTopics } from './discover';
-import { getState, pickFromUploads, runScheduled, saveSchedule, setEnabled } from './scheduled';
+import { getState, plannedTopics, runScheduled, saveSchedule, setEnabled } from './scheduled';
 import { createTrendCampaign, getTrend, listTrends, runTrend } from './service';
 
 /** Mounted at /api/v1/trends: what is trending for a topic (Google top 10, Reddit, Quora), the pages it points at, and a campaign from it. */
@@ -64,14 +64,14 @@ const scheduleBody = z.object({
   everyHours: z.number().int().min(1).max(24).optional(),
   enabled: z.boolean().optional(),
 });
-/** The automatic schedule: keywords from the uploaded Keyword Planner export, a run every few hours, a pull request each. */
+/** The automatic schedule: a run every few hours works on what the study of the site puts first, in one open pull request. */
 /** The settings, the last result, and (when a site is known) the keywords the next run would take from the upload. */
 trendsRouter.get(
   '/schedule',
   asyncHandler(async (req, res) => {
     const state = await getState();
     const siteUrl = (req.query.siteUrl as string | undefined) || state.schedule?.siteUrl;
-    const next = siteUrl ? await pickFromUploads(siteUrl, state.schedule?.count ?? 3).catch(() => []) : [];
+    const next = siteUrl ? await plannedTopics(siteUrl, state.schedule?.count ?? 3).catch(() => []) : [];
     res.json({ ...state, next });
   }),
 );
