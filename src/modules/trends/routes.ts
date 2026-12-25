@@ -62,7 +62,6 @@ const scheduleBody = z.object({
   base: z.string().min(1).max(100).optional(),
   count: z.number().int().min(1).max(4).optional(),
   everyHours: z.number().int().min(1).max(24).optional(),
-  maxOpenPrs: z.number().int().min(1).max(50).optional(),
   enabled: z.boolean().optional(),
 });
 /** The automatic schedule: keywords from the uploaded Keyword Planner export, a run every few hours, a pull request each. */

@@ -27,7 +27,7 @@ export interface PrState {
   files: string[];
 }
 
-const repoApi = async (installationId: number, repo: string) => {
+export const repoApi = async (installationId: number, repo: string) => {
   assertRepo(repo);
   const token = await installationToken(installationId);
   return <T = any>(method: string, path: string, body?: unknown) => ghRequest<T>(token, method, `/repos/${repo}${path}`, body);

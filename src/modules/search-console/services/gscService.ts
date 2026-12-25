@@ -202,6 +202,12 @@ export async function pagesInRange(siteUrl: string, startDate: string, endDate: 
   return rows.filter((r) => r.keys[0]).map((r) => ({ url: r.keys[0]!, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 
+/** Clicks and impressions per day, country or page, optionally only from Google's AI answers. */
+export async function totalsBy(siteUrl: string, dimension: 'date' | 'country' | 'page', startDate: string, endDate: string, scope?: 'generativeAi'): Promise<{ key: string; clicks: number; impressions: number }[]> {
+  const rows = await gscRuntime.client.query(await accessToken(), siteUrl, { startDate, endDate, dimensions: [dimension], rowLimit: 25000, ...(scope ? { scope } : {}) });
+  return rows.filter((r) => r.keys[0]).map((r) => ({ key: r.keys[0]!, clicks: r.clicks, impressions: r.impressions }));
+}
+
 /** A short-lived access token for other modules that call read-only Search Console endpoints (URL Inspection, sitemaps). */
 export async function getAccessToken(): Promise<string> {
   return accessToken();

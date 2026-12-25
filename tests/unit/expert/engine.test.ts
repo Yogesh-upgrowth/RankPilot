@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import { answeredWords, ctrCurve, isBrand, missingTopics, pageDemand, splits, topicKey } from '../../../src/modules/expert/engine/demand';
+import { factsOf, twins } from '../../../src/modules/expert/engine/facts';
+import { rankingUpdates, readHealth, type Day } from '../../../src/modules/expert/engine/health';
+import { inOrder, judge, type PageInput } from '../../../src/modules/expert/engine/judge';
+import { focusRecommendations } from '../../../src/modules/autopilot/services/trendRecs';
+import { identityProblem } from '../../../src/modules/verification/identity';
+
+const usual = ctrCurve([]);
+const q = (query: string, impressions: number, clicks: number, position: number) => ({ query, impressions, clicks, position });
+const row = (query: string, page: string, impressions: number, clicks: number, position: number) => ({ ...q(query, impressions, clicks, position), page });
+const page = (over: Partial<PageInput> = {}, queries: ReturnType<typeof q>[] = []): PageInput => {
+  const impressions = queries.reduce((t, x) => t + x.impressions, 0);
+  const position = impressions ? queries.reduce((t, x) => t + x.position * x.impressions, 0) / impressions : null;
+  return {
+    url: 'https://shop.test/bikes/heron', type: '/bikes/*', name: 'Heron gravel bike', inSitemap: true, gone: false,
+    clicks: queries.reduce((t, x) => t + x.clicks, 0), impressions, position, days: 90,
+    demand: pageDemand(queries, usual, 'shop.test', 90), usualCtr: usual(position ?? 50),
+    google: { asked: true, indexed: true, state: 'Submitted and indexed', fetch: 'SUCCESSFUL', canonical: null, lastVisit: null },
+    read: null, work: null, split: null, wanted: [], missing: [], typeClicks: 4, ...over,
+  };
+};
+const read = (over: object = {}) => ({ at: '2026-12-01', status: 200, finalUrl: 'https://shop.test/bikes/heron', title: 'Heron', h1: 'Heron', words: 600, tables: 0, questions: 2, noindex: false, canonical: null, twin: null, linksIn: 9, answerGaps: [], ...over });
+
+describe('one verdict for every page, with a reason and a next step', () => {
+  const cases: [string, PageInput, string, string, RegExp][] = [
+    ['waits in a pull request', page({ work: { status: 'in_pr', pr: 7, since: new Date('2026-12-01'), until: null } }), 'working', 'you', /waited in pull request #7 since 2026-12-01/],
+    ['is being measured', page({ work: { status: 'live', pr: 7, since: new Date('2026-12-01'), until: new Date('2026-12-29') } }), 'working', 'nobody', /would hide what the change did/],
+    ['answers with an error', page({ read: read({ status: 404 }) }), 'fix', 'developer', /error \(404\)/],
+    ['is listed but moved', page({ read: read({ finalUrl: 'https://shop.test/bikes' }) }), 'fix', 'developer', /sends visitors to/],
+    ['asks to be shown and hidden at once', page({ read: read({ noindex: true }) }), 'fix', 'developer', /noindex/],
+    ['is hidden on purpose', page({ inSitemap: false, read: read({ noindex: true }) }), 'off', 'nobody', /on purpose/],
+    ['is a copy for Google', page({ google: { asked: true, indexed: false, state: 'Duplicate, Google chose different canonical than user', fetch: null, canonical: 'https://shop.test/bikes/egret', lastVisit: null } }), 'merge', 'rankpilot', /copy of https:\/\/shop\.test\/bikes\/egret/],
+    ['competes with a stronger page', page({ split: { query: 'gravel bike', main: 'https://shop.test/bikes', others: ['https://shop.test/bikes/heron'], impressions: 400 } }, [q('gravel bike', 150, 1, 14)]), 'merge', 'rankpilot', /competes with https:\/\/shop\.test\/bikes/],
+    ['was read and refused', page({ google: { asked: true, indexed: false, state: 'Crawled - currently not indexed', fetch: null, canonical: null, lastVisit: null }, read: read({ words: 90, linksIn: 1 }) }), 'not_in_google', 'rankpilot', /decided not to keep it.*only 90 words.*only 1 page of the site links to it/],
+    ['was not asked about yet', page({ google: { asked: false, indexed: null, state: null, fetch: null, canonical: null, lastVisit: null } }), 'unseen', 'rankpilot', /has not been asked/],
+    ['is answered by Google itself', page({}, [q('tyre size chart', 5000, 3, 3)]), 'answered', 'rankpilot', /answers most of these searches/],
+    ['wins', page({}, [q('heron gravel bike', 1000, 200, 1.4)]), 'winning', 'nobody', /gets the clicks it should/],
+    ['is seen but not clicked', page({}, [q('gravel bike for commuting', 2000, 40, 5)]), 'click', 'rankpilot', /do not click/],
+    ['is close', page({ missing: ['a table of sizes (3 of 3 pages above have it)'] }, [q('gravel bike', 900, 25, 8)]), 'improve', 'rankpilot', /Close to the clicks.*“gravel bike”/],
+    ['is far down', page({}, [q('gravel bike', 300, 0, 34)]), 'grow', 'rankpilot', /far down/],
+    ['could be found', page({ wanted: ['heron bike review'] }), 'grow', 'rankpilot', /people do search for it: “heron bike review”/],
+    ['has no searches', page(), 'quiet', 'nobody', /no searches for its subject/],
+  ];
+  it.each(cases)('a page that %s', (_what, input, verdict, who, why) => {
+    const j = judge(input);
+    expect(j).toMatchObject({ verdict, who });
+    expect(j.why).toMatch(why);
+    expect(j.next.length).toBeGreaterThan(10);
+    expect(`${j.why} ${j.next}`).not.toMatch(/undefined|NaN|null/);
+  });
+
+  it('tells the writer the search, the missing parts and the questions of that very page', () => {
+    const j = judge(cases[13]![1]);
+    expect(j.focus).toMatchObject({ query: 'gravel bike', add: ['a table of sizes (3 of 3 pages above have it)'], linkTo: null });
+    expect(j.next).toContain('a table of sizes');
+    expect(judge(cases[7]![1]).focus).toMatchObject({ query: null, linkTo: 'https://shop.test/bikes' });
+  });
+
+  it('puts the pages with the most clicks to gain first', () => {
+    const near = judge(cases[13]![1]);
+    const far = judge(cases[14]![1]);
+    expect(near.gain).toBeGreaterThan(far.gain);
+    expect(far.gain).toBeGreaterThan(0);
+    expect(inOrder([{ url: 'b', impressions: 1, gain: 1 }, { url: 'a', impressions: 1, gain: 1 }, { url: 'c', impressions: 9, gain: 5 }]).map((p) => p.url)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('what people search', () => {
+  it('learns how many clicks a position brings here, once there is enough to learn from', () => {
+    expect(usual(1)).toBeCloseTo(0.28);
+    const here = ctrCurve([q('x', 50_000, 500, 1)]);
+    expect(here(1)).toBeLessThan(0.02);
+    expect(here(2)).toBeLessThanOrEqual(here(1));
+    expect(usual(4.5)).toBeGreaterThan(usual(5));
+  });
+  it('knows searches Google answers itself, by their words', () => {
+    const rows = [q('pin code of heronville', 900, 0, 4), q('heronville pin code', 800, 1, 5), q('heron bike shop', 500, 60, 2)];
+    expect(answeredWords(rows)[0]).toMatchObject({ word: 'pin code', impressions: 1700, clicks: 1 });
+    expect(pageDemand(rows.slice(0, 2), usual, 'x.test', 90)).toMatchObject({ main: null, answeredShare: 1, gain: 0 });
+  });
+  it('finds pages that compete, and topics without a page', () => {
+    const rows = [row('brake pads', '/a', 200, 3, 9), row('brake pads', '/b', 180, 1, 11), row('e-bike hire leeds', '/a', 120, 0, 41), row('hire e bike leeds', '/a', 60, 0, 44), row('acmebikes login', '/c', 300, 100, 30)];
+    expect(splits(rows, 'x.test')).toEqual([{ query: 'brake pads', main: '/a', others: ['/b'], impressions: 380 }]);
+    expect(missingTopics(rows, () => 'brake pads', 'acmebikes.test')).toEqual([expect.objectContaining({ topic: 'e-bike hire leeds', impressions: 180, searches: ['e-bike hire leeds', 'hire e bike leeds'] })]);
+    expect(topicKey('flats in sector 65')).toBe(topicKey('Sector 65 flat'));
+  });
+  it('a common word as a name is no brand search', () => {
+    expect(isBrand('homzrealtor sector 65', 'www.homzrealtor.com')).toBe(true);
+    expect(isBrand('road bikes', 'bikes.test')).toBe(false);
+    expect(isBrand('bikes uk', 'bikes.test')).toBe(true);
+  });
+});
+
+describe('the site as a whole', () => {
+  const days = (values: number[]): Day[] => values.map((impressions, i) => ({ date: new Date(Date.UTC(2026, 10, 1) + i * 86_400_000).toISOString().slice(0, 10), clicks: 0, impressions }));
+  const feed = [
+    { service_name: 'Ranking', external_desc: 'January 2027 core update', begin: '2026-12-16T18:00:00+00:00', updates: [{ text: 'Preannounced the January 2027 core update, which focuses on content.' }] },
+    { service_name: 'Ranking', external_desc: 'December 2026 core update', begin: '2026-11-24T15:02:00+00:00', end: '2026-12-18T10:10:00+00:00', updates: [{ text: 'The rollout was complete.' }, { text: 'Released the December 2026 core update on December 2, 2026. This applies to all.' }, { text: 'Preannounced the December 2026 core update.' }] },
+    { service_name: 'Crawling', external_desc: 'x', updates: [] },
+  ];
+  it('sees a collapse, its first day, and the Google update around it; an announced update is not a released one', () => {
+    const updates = rankingUpdates(feed);
+    expect(updates).toMatchObject([{ name: 'January 2027 core update', from: null }, { name: 'December 2026 core update', from: '2026-12-02T00:00:00.000Z' }]);
+    const h = readHealth(days([...Array(43).fill(4000), 90, 60, 40, 39, 41, 39, 38, 40]), updates);
+    expect(h).toMatchObject({ state: 'collapsed', since: '2026-12-14', before: 4000, now: 39, updates: [{ name: 'December 2026 core update' }], announced: [{ name: 'January 2027 core update' }] });
+  });
+  it('a weekend, a slow day or a new site is no collapse', () => {
+    expect(readHealth(days(Array.from({ length: 60 }, (_, i) => (i % 7 > 4 ? 700 : 1000)))).state).toBe('ok');
+    expect(readHealth(days([...Array(50).fill(1000), 100, 1000, 1000])).state).toBe('ok');
+    expect(readHealth(days(Array(12).fill(1000))).state).toBe('unknown');
+    expect(readHealth(days(Array.from({ length: 60 }, (_, i) => i * 10))).state).toBe('ok');
+  });
+});
+
+describe('reading a page', () => {
+  const html = (body: string, head = '') => `<html><head><title>Heron gravel bike | Shop</title>${head}</head><body><nav><a href="/bikes">Bikes</a></nav><main><h1>Heron gravel bike</h1>${body}</main><footer>Terms</footer></body></html>`;
+  const long = (extra: string) => `<p>The Heron gravel bike is a light bike for rough roads, made of steel, with room for wide tyres and bags. ${extra}</p><h2>Which size fits me?</h2>${'<p>Every frame is measured by hand before it leaves the workshop in Leeds, and comes with a note about its geometry and paint.</p>'.repeat(4)}`;
+  it('takes the title, the words, the links and what an answer engine misses', () => {
+    const f = factsOf(html(long('')), 'https://www.shop.test/bikes/heron');
+    expect(f).toMatchObject({ title: 'Heron gravel bike | Shop', h1: 'Heron gravel bike', noindex: false, questions: 1, answerGaps: [] });
+    expect(f.links).toHaveLength(1);
+    expect(factsOf('<html><body><div id="root"></div></body></html>', 'https://shop.test/').answerGaps[0]).toMatch(/without JavaScript/);
+    expect(factsOf(html(long(''), '<meta name="robots" content="noindex,follow">'), 'https://shop.test/').noindex).toBe(true);
+    expect(factsOf(html(long('')), 'https://shop.test/', 'noindex').noindex).toBe(true);
+  });
+  it('finds pages that say almost the same', () => {
+    const many = '<p>'.concat(Array.from({ length: 300 }, (_, i) => `word${i % 97} sentence${i}`).join(' '), '</p>');
+    const sim = (extra: string) => factsOf(html(many + extra), 'https://shop.test/x').sim;
+    const t = twins([{ url: 'a', sim: sim('<p>Leeds</p>') }, { url: 'b', sim: sim('<p>York</p>') }, { url: 'c', sim: factsOf(html(long('A page of its own.')), 'https://shop.test/x').sim }, { url: 'd', sim: null }]);
+    expect([...t]).toEqual([['b', 'a']]);
+  });
+});
+
+describe('wording that fits its own page only', () => {
+  const tower = { url: 'https://x.test/commercial/infinity-tower-sector-28', title: 'Infinity Tower', h1: 'Infinity Tower, Sector 28', text: 'Commercial offices in Infinity Tower, Sector 28, pin code 122002.' };
+  it.each([
+    ['Infinity Tower, Sector 76 offices', /names another place or number/],
+    ['Infinity Tower residential project in Sector 28', /wrong kind/],
+    ['Offices for rent in Gurgaon at low rents', /does not name the page/],
+    ['Infinity Tower, Sector 28: offices and', /cut off/],
+  ])('refuses “%s”', (title, why) => expect(identityProblem(title, tower, true)!.title).toMatch(why));
+  it('accepts a title about the page, and any wording that names nothing wrong', () => {
+    expect(identityProblem('Infinity Tower, Sector 28: commercial offices', tower, true)).toBeNull();
+    expect(identityProblem('Offices with parking, near the metro.', tower, false)).toBeNull();
+    expect(identityProblem('Flats for sale and rent in Sector 5', { url: 'https://x.test/sector-5', title: null, h1: null, text: '' }, true)).toBeNull();
+  });
+});
+
+describe('what the writer is asked for', () => {
+  it('is different for every page: its own name first, then its own search', () => {
+    const focus = ['heron', 'egret'].map((n) => ({ url: `https://shop.test/${n}`, name: `${n} bike`, why: 'Close to the clicks.', query: `${n} gravel bike`, searches: [], questions: [`what is the ${n} for`], add: ['a table of sizes (3 of 3 pages above have it)'] }));
+    const recs = focusRecommendations([], focus.map((f) => f.url), focus);
+    const titles = recs.filter((r) => r.affectedComponent === '<title>');
+    expect(titles.map((r) => r.recommendedAction)).toEqual([expect.stringContaining('(heron bike) and then uses the words of "heron gravel bike"'), expect.stringContaining('(egret bike)')]);
+    expect(recs.filter((r) => r.category === 'content_addition').map((r) => r.guidance.requiredPoints)).toEqual([['a table of sizes (3 of 3 pages above have it)', 'Answer: what is the heron for'], ['a table of sizes (3 of 3 pages above have it)', 'Answer: what is the egret for']]);
+    expect(new Set(recs.map((r) => r.id)).size).toBe(6);
+  });
+});

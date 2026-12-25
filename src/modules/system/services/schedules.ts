@@ -6,7 +6,9 @@ import '../../url-inventory/services/siteInventoryService';
 import '../../opportunities/services/opportunityService';
 import '../../results/services/follow';
 import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
-import { enqueueScheduledRun } from '../../trends/scheduled';
+import { enqueueScheduledRun, getState } from '../../trends/scheduled';
+import { ExpertStudy } from '../../expert/models';
+import { attach } from '../../expert/services/study';
 
 /**
  * What runs on a schedule, as jobs in the durable queue (src/shared/jobs/queue.ts). Each is added once per period,
@@ -19,7 +21,8 @@ import { enqueueScheduledRun } from '../../trends/scheduled';
  *   approvals.expire        daily: approvals left undecided for 21 days expire
  *   backlinks.bing          weekly, per loop, when BING_WEBMASTER_API_KEY is set: who links to us, from Bing
  *   backlinks.verify        daily: re-check the linking pages we know of
- *   trends.auto             every few hours (4 by default), when switched on: keywords from the uploaded Keyword Planner export -> campaign or new guide -> pull request
+ *   expert.study            daily, per site: every page judged, competitors, AI search, what to do next (src/modules/expert)
+ *   trends.auto             every few hours (4 by default), when switched on: the pages the study puts first, and the topics it has no page for -> pull request
  */
 
 const DAY = 86_400_000;
@@ -39,6 +42,11 @@ export async function enqueueSchedules(now = Date.now()): Promise<number> {
     // weekly, half a day after the inventory's daily turn, so the work items read a fresh inventory
     count(await enqueuePeriodic('opportunities.refresh', { siteUrl: l.siteUrl }, { scope: l.siteUrl, everyMs: 7 * DAY, now, offsetMs: DAY / 2 }));
   }
+  // every site someone attached (a loop or the automatic schedule) is studied from then on
+  const auto = (await getState()).schedule;
+  for (const siteUrl of new Set([...loops.map((l) => l.siteUrl), ...(auto?.enabled ? [auto.siteUrl] : [])])) await attach(siteUrl);
+  const studies = (await ExpertStudy.find({ enabled: true }, { siteUrl: 1 }).lean()) as unknown as { siteUrl: string }[];
+  for (const x of studies) count(await enqueuePeriodic('expert.study', { siteUrl: x.siteUrl }, { scope: x.siteUrl, everyMs: DAY, now }));
   n += await enqueueBacklinkJobs(now);
   n += await enqueueScheduledRun(enqueuePeriodic, now);
   return n;

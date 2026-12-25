@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { AppError, NotFoundError } from '../../../shared/errors';
 import { getHandoff } from '../../handoff/services/handoffService';
 import type { HandoffChange, HandoffPack, HandoffPage } from '../../handoff/types';
@@ -183,8 +184,10 @@ async function build(job: Job, open: PrState | null): Promise<Built> {
   });
 
   const files = plan?.files ?? [];
-  const waiting = new Set(existing.rows.map((r) => r.path as string));
-  const total = new Set([...waiting, ...rows.map((r) => r.path)]).size;
+  // a page that only gets a link to another page takes a second to read, so it does not count towards the limit
+  const toRead = (list: { path: string; source?: { kind?: string } }[]) => list.filter((r) => r.source?.kind !== 'links').map((r) => r.path);
+  const waiting = new Set(toRead(existing.rows as unknown as { path: string }[]));
+  const total = new Set([...waiting, ...toRead(rows)]).size;
   let reason: string | null = null;
   if (!plan) reason = left.length === 1 ? left[0]!.reason : `Every one of these ${left.length} pages is left alone for now. ${left[0]!.reason}`;
   else if (!plan.anyMatch) reason = `No page in ${job.repo} matches these URLs, so this does not look like the repository for ${job.host}. Choose that site's repository above (and add it on GitHub if it is not listed).`;
@@ -249,7 +252,7 @@ async function publishInto(job: Job, lane: LaneRef, found: PrState | null): Prom
   if (open?.mergeable === false && (await repairConflict(lane, open)).status === 'repaired') open = await getPullRequest(lane.installationId, lane.repo, open.number);
   const b = await build(job, open);
   if (b.out.reason) {
-    if (open && b.out.reason === fullText(open, new Set(b.existing.rows.map((r) => r.path)).size)) throw new AppError(409, 'PR_FULL', b.out.reason);
+    if (open && b.out.reason === fullText(open, new Set(b.existing.rows.filter((r) => r.source?.kind !== 'links').map((r) => r.path)).size)) throw new AppError(409, 'PR_FULL', b.out.reason);
     return b.out;
   }
   const pr = await pushToLane(lane, open, await copyOf(job, b, false));
@@ -263,7 +266,25 @@ async function publishInto(job: Job, lane: LaneRef, found: PrState | null): Prom
  * neither way is listed with the reason. When nothing can be applied, nothing is written. The base branch is never written.
  */
 export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOutcome> {
-  const usable = await usableChanges(i);
+  return publishChanges(i, await usableChanges(i));
+}
+
+/**
+ * Adds links from pages of the site to other pages of it, to the same pull request. `text` is what the reader sees. The
+ * links join the list of related pages after the text; no sentence of the page is touched.
+ */
+export async function publishLinks(i: { userId: string; installationId: number; repo: string; base?: string; dryRun?: boolean; links: { from: string; to: string; text: string }[] }): Promise<HandoffOutcome> {
+  const by = new Map<string, HandoffChange[]>();
+  for (const l of i.links) {
+    const change = { changeId: `LNK-${createHash('sha1').update(`${l.from}\n${l.to}`).digest('hex').slice(0, 10)}`, type: 'insert_link', before: null, after: `[${l.text.replace(/[[\]]/g, '').slice(0, 110)}](${l.to})` };
+    by.set(l.from, [...(by.get(l.from) ?? []), change as unknown as HandoffChange]);
+  }
+  if (!by.size) throw new AppError(409, 'NOTHING_TO_PUBLISH', 'There is no link to add.');
+  const usable = [...by].map(([pageUrl, changes]) => ({ page: { pageUrl, changes } as unknown as HandoffPage, changes }));
+  return publishChanges({ userId: i.userId, installationId: i.installationId, repo: i.repo, base: i.base, dryRun: i.dryRun ?? false, handoffId: 'links', source: { kind: 'links', id: null }, readBy: null }, usable);
+}
+
+async function publishChanges(i: HandoffPublishInput, usable: Usable[]): Promise<HandoffOutcome> {
   const repo = await grantedRepo(i.installationId, i.repo);
   const first = usable[0]!.page.pageUrl;
   const job: Job = { i, usable, repo: repo.fullName, base: i.base ?? repo.defaultBranch, host: hostKey(first), siteUrl: await propertyFor(first) };

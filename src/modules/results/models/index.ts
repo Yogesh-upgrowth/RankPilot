@@ -32,7 +32,7 @@ const changeSchema = new Schema(
     pageUrl: { type: String, required: true },
     /** lower-case path without a trailing slash (the key of the page's file) */
     path: { type: String, required: true },
-    /** { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub', id } */
+    /** { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub' | 'links', id } */
     source: { type: Schema.Types.Mixed, default: { kind: 'handoff', id: null } },
     handoffId: { type: String, default: null },
     /** [{ changeId, type, before, after }] */

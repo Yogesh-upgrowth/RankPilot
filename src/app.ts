@@ -29,6 +29,7 @@ import { qualityRouter } from './modules/content-intel/routes';
 import { campaignsRouter } from './modules/campaigns/routes';
 import { serpSnapshotsRouter } from './modules/serp-snapshots/routes';
 import { trendsRouter } from './modules/trends/routes';
+import { expertRouter } from './modules/expert/routes';
 import { checksRouter } from './modules/verification/routes';
 import { openApiSpec } from './modules/scraper/routes/openapi';
 import { logger } from './shared/logger';
@@ -109,6 +110,7 @@ export function createApp() {
   app.use('/api/v1/campaigns', campaignsRouter);
   app.use('/api/v1/serp-snapshots', serpSnapshotsRouter);
   app.use('/api/v1/trends', trendsRouter);
+  app.use('/api/v1/expert', expertRouter);
   // Agent 1 UI: static, dependency-free files (the default helmet CSP applies: no inline scripts or styles).
   app.use('/audit', express.static(path.resolve(__dirname, '../public/seo-audit'), { index: 'index.html', maxAge: 0 }));
   // One-page flow: enter a URL, watch Agent 1 then Agent 2, read the recommendations.

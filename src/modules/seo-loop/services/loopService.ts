@@ -1,3 +1,4 @@
+import { picks } from '../../expert/services/act';
 import { AppError, NotFoundError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
 import { hasTime, runInBackground, sleep, workDeadline } from '../../../shared/runtime/background';
@@ -296,7 +297,9 @@ async function stageAutopilot(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const a = loop.autopilot ?? {};
   if (!cycle.runId) {
     const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id))), ...[...(await restingPages(loop.siteUrl)).values()].map((r) => r.pageUrl)])];
-    const runId = await startAutopilot({ siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
+    const next = await picks(loop.siteUrl, a.top ?? 5, excludeUrls).catch(() => null);
+    const chosen = next?.pages.length ? { urls: next.pages.map((p) => p.url), pageFocus: next.pages.map(({ verdict: _v, gain: _g, linkTo: _l, ...p }) => p) } : {};
+    const runId = await startAutopilot({ ...chosen, siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
     return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change waits, is measured or was declined` : ''}.` };
   }
   const run = await getRun(cycle.runId);

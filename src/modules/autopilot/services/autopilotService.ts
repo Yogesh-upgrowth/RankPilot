@@ -19,7 +19,7 @@ import { loadSiteAudit } from '../../seo-improvement-strategist/services/inputLo
 import { addRecommendations, createPlan, getPlanDoc, setStatus } from '../../seo-improvement-strategist/services/planService';
 import { createPlanBody, type ImprovementPlanReport, type Recommendation } from '../../seo-improvement-strategist/types';
 import { AutopilotRun, type LeanDoc } from '../models';
-import { trendRecommendations } from './trendRecs';
+import { focusRecommendations, trendRecommendations } from './trendRecs';
 import { STEP_LABELS, STEP_NAMES, type AutopilotBody, type Step, type StepName, type WeakPage } from '../types';
 
 /** Replaceable in tests. */
@@ -381,8 +381,8 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
         ids.planId = String(doc._id);
         await save();
         recs = ((doc.report as ImprovementPlanReport).recommendations ?? []) as Recommendation[];
-        if (req.trendFocus) {
-          const extra = trendRecommendations(recs, pages.map((p) => p.url), req.trendFocus);
+        if (req.pageFocus?.length || req.trendFocus) {
+          const extra = req.pageFocus?.length ? focusRecommendations(recs, pages.map((p) => p.url), req.pageFocus) : trendRecommendations(recs, pages.map((p) => p.url), req.trendFocus!);
           await addRecommendations(ids.planId, extra);
           recs = [...recs, ...extra];
         }

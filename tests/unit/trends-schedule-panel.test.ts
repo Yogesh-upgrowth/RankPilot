@@ -63,10 +63,10 @@ describe('Automatic schedule card', () => {
     const save = [...m.doc.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
     save.click();
     await m.settle();
-    expect(saved).toMatchObject({ siteUrl: 'sc-domain:homzrealtor.com', installationId: 7, repo: 'acme/homz-realtor', count: 3, everyHours: 4, maxOpenPrs: 5 });
+    expect(saved).toMatchObject({ siteUrl: 'sc-domain:homzrealtor.com', installationId: 7, repo: 'acme/homz-realtor', count: 3, everyHours: 4 });
     expect(m.calls.find((c) => c.path.endsWith('/enable'))!.body).toEqual({ enabled: true });
     const text = m.doc.body.textContent!;
-    expect(text).toContain('On: acme/homz-realtor, 3 keywords every 4 hours');
+    expect(text).toContain('On: acme/homz-realtor, every 4 hours');
     expect(text).toContain('Last run');
     expect(text).toContain('A new page was written');
   });

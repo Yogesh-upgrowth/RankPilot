@@ -39,7 +39,7 @@ export interface OpenedRow {
   pageUrl: string;
   path: string;
   /** `skip`: steps after the merge that the person switched off (sitemap, indexnow, inspect, track) */
-  source: { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub'; id: string | null; skip?: string[] };
+  source: { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub' | 'links'; id: string | null; skip?: string[] };
   handoffId: string | null;
   changes: { changeId: string; type: string; before: string | null; after: string }[];
   readBy: string | null;
@@ -136,6 +136,9 @@ export interface Resting {
   /** the pull request it was in */
   number: number;
   handoffIds: Set<string>;
+  /** since when, and until when the page is left alone (null: until the pull request is answered) */
+  since: Date;
+  until: Date | null;
 }
 
 const day = (d: unknown) => new Date(d as string).toISOString().slice(0, 10);
@@ -158,12 +161,13 @@ function restReason(r: LeanDoc): string {
 
 /**
  * Pages automatic runs leave alone, and why: a change is waiting in a pull request, went live less than 28 days ago, or a
- * person declined one less than 28 days ago. Keyed by path. A waiting change wins over an older one.
+ * person declined one less than 28 days ago. Keyed by path. A waiting change wins over an older one. A page that only got
+ * links to other pages is not left alone: nothing of its own changed.
  */
 export async function restingPages(siteOrPageUrl: string, now = Date.now()): Promise<Map<string, Resting>> {
   const since = new Date(now - REST_DAYS * DAY);
   const rows = (await SeoChange.find(
-    { host: hostKey(siteOrPageUrl), $or: [{ status: { $in: ['in_pr', 'merged'] } }, { status: { $in: ['live', 'measured', 'not_live'] }, mergedAt: { $gte: since } }, { status: { $in: ['left_out', 'closed', 'undone'] }, closedAt: { $gte: since } }] },
+    { host: hostKey(siteOrPageUrl), 'source.kind': { $ne: 'links' }, $or: [{ status: { $in: ['in_pr', 'merged'] } }, { status: { $in: ['live', 'measured', 'not_live'] }, mergedAt: { $gte: since } }, { status: { $in: ['left_out', 'closed', 'undone'] }, closedAt: { $gte: since } }] },
     { path: 1, pageUrl: 1, pr: 1, status: 1, liveAt: 1, mergedAt: 1, closedAt: 1, handoffId: 1 },
   )
     .sort({ openedAt: 1 })
@@ -174,7 +178,8 @@ export async function restingPages(siteOrPageUrl: string, now = Date.now()): Pro
     const ids = had?.handoffIds ?? new Set<string>();
     if (r.handoffId) ids.add(String(r.handoffId));
     if (had && had.status === 'in_pr' && r.status !== 'in_pr') continue;
-    out.set(r.path, { status: r.status, reason: restReason(r), pageUrl: r.pageUrl, number: r.pr.number, handoffIds: ids });
+    const from = new Date(r.status === 'in_pr' ? r.openedAt : (r.closedAt ?? r.liveAt ?? r.mergedAt));
+    out.set(r.path, { status: r.status, reason: restReason(r), pageUrl: r.pageUrl, number: r.pr.number, handoffIds: ids, since: from, until: r.status === 'in_pr' ? null : new Date(from.getTime() + REST_DAYS * DAY) });
   }
   return out;
 }
@@ -195,6 +200,6 @@ export interface Waiting {
 
 /** What waits for a person on a site right now. */
 export async function waitingFor(siteOrPageUrl: string): Promise<Waiting> {
-  const rows = (await SeoChange.find({ host: hostKey(siteOrPageUrl), status: 'in_pr' }, { path: 1, pr: 1, openedAt: 1 }).sort({ openedAt: 1 }).lean()) as LeanDoc[];
+  const rows = (await SeoChange.find({ host: hostKey(siteOrPageUrl), status: 'in_pr', 'source.kind': { $ne: 'links' } }, { path: 1, pr: 1, openedAt: 1 }).sort({ openedAt: 1 }).lean()) as LeanDoc[];
   return { pages: new Set(rows.map((r) => r.path)).size, pullRequests: [...new Set(rows.map((r) => r.pr.number as number))], since: rows[0]?.openedAt ?? null };
 }

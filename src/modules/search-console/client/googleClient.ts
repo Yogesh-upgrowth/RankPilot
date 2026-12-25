@@ -29,8 +29,10 @@ export interface GscSite {
 export interface QueryBody {
   startDate: string;
   endDate: string;
-  dimensions: Array<'page' | 'query'>;
+  dimensions: Array<'page' | 'query' | 'date' | 'country'>;
   rowLimit: number;
+  /** only what people saw in AI Overviews and AI Mode (clicks, impressions and CTR; no searches and no position) */
+  scope?: 'generativeAi';
 }
 
 /** What Google's URL Inspection API says about one URL (only the fields RankPilot reads). */

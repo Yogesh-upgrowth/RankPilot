@@ -14,7 +14,7 @@ import { hasTime } from '../../shared/runtime/background';
 import { Approval } from '../approvals/models';
 import { holdSensitiveChanges, unapprovedChanges } from '../approvals/services/approvalService';
 import { autopilotHooks, getRun, startAutopilot } from '../autopilot/services/autopilotService';
-import { autopilotBody } from '../autopilot/types';
+import { autopilotBody, type PageFocus } from '../autopilot/types';
 import { linkGap, referringDomains } from '../backlinks/services/core';
 import { publishHandoff } from '../github/services/publishService';
 import { createHandoff, decideMany, getHandoff } from '../handoff/services/handoffService';
@@ -468,7 +468,9 @@ async function startBatch(c: LeanDoc): Promise<string | null> {
   if (!left.length) return null;
   const urls = left.slice(0, batchSize(c.useAi, AI_MAX_PAGES));
   const types = onTypes(c);
-  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1, competitorBrief: (c.competitors?.brief as string | null | undefined) ?? undefined, trendFocus: (c.competitors?.trend as { focus?: unknown } | undefined)?.focus ?? undefined, leaveSensitiveAlone: true });
+  const batch = new Set(urls.map(normUrl));
+  const focused = ((c.competitors?.pages ?? []) as PageFocus[]).filter((p) => batch.has(normUrl(p.url)));
+  const body = autopilotBody.parse({ siteUrl: c.siteUrl, urls, changeTypes: types.length ? types : undefined, useAi: c.useAi, autoApprove: true, campaignId: String(c._id), days: 28, top: 10, minImpressions: 1, competitorBrief: (c.competitors?.brief as string | null | undefined) ?? undefined, trendFocus: (c.competitors?.trend as { focus?: unknown } | undefined)?.focus ?? undefined, pageFocus: focused.length ? focused : undefined, leaveSensitiveAlone: true });
   const runId = await startAutopilot(body, `campaign:${c._id}`);
   await Campaign.updateOne({ _id: c._id }, { $push: { batches: { runId, urls, status: 'running', startedAt: new Date() } } });
   return runId;
@@ -813,10 +815,10 @@ export { config };
  * Starts a campaign at step 3 with a brief that came from somewhere else (the trends feature), so no Google search is
  * needed first. The brief reaches the draft writer exactly as step 2's own brief does.
  */
-export async function seedCampaign(id: string, seed: { brief: string; notes: string[]; trend: Record<string, unknown> }) {
+export async function seedCampaign(id: string, seed: { brief: string; notes: string[]; trend: Record<string, unknown> | null; pages?: PageFocus[] }) {
   const c = await load(id);
   if (c.stage !== 'competitors' && c.stage !== 'pages') throw new AppError(409, 'CAMPAIGN_LOCKED', 'This campaign is past this step.');
-  const competitors = { at: new Date(campaignDeps.now()).toISOString(), searches: [], share: [], ideas: [], example: null, read: [], gap: null, notes: seed.notes, pagesChecked: 0, brief: seed.brief, trend: seed.trend };
+  const competitors = { at: new Date(campaignDeps.now()).toISOString(), searches: [], share: [], ideas: [], example: null, read: [], gap: null, notes: seed.notes, pagesChecked: 0, brief: seed.brief, trend: seed.trend, pages: seed.pages ?? null };
   await Campaign.updateOne({ _id: c._id }, { $set: { competitors, stage: 'fixes' } });
   return serialize(await load(id));
 }

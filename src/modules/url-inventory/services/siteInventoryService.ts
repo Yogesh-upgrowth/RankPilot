@@ -13,6 +13,7 @@ import { inProperty, normalizeUrl } from '../engine/sitemap';
 import { InventoryPage, InventorySite, type LeanDoc } from '../models';
 import type { Bucket } from '../types';
 import { collectSitemapUrls, inventoryDeps, originOf } from './inventoryService';
+import { RobotsService } from '../../scraper/services/robotsService';
 
 /**
  * The continuous URL inventory of a property. A daily job (inventory.refresh, run by the job queue):
@@ -37,7 +38,7 @@ const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
 export const siteInventoryDeps = { pauseMs: 120 };
 
 async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number; fromSitemaps: number; fromSearchConsole: number }> {
-  const token = await gsc.getAccessToken();
+  const token = await gsc.getAccessToken().catch(() => null);
   const client = gscRuntime.client;
   const seen = new Map<string, { sources: Set<string>; impressions: number; clicks: number; position: number | null }>();
   // paths the site removed on purpose are not part of its inventory (they would only spend inspection quota)
@@ -60,11 +61,13 @@ async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number
   else notes.push('No Search Console snapshot is stored yet; pages are collected from the sitemaps only.');
   const roots = new Set<string>();
   try {
-    for (const s of await client.listSitemaps(token, siteUrl)) roots.add(s);
+    if (token) for (const s of await client.listSitemaps(token, siteUrl)) roots.add(s);
+    else notes.push('Search Console is not connected; pages are collected from the sitemaps only.');
   } catch (e) {
     notes.push(`Search Console sitemap list not read: ${e instanceof Error ? e.message : 'failed'}`);
   }
   const origin = originOf(siteUrl);
+  if (origin && roots.size === 0) for (const s of (await new RobotsService().get(origin)).sitemaps) roots.add(s);
   if (origin && roots.size === 0) roots.add(`${origin}/sitemap.xml`);
   let fromSitemaps = 0;
   for (const u of await collectSitemapUrls([...roots], notes, MAX_SITEMAPS)) {
@@ -156,12 +159,12 @@ export async function refreshInventory(siteUrl: string, deadline: number): Promi
   const quotaHitToday = site.quotaHitAt && today(new Date(site.quotaHitAt).getTime()) === day;
   const transitions: { at: Date; url: string; from: Bucket; to: Bucket }[] = [];
   if (!quotaHitToday && used < budget && hasTime(deadline, 20_000)) {
-    const token = await gsc.getAccessToken();
-    const list = await nextToInspect(siteUrl, Math.min(budget - used, 400));
+    const token = await gsc.getAccessToken().catch(() => null);
+    const list = token ? await nextToInspect(siteUrl, Math.min(budget - used, 400)) : [];
     for (const r of list) {
       if (!hasTime(deadline, 15_000)) break;
       try {
-        const ins = await gscRuntime.client.inspectUrl(token, siteUrl, r.url);
+        const ins = await gscRuntime.client.inspectUrl(token!, siteUrl, r.url);
         used++;
         out.inspected++;
         const c = classify(ins, r.impressions ?? 0);
