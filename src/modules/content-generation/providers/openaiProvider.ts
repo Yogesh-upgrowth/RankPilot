@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import { config } from '../../../config';
 import { ServiceUnavailableError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
-import { BaseProvider } from './base';
+import { BaseProvider, requestTimeout } from './base';
 import { ProviderError, type LLMGenerationRequest, type LLMGenerationResult } from './interfaces';
 
 /**
@@ -79,7 +79,7 @@ export class OpenAiProvider extends BaseProvider {
         ...(c.maxTokensParam === 'max_tokens' ? { max_tokens: max } : { max_completion_tokens: max }),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
         ...(req.json && c.jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
-      });
+      }, { timeout: requestTimeout() });
       const choice = res.choices[0];
       const finish = choice?.finish_reason;
       return {

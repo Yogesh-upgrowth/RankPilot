@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { config } from '../../../src/config';
-import { backgroundIdle, hasTime, runInBackground, runtimeTest, workDeadline } from '../../../src/shared/runtime/background';
+import { OutOfTime, backgroundIdle, hasTime, msLeft, needTime, runInBackground, runtimeTest, withDeadline, workDeadline } from '../../../src/shared/runtime/background';
 import { hasCronSecret, selfTarget } from '../../../src/shared/runtime/continuation';
 import { isUnheld, newLease, orphanFilter, releasedLease } from '../../../src/shared/runtime/lease';
 
@@ -84,5 +84,26 @@ describe('leases', () => {
   it('select orphans as unfinished jobs with no live lease', () => {
     const now = new Date('2026-01-01T00:00:00Z');
     expect(orphanFilter(['queued', 'running'], now)).toEqual({ status: { $in: ['queued', 'running'] }, $or: [{ lease: null }, { 'lease.until': { $lt: now } }] });
+  });
+});
+
+describe('work that can be carried on', () => {
+  it('knows how much time is left, everywhere it goes, and stops by itself', async () => {
+    expect(msLeft()).toBeNull();
+    expect(() => needTime(1_000_000)).not.toThrow();
+    await withDeadline(Date.now() + 10_000, async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      expect(msLeft()).toBeGreaterThan(9_000);
+      expect(() => needTime(5_000)).not.toThrow();
+      expect(() => needTime(20_000)).toThrow(OutOfTime);
+      // what it starts in the background has a time of its own
+      let inside: number | null = -1;
+      void runInBackground('t', async () => {
+        inside = msLeft();
+      });
+      await backgroundIdle();
+      expect(inside).toBeNull();
+    });
+    expect(msLeft()).toBeNull();
   });
 });

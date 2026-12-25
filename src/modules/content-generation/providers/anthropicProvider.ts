@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../../../config';
 import { ServiceUnavailableError } from '../../../shared/errors';
-import { BaseProvider } from './base';
+import { BaseProvider, requestTimeout } from './base';
 import { rateLimitWaitMs } from './openaiProvider';
 import { ProviderError, type LLMGenerationRequest, type LLMGenerationResult } from './interfaces';
 
@@ -32,7 +32,7 @@ export class AnthropicProvider extends BaseProvider {
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
       };
       // Very large outputs must stream to avoid HTTP timeouts; everything else is a plain request.
-      const res = maxTokens > 16000 ? await this.client.messages.stream(params).finalMessage() : await this.client.messages.create(params);
+      const res = maxTokens > 16000 ? await this.client.messages.stream(params, { timeout: requestTimeout() }).finalMessage() : await this.client.messages.create(params, { timeout: requestTimeout() });
       const text = res.content
         .filter((b): b is Anthropic.TextBlock => b.type === 'text')
         .map((b) => b.text)

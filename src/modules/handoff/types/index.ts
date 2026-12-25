@@ -43,6 +43,8 @@ export interface HandoffChange {
   origin?: 'deterministic' | 'ai';
   /** what the text rests on: a quote from the page, or where the text came from */
   basis?: string | null;
+  /** what people type to find the page: the evidence for this wording */
+  searches?: string[];
   /**
    * Sensitive claims in `after` (prices, RERA numbers or status, distances, returns, possession dates). A change with any
    * is never published by the closed loop until a person approves it (see src/modules/approvals).

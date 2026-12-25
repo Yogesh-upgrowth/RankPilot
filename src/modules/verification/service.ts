@@ -8,6 +8,7 @@ import { ImprovementPlan } from '../seo-improvement-strategist/models';
 import { lookupVolumes } from '../seo-research/services/keywordVolumes';
 import { BLOCKING, checkChange, checkPageRead, type AuditFacts, type CheckResult } from './engine';
 import { ExpertPage } from '../expert/models';
+import { searchesOf } from '../expert/searches';
 import type { Identity } from './identity';
 import { record, verifyKeywordVolumes } from './ledger';
 import { Check, CHECK_STATUSES, SUBJECT_TYPES } from './models';
@@ -84,6 +85,7 @@ export async function verifyHandoff(handoffId: string, ctx: { cycleId?: string |
     }
   }
 
+  const searches = await searchesOf(pack.pages.map((p) => p.pageUrl));
   const blocked: string[] = [];
   const problems: HandoffVerification['problems'] = [];
   for (const page of pack.pages) {
@@ -96,7 +98,7 @@ export async function verifyHandoff(handoffId: string, ctx: { cycleId?: string |
       pageFailed = rs.filter((x) => x.status === 'fail').map((x) => x.title);
     }
     for (const c of page.changes) {
-      const rs = checkChange({ type: c.type, before: c.before, after: c.after, origin: c.origin, basis: c.basis ?? null, verdict: c.verdict, sources: read?.sources ?? [], duplicateOf: duplicateOf.get(c.changeId) ?? null, identity: read?.identity ?? null });
+      const rs = checkChange({ type: c.type, before: c.before, after: c.after, origin: c.origin, basis: c.basis ?? null, verdict: c.verdict, sources: read?.sources ?? [], duplicateOf: duplicateOf.get(c.changeId) ?? null, identity: read?.identity ?? null, searches: [...(c.searches ?? []), ...searches(page.pageUrl)] });
       tally(rs);
       await record('change', `${handoffId}:${c.changeId}`, rs, { ...context, pageUrl: page.pageUrl, changeId: c.changeId, type: c.type }, { replace: true });
       const failed = [...pageFailed.map((t) => `Page: ${t}`), ...rs.filter((x) => x.status === 'fail' && BLOCKING.has(x.checkId)).map((x) => x.title)];

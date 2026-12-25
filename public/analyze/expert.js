@@ -121,6 +121,7 @@
     if (r.status === 'in_pr') return 'Waits for you to merge it, since ' + day(r.openedAt) + '.';
     if (r.status === 'closed' || r.status === 'left_out') return 'You turned it down.';
     if (r.status === 'undone') return 'Taken back. ' + (r.note || '');
+    if (r.status === 'withdrawn') return 'RankPilot took this back itself. ' + (r.note || '');
     if (r.status === 'merged') return 'Merged on ' + day(r.mergedAt) + '. RankPilot looks every 15 minutes whether it is live.';
     if (r.status === 'not_live') return 'Merged, but the website does not show it. ' + (r.note || '');
     return 'Live since ' + day(r.liveAt) + '. ' + (r.readByGoogleAt ? 'Google read it on ' + day(r.readByGoogleAt) + '.' : 'Google has not read the new version yet.');

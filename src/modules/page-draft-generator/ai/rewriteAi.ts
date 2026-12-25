@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { OutOfTime } from '../../../shared/runtime/background';
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import { sanitizeText, untrusted } from '../../content-generation/utils/text';
 import { redactSecrets } from '../../seo-auditor/ai/redact';
@@ -129,6 +130,7 @@ export async function runRewriteAi(p: PageInput, rec: Recommendation, usage: Dra
         cacheable: true,
       });
     const res = await ask(used).catch((e) => {
+      if (e instanceof OutOfTime) throw e;
       used = passages.slice(0, 2);
       logger.warn({ err: redactSecrets(sanitizeText((e as Error).message)).slice(0, 160) }, 'Rewrite AI call failed; retrying with fewer sentences');
       return ask(used);
@@ -160,6 +162,7 @@ export async function runRewriteAi(p: PageInput, rec: Recommendation, usage: Dra
     }
     return out;
   } catch (err) {
+    if (err instanceof OutOfTime) throw err;
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Rewrite AI stage failed; other drafts are unaffected');
     usage.note = `${usage.note ?? ''} The rewrite stage failed for ${p.url} (${message.slice(0, 160)}).`.trim();

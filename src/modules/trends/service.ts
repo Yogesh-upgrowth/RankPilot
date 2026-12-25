@@ -124,11 +124,12 @@ export function chooseUrls(targets: TargetGroup[], b: TrendCampaignInput): strin
 /**
  * Starts a campaign for the pages the tags point at. It stops at step 3 (pick the changes) with the trend brief already
  * attached, so the drafts use what people are asking for. Nothing is published until a person reviews and publishes.
+ * `pages` are the ones the topic is about (the automatic run finds them in the whole site, not only among the tags' pages).
  */
-export async function createTrendCampaign(id: string, b: TrendCampaignInput, actor: string) {
+export async function createTrendCampaign(id: string, b: TrendCampaignInput, actor: string, pages?: string[]) {
   const run = (await TrendRun.findById(id).lean()) as LeanDoc | null;
   if (!run) throw new NotFoundError('Trend run');
-  const urls = chooseUrls((run.targets ?? []) as TargetGroup[], b);
+  const urls = pages ?? chooseUrls((run.targets ?? []) as TargetGroup[], b);
   if (!urls.length) throw new AppError(400, 'NO_PAGES', 'No page was chosen. Tick pages that match, or include the best pages of the kind.');
   const camp = await createCampaign({ siteUrl: run.siteUrl, name: `Trending: ${run.topic}`, source: 'paste', urls, useAi: true }, actor);
   const top = ((run.tags ?? []) as Tag[]).slice(0, 8).map((t) => ({ label: t.label, kind: t.kind, score: t.score, sources: t.sources }));

@@ -23,6 +23,7 @@ vi.mock('../../../src/modules/github/models', async (orig) => ({ ...(await orig<
 // nothing is open and nothing was changed before: the database is not part of what is tested here
 vi.mock('../../../src/modules/github/services/rollingService', async (orig) => ({ ...(await orig<object>()), peekLane: async () => null }));
 vi.mock('../../../src/modules/results/services/ledger', async (orig) => ({ ...(await orig<object>()), propertyFor: async () => 'sc-domain:acme.test', restingPages: async () => new Map(), rowsOfPr: async () => [] }));
+vi.mock('../../../src/modules/expert/searches', () => ({ searchesOf: async () => () => [] }));
 vi.mock('../../../src/modules/results/services/evidence', async (orig) => ({ ...(await orig<object>()), pageEvidence: async () => new Map() }));
 
 import { publishHandoff } from '../../../src/modules/github/services/publishService';

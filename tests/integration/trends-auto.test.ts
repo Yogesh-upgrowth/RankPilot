@@ -28,9 +28,11 @@ import { advanceCampaign } from '../../src/modules/campaigns/service';
 import { pickKeywords, runAuto, autoDeps } from '../../src/modules/trends/autorun';
 import { discoverDeps } from '../../src/modules/trends/discover';
 import { guideDeps } from '../../src/modules/trends/guides';
-import { GuidePage } from '../../src/modules/trends/models';
+import { GuidePage, TrendRun } from '../../src/modules/trends/models';
 import { trendDeps } from '../../src/modules/trends/sources';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
+import { pagesAbout } from '../../src/modules/trends/match';
+import { OutOfTime } from '../../src/shared/runtime/background';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 
 /** The automatic run: existing pages are reworded, missing ones are written as new pages, and pull requests open by themselves. */
@@ -173,5 +175,28 @@ describe('discover', () => {
     expect(r.discovered?.fellBack).toBe(true);
     expect(r.discovered?.notes.join(' ')).toMatch(/search box did not answer/);
     expect(r.picked).toHaveLength(1);
+  });
+});
+
+describe('a topic and the pages it belongs to', () => {
+  it('improves a page only for what that page is about', async () => {
+    const paths = async (q: string) => (await pagesAbout(SITE, q)).map((u) => new URL(u).pathname);
+    expect(await paths('sector 56 gurgaon')).toEqual(['/project-listing/gurgaon/sectors/sector-56']);
+    expect(await paths('is sector 56 gurgaon a posh area')).toEqual(['/project-listing/gurgaon/sectors/sector-56']);
+    expect(await paths('house in gurgaon')).toEqual([]);
+    expect(await paths('best time to buy a flat')).toEqual([]);
+  });
+
+  it('a topic whose time ran out is as if it was never looked at', async () => {
+    const real = guideDeps.provider;
+    guideDeps.provider = () => ({ name: 'fake', model: 'm', synthetic: false, generateStructuredOutput: async () => { throw new OutOfTime(); } }) as never;
+    const before = await TrendRun.countDocuments({});
+    try {
+      const r = await runAuto({ siteUrl: SITE, keywords: ['4 BHK flats in Gurgaon'], deadline: Date.now() + 200_000 });
+      expect(r).toMatchObject({ items: [], left: ['4 BHK flats in Gurgaon'] });
+      expect(await TrendRun.countDocuments({})).toBe(before);
+    } finally {
+      guideDeps.provider = real;
+    }
   });
 });

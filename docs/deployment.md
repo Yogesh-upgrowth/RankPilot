@@ -105,9 +105,13 @@ RankPilot is built for that:
   lease expired has no live worker; any reader, the cron tick or a continuation can take it over, atomically, exactly once.
 * Before a step that might not fit in the time left, an autopilot run **checkpoints** and asks a fresh invocation to
   carry on (`POST /api/v1/internal/continue`, authenticated with `CRON_SECRET`). Plans, drafts and re-audits already made
-  are reused, never made twice.
+  are reused, never made twice. Drafting and re-auditing can stop anywhere: finished AI answers and pages are kept.
+* Vercel refuses a function that calls itself too often in a row (508, loop detected). The run then waits for the next
+  cron tick, at most 5 minutes, and carries on from there.
+* The free AI services allow a few requests a minute for all keys of one account together. Two runs draft at a time and the
+  others wait for their turn; a request waits for the limit as long as its invocation lasts, then hands over.
 * A stopped audit is re-run (at most 3 times, within an hour); a stopped autopilot run is continued (within 24 hours,
-  at most 20 hand-offs); older ones are marked interrupted and can be resumed by hand.
+  at most 40 hand-offs); older ones are marked interrupted and can be resumed by hand.
 
 ## 5. Scheduled work: the job queue, the heartbeat and the always-on worker
 
@@ -118,7 +122,7 @@ time budget is spent. Something has to call the tick:
 
 | Option | How often | Set up |
 |---|---|---|
-| Vercel Cron (`vercel.json`) | every 15 minutes (needs the Pro plan; on the Hobby plan a deployment with this schedule fails, so change it back to once a day there: `17 3 * * *`) | nothing: `CRON_SECRET` is enough |
+| Vercel Cron (`vercel.json`) | every 5 minutes (needs the Pro plan; on the Hobby plan a deployment with this schedule fails, so change it back to once a day there: `17 3 * * *`) | nothing: `CRON_SECRET` is enough |
 | **GitHub Actions heartbeat** (`.github/workflows/heartbeat.yml`) | every 15 minutes on paper; GitHub often runs it only a few times a day | nothing: it starts once the workflow is on the default branch. No secret is stored: see below. Only the HTTP status is logged. |
 | **Always-on worker** (`npm run worker`, `node dist/worker.js` in the Docker image) | every minute (`WORKER_TICK_SECONDS`) | any host that keeps a process alive: Render (`render.yaml`, a background worker), Railway or Fly.io (the `Dockerfile` with the command `node dist/worker.js`), a VM. Same `MONGODB_URI` and secrets as the web app; it opens no port. |
 | Long-running server (`npm start`) | every minute | instead of Vercel |

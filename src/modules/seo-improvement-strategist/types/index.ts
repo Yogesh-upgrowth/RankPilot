@@ -164,6 +164,8 @@ export const recommendationSchema = z.object({
   /** a developer or site owner must act on the site itself (not only edit page copy) */
   developerAction: z.boolean(),
   affectedComponent: z.string().trim().max(200).nullable().default(null),
+  /** what people type to find this page: the evidence for its new wording */
+  searches: z.array(z.string().max(300)).max(10).optional(),
   requiresResearch: z.boolean().default(false),
   researchNeeded: z.string().trim().max(300).nullable().default(null),
   research: z.array(researchRefSchema).max(6).default([]),

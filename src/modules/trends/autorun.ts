@@ -1,21 +1,23 @@
 /**
  * The automatic run. It takes a few topics from the Gurgaon list (not looked at lately), and for each one reads Google,
  * Reddit and Quora, then:
- *  - if the site already has pages the trend points at, it starts a campaign that rewords those pages (titles,
- *    descriptions, headings, sections), and, when asked, opens the pull request once the drafts are checked;
+ *  - if the site already has a page about the topic, it starts a campaign that improves it (title, description, headings,
+ *    sections), and, when asked, opens the pull request once the drafts are checked;
  *  - if it has none, it writes a new guide page that links to the related pages of the site, and (when asked) opens one
  *    pull request with all the new guides, which also adds a "Related guide" link on each related page.
  * Pull requests are never merged by RankPilot.
  */
 import { AppError, NotFoundError } from '../../shared/errors';
 import { logger } from '../../shared/logger';
-import { hasTime } from '../../shared/runtime/background';
+import { OutOfTime, hasTime, withDeadline } from '../../shared/runtime/background';
 import { pageName } from '../campaigns/engine';
 import { setAutoPublish, startDrafts } from '../campaigns/service';
 import type { GuideEntry } from '../github/editor/guides';
 import { publishGuides, type GuidePublishOutcome } from '../github/services/guidePublishService';
 import { followHooks } from '../results/services/follow';
 import { SeoChange } from '../results/models';
+import { restingPages } from '../results/services/ledger';
+import { pathKey } from '../github/editor/overrides';
 import { siteOrigin } from '../site-model/identity';
 import { InventoryPage } from '../url-inventory/models';
 import { ExpertStudy } from '../expert/models';
@@ -24,6 +26,7 @@ import { discoverTopics, type Discovered } from './discover';
 import { pageKind, type SearchPhrase, type Tag, type TargetGroup } from './engine';
 import { writeGuide } from './guides';
 import { ALL_KEYWORDS } from './keywords';
+import { pagesAbout } from './match';
 import { GuidePage, TrendRun, type LeanDoc } from './models';
 import { similar, takeDistinct } from './phrases';
 import { createTrendCampaign, keyOf, runTrend } from './service';
@@ -64,9 +67,9 @@ export interface AutoInput {
 }
 
 /** What one topic takes at most: three sources, their questions, and writing a page. */
-const TOPIC_MS = 90_000;
+export const TOPIC_MS = 90_000;
 /** What opening the pull request at the end takes. */
-const PUBLISH_MS = 45_000;
+export const PUBLISH_MS = 45_000;
 
 export interface AutoItem {
   keyword: string;
@@ -214,16 +217,21 @@ export async function createGuideFromTrend(trendId: string) {
   return { id: String(doc._id), slug: res.guide.slug, entry: res.guide as GuideEntry, linksTo: related.length, dropped: res.dropped.length };
 }
 
-/** One topic: read the three sources, then change existing pages or write a new one. Never throws; a failure is the item's note. */
-async function oneTopic(input: AutoInput, keyword: string): Promise<AutoItem> {
+/**
+ * One topic: read the three sources, then change existing pages or write a new one. Never throws; a failure is the item's
+ * note. Null when the time ran out: the topic is as if it was never looked at, and comes up again.
+ */
+async function oneTopic(input: AutoInput, keyword: string): Promise<AutoItem | null> {
   let trendId: string | null = null;
   try {
     const run = await runTrend({ siteUrl: input.siteUrl, topic: keyword });
     trendId = run.id;
-    const primary = (run.targets as TargetGroup[]).find((g) => g.primary);
-    const existing = primary?.pages.filter((p) => !p.fallback) ?? [];
+    const about = await pagesAbout(input.siteUrl, keyword);
+    const resting = about.length ? await restingPages(input.siteUrl) : new Map();
+    const existing = about.filter((u) => !resting.has(pathKey(u)));
+    if (about.length && !existing.length) return { keyword, mode: 'update', trendId, pages: 0, note: `The site has a page about this (${new URL(about[0]!).pathname}). It was changed lately, so it is left alone until its result is known.` };
     if (existing.length) {
-      const camp = await createTrendCampaign(run.id, {}, 'autorun');
+      const camp = await createTrendCampaign(run.id, {}, 'autorun', existing);
       if (input.publish) await setAutoPublish(camp.id, input.publish);
       await startDrafts(camp.id);
       return { keyword, mode: 'update', trendId, campaignId: camp.id, pages: existing.length, note: `${existing.length} existing page${existing.length === 1 ? '' : 's'} matched, so their titles, descriptions, headings and sections are being reworded.${input.publish ? ' The pull request opens when the drafts are checked.' : ' Review them under Campaigns.'}` };
@@ -231,6 +239,10 @@ async function oneTopic(input: AutoInput, keyword: string): Promise<AutoItem> {
     const g = await createGuideFromTrend(run.id);
     return { keyword, mode: 'new', trendId, guideId: g.id, slug: g.slug, linksTo: g.linksTo, droppedSentences: g.dropped, note: `No page of the site matched, so a new page was written at /guides/${g.slug}, linking to ${g.linksTo} related page${g.linksTo === 1 ? '' : 's'}.` };
   } catch (e) {
+    if (e instanceof OutOfTime) {
+      if (trendId) await TrendRun.deleteOne({ _id: trendId }).catch(() => undefined);
+      return null;
+    }
     logger.warn({ keyword, err: (e as Error).message }, 'autorun: a topic failed');
     return { keyword, mode: 'failed', trendId, note: (e as Error).message.slice(0, 300) };
   }
@@ -252,8 +264,10 @@ export async function runAuto(input: AutoInput): Promise<AutoResult> {
   const items: AutoItem[] = [];
   const left: string[] = [];
   for (const k of picked) {
-    if (items.length && input.deadline !== undefined && !hasTime(input.deadline, TOPIC_MS + PUBLISH_MS)) left.push(k);
-    else items.push(await oneTopic(input, k));
+    const { deadline } = input;
+    const item = deadline === undefined ? await oneTopic(input, k) : hasTime(deadline, TOPIC_MS + PUBLISH_MS) ? await withDeadline(deadline - PUBLISH_MS, () => oneTopic(input, k)) : null;
+    if (item) items.push(item);
+    else left.push(k);
   }
   const out: AutoResult = { picked, left, discovered, items, pullRequest: null, pullRequestNote: null, note: '' };
   const guides = items.filter((i) => i.mode === 'new' && i.guideId).map((i) => i.guideId!);

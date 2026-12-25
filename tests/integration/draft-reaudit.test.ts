@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const MONGOD = process.env.MONGOD_PATH ?? 'C:/Program Files/MongoDB/Server/8.2/bin/mongod.exe';
 if (fs.existsSync(MONGOD)) process.env.MONGOMS_SYSTEM_BINARY = MONGOD;
@@ -11,6 +11,9 @@ import { createApp } from '../../src/app';
 import { config } from '../../src/config';
 import { reauditDeps } from '../../src/modules/draft-reauditor/services/reauditService';
 import { PageDraftDoc } from '../../src/modules/page-draft-generator/models';
+import { setChangeStatus, setChangeStatuses } from '../../src/modules/page-draft-generator/services/draftService';
+import { OutOfTime, withDeadline } from '../../src/shared/runtime/background';
+import { createReaudit } from '../../src/modules/draft-reauditor/services/reauditService';
 import { ImprovementPlan } from '../../src/modules/seo-improvement-strategist/models';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 import { startTestSite, type TestSite } from '../test-sites/server';
@@ -143,5 +146,47 @@ describe('POST /draft-audits', () => {
     config.auth.apiKeys = ['k'];
     expect((await request(app).get(api(`/${id}`))).status).toBe(401);
     expect((await request(app).get(api(`/${id}`)).set('x-api-key', 'k')).status).toBe(200);
+  }, 60_000);
+});
+
+describe('deciding many changes at once', () => {
+  it('accepts all it may in one write, leaves the one with unconfirmed figures as it was, and says why', async () => {
+    const { draftId } = await seed(() => [
+      { id: 'CHG-001', recommendationId: 'REC-001', type: 'replace_meta_description', after: DESC, status: 'proposed' },
+      { id: 'CHG-002', recommendationId: 'REC-002', type: 'replace_title', after: 'SEO basics', status: 'proposed', unconfirmedFacts: [{ kind: 'price', value: '₹49 lakh', detail: 'It states “₹49 lakh”.' }] },
+      { id: 'CHG-003', recommendationId: 'REC-003', type: 'rename_heading', before: 'x', after: 'Better heading', status: 'proposed' },
+    ]);
+    const writes = vi.spyOn(PageDraftDoc, 'updateOne');
+    const refused = await setChangeStatuses(draftId, ['CHG-001', 'CHG-002', 'CHG-003'].map((changeId) => ({ changeId, status: 'accepted' as const, note: 'ok' })));
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
+    expect([...refused].map(([id, e]) => [id, e.code])).toEqual([['CHG-002', 'FACTS_NOT_CONFIRMED']]);
+    const now = async () => ((await PageDraftDoc.findById(draftId).lean()) as any).report.pages[0].changes.map((c: any) => c.status);
+    expect(await now()).toEqual(['accepted', 'proposed', 'accepted']);
+    // one by one it still answers with the reason, and a person can confirm the figures
+    await expect(setChangeStatus(draftId, 'CHG-002', 'accepted', undefined)).rejects.toMatchObject({ code: 'FACTS_NOT_CONFIRMED' });
+    await setChangeStatus(draftId, 'CHG-002', 'accepted', 'checked', true);
+    expect(await now()).toEqual(['accepted', 'accepted', 'accepted']);
+    await expect(setChangeStatuses(draftId, [{ changeId: 'CHG-999', status: 'accepted' }])).rejects.toThrow(/CHG-999 not found/);
+  });
+});
+
+describe('a re-audit that runs out of time', () => {
+  it('keeps the pages that are done: the next invocation only reads the others', async () => {
+    const { draftId, pageUrl } = await seed(GOOD);
+    const second = `${site.baseUrl}/standard`;
+    await PageDraftDoc.updateOne({ _id: draftId }, { $push: { 'report.pages': { pageUrl: second, title: null, preview: '', changes: [change({ id: 'CHG-009', recommendationId: 'REC-001', type: 'replace_meta_description', after: DESC, pageUrl: second })] } } });
+    const read: string[] = [];
+    reauditDeps.scrape = async (u: string) => {
+      read.push(new URL(u).pathname);
+      await new Promise((r) => setTimeout(r, 2500));
+      return realScrape(u);
+    };
+    const body = { draftId, include: 'accepted' as const, aiAssist: false };
+    await expect(withDeadline(Date.now() + 27_000, () => createReaudit(body))).rejects.toBeInstanceOf(OutOfTime);
+    expect(read).toEqual([new URL(pageUrl).pathname]);
+    const doc = await withDeadline(Date.now() + 120_000, () => createReaudit(body));
+    expect(read).toEqual([new URL(pageUrl).pathname, '/standard']);
+    expect((doc.report as any).pages.map((p: any) => p.status)).toEqual(['completed', 'completed']);
   }, 60_000);
 });

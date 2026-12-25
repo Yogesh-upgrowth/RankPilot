@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import { getDeadline, waitUntil } from '@vercel/functions';
 import { config } from '../../config';
@@ -19,8 +20,9 @@ const pending = new Set<Promise<void>>();
 
 /** Starts `work` without waiting for it. Errors are logged, never thrown. Returns a promise that settles with the work. */
 export function runInBackground(label: string, work: () => Promise<unknown>): Promise<void> {
-  const p: Promise<void> = Promise.resolve()
-    .then(work)
+  // background work keeps its own time: it does not end with the work that started it
+  const p: Promise<void> = carriedOn
+    .run(undefined, () => Promise.resolve().then(work))
     .then(
       () => undefined,
       (err) => {
@@ -69,5 +71,26 @@ export function workDeadline(): number {
 
 /** True when at least `ms` remain before `deadline`. */
 export const hasTime = (deadline: number, ms: number) => deadline - Date.now() >= ms;
+
+const carriedOn = new AsyncLocalStorage<number | undefined>();
+/** The time of this invocation is used up. Nothing is lost: what was finished is kept, and the work goes on in the next one. */
+export class OutOfTime extends Error {
+  constructor(message = 'The time of this invocation is used up; the work goes on in the next one.') {
+    super(message);
+    this.name = 'OutOfTime';
+  }
+}
+/** Runs work that can be carried on later. Inside it a wait may last as long as the time does, and `OutOfTime` ends it before the platform would. */
+export const withDeadline = <T>(deadline: number, work: () => Promise<T>): Promise<T> => carriedOn.run(deadline, work);
+/** Milliseconds left for the work this is called from; null when nobody can carry it on (a person waits for the answer). */
+export const msLeft = (): number | null => {
+  const deadline = carriedOn.getStore();
+  return deadline === undefined ? null : deadline - Date.now();
+};
+/** Stops here when less than `ms` is left, instead of being cut off half-way. */
+export function needTime(ms: number): void {
+  const left = msLeft();
+  if (left !== null && left < ms) throw new OutOfTime();
+}
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

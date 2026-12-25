@@ -48,6 +48,7 @@ beforeAll(async () => {
         change('price', 'replace_meta_description', null, 'Buy 2 BHK flats in Wakad, Pune from ₹49 lakh, close to Hinjewadi IT park, schools and hospitals. Gated society with pool.'),
         change('offtopic', 'replace_title', 'Wakad flats', 'Beachfront Villas in Goa with Private Jetty'),
         change('stuffed', 'replace_meta_description', null, 'Flats Wakad, flats in Wakad, Wakad flats, cheap flats Wakad, best flats Wakad near Hinjewadi.'),
+        change('worse', 'replace_title', '2 & 3 BHK Flats for Sale in Wakad, Pune', '2 & 3 BHK Flats for Sale in Pune'),
       ] },
       { pageUrl: BANER, scores: { before: null, after: null }, recommendations: [], needsAPerson: [], stillNeedsWork: [], changes: [
         change('dup', 'replace_title', null, '2 & 3 BHK Flats for Sale in Wakad, Pune | Homz Realtor'),
@@ -64,11 +65,12 @@ afterAll(async () => {
 describe('checking a change pack', () => {
   it('blocks every change that fails a check, and every change for a page that was not read properly', async () => {
     const v = await verifyHandoff(handoffId, { siteUrl: 'https://homzrealtor.com/' });
-    expect(v.blocked.sort()).toEqual(['dup', 'offtopic', 'price', 'stuffed']);
+    expect(v.blocked.sort()).toEqual(['dup', 'offtopic', 'price', 'stuffed', 'worse']);
     const why = Object.fromEntries(v.problems.map((p) => [p.changeId, p.failed]));
     expect(why.price).toEqual(['It states figures the page does not']);
     expect(why.offtopic).toContain('It is not about what the page says');
     expect(why.stuffed).toContain('Keyword stuffing');
+    expect(why.worse).toEqual(['It leaves out what the page is about']);
     expect(why.dup).toEqual(expect.arrayContaining(['Page: The page did not answer normally', 'Page: A bot-protection page was read instead of the page', 'Another page has the same text']));
     expect(why.good).toBeUndefined();
   });

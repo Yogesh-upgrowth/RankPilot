@@ -2,6 +2,7 @@ import { reviewClaims } from '../content-intel/engine/claims';
 import { groundClaims, type GroundingSource } from '../content-intel/engine/grounding';
 import { detectBlock } from '../seo-auditor/scanner/pageScanner';
 import type { VolumeDetail } from '../seo-research/types';
+import { JUDGED, notBetter } from './better';
 import { identityProblem, type Identity } from './identity';
 import type { CheckStatus } from './models';
 
@@ -137,6 +138,8 @@ export interface ChangeFacts {
   duplicateOf?: string | null;
   /** what the page is, to keep another page's place, number or kind out of its title */
   identity?: Identity | null;
+  /** what people type to find the page, the main search first */
+  searches?: string[];
 }
 
 const TITLE = 'replace_title';
@@ -197,6 +200,12 @@ export function checkChange(c: ChangeFacts): CheckResult[] {
     out.push(wrong ? r('change.right_page', 'fail', wrong.title, wrong.detail) : r('change.right_page', 'pass', 'It is about this page', 'It names no other place, number or kind.'));
   }
 
+  // 4c. better than what the page has now
+  if (c.identity && JUDGED.has(c.type)) {
+    const worse = notBetter({ type: c.type, before: c.before, after, url: c.identity.url, h1: c.identity.h1, pageText: c.identity.text || null, searches: c.searches });
+    out.push(worse ? r('change.better', 'fail', worse.title, worse.detail) : r('change.better', 'pass', 'It is better than what is there now', 'It keeps what matters in the present wording, or says something the page did not say.'));
+  }
+
   // 5. keyword stuffing and misleading wording (Google's spam policies)
   const counts = new Map<string, number>();
   for (const w of words(after).filter((x) => x.length >= 3 && !STOP.has(x))) counts.set(stem(w), (counts.get(stem(w)) ?? 0) + 1);
@@ -231,4 +240,4 @@ export function checkChange(c: ChangeFacts): CheckResult[] {
 }
 
 /** Checks whose failure stops a change from being published automatically. */
-export const BLOCKING = new Set(['change.reaudit', 'change.changed', 'change.grounded', 'change.on_topic', 'change.right_page', 'change.spam', 'change.unique', 'page.status', 'page.real_content', 'page.same_site', 'page.enough_text']);
+export const BLOCKING = new Set(['change.reaudit', 'change.changed', 'change.grounded', 'change.on_topic', 'change.right_page', 'change.better', 'change.spam', 'change.unique', 'page.status', 'page.real_content', 'page.same_site', 'page.enough_text']);

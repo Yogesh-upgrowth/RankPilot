@@ -5,6 +5,10 @@ export interface ChangeRow {
   type: string;
   before: string | null;
   after: string;
+  /** what people type to find the page: the evidence for this wording */
+  searches?: string[];
+  /** a person changed these words in the pull request */
+  edited?: boolean;
 }
 
 export interface PageExpect {
@@ -48,6 +52,23 @@ export function changesNow(row: { handoffId: string | null; changes: ChangeRow[]
     const after = now(c);
     return after ? [{ ...c, after }] : [];
   });
+}
+
+/** The same rows after a look at the files: words that are no longer the ones RankPilot wrote are a person's. */
+export const markEdited = (was: ChangeRow[], is: ChangeRow[]): ChangeRow[] =>
+  is.map((c) => {
+    const old = was.find((x) => x.changeId === c.changeId && x.type === c.type);
+    return old && (old.edited || old.after.trim() !== c.after.trim()) ? { ...c, edited: true } : c;
+  });
+
+/** Takes one change out of a page's file; what else is in it stays. */
+export function dropChange(e: OverrideEntry, handoffId: string | null, c: ChangeRow): void {
+  if (c.type === 'replace_title') for (const k of ['title', 'titleAbsolute', 'titleAppend'] as const) delete e[k];
+  else if (c.type === 'replace_meta_description') for (const k of ['description', 'descriptionAppend'] as const) delete e[k];
+  else if (c.type === 'insert_link') e.links = e.links?.filter((l) => pathKey(l.href) !== linkPath(c.after));
+  else e.content = e.content?.filter((x) => x.id !== `${handoffId ? `${handoffId.slice(-6)}-` : ''}${c.changeId}`);
+  if (!e.links?.length) delete e.links;
+  if (!e.content?.length) delete e.content;
 }
 
 /** Plain words of a line of added text, as a visitor reads them. */

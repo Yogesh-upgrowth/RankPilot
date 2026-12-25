@@ -1,6 +1,7 @@
 import { config } from '../../../config';
 import { AppError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
+import { OutOfTime, msLeft, needTime } from '../../../shared/runtime/background';
 import { healthOf, recordUse, rest, restingUntil } from '../../../shared/quota/serviceHealth';
 import { AnthropicProvider } from './anthropicProvider';
 import { BaseProvider } from './base';
@@ -13,6 +14,18 @@ const HOUR = 60 * MIN;
 const keyOf = (e: ChainEntry) => `ai:${e.id}`;
 /** When every service is resting for a short while (keys of one Groq account share one per-minute budget), the chain waits for the first to be free and asks once more, rather than giving up. */
 const PATIENCE_MS = 40_000;
+/** What one answer may take. With less time than this left, asking would only be cut off. */
+const ANSWER_MS = 45_000;
+/** A longer rest is a daily limit or a rejected key: the work then goes on without AI instead of waiting for it. */
+const WORTH_WAITING_MS = 20 * MIN;
+/** The smallest request each model refused for its size ("Limit 1000, Requested 1800"): no waiting makes a larger one fit. */
+const refusedSize = new Map<string, number>();
+const modelOf = (e: ChainEntry) => `${e.brand}:${e.model}`;
+const sizeOf = (r: LLMGenerationRequest) => Math.ceil((r.system.length + r.prompt.length) / 4) + (r.maxTokens ?? 0);
+const neverFits = (message: string): boolean => {
+  const m = /Limit:? (\d+)[\s\S]*?Requested:? (\d+)/i.exec(message);
+  return Boolean(m && Number(m[2]) > Number(m[1]));
+};
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What a failure means for the service that failed: why, and how long to leave it alone (0 = only this request). */
@@ -20,6 +33,7 @@ export function classifyFailure(err: unknown): { reason: string; restMs: number 
   if (!(err instanceof ProviderError)) return { reason: (err as Error)?.message?.slice(0, 120) || 'failed', restMs: 2 * MIN };
   const s = err.status;
   const m = err.message;
+  if (s === 429 && neverFits(m)) return { reason: 'request too large for this service', restMs: 0 };
   if (s === 429) {
     const daily = /per[ -]?day|daily|\bRPD\b|\bTPD\b|free-models-per-day/i.test(m);
     if (err.retryAfterMs !== undefined) return { reason: daily ? 'daily limit reached' : 'rate limit', restMs: Math.max(err.retryAfterMs, 2000) };
@@ -106,12 +120,17 @@ export class ChainProvider extends BaseProvider {
         skipped.push(`${e.id}: ${blocked}`);
         continue;
       }
+      if (sizeOf(request) >= (refusedSize.get(modelOf(e)) ?? Number.POSITIVE_INFINITY)) {
+        skipped.push(`${e.id}: a request of this size is more than it allows in a minute`);
+        continue;
+      }
       const resting = await restingUntil(keyOf(e));
       if (resting) {
         soonest = soonest === null ? resting.until : Math.min(soonest, resting.until);
         skipped.push(`${e.id}: ${resting.reason}, resting until ${new Date(resting.until).toISOString()}`);
         continue;
       }
+      needTime(ANSWER_MS);
       try {
         const res = await this.adapter(e).generateText(request);
         void recordUse(keyOf(e), { ok: true, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens });
@@ -120,7 +139,10 @@ export class ChainProvider extends BaseProvider {
       } catch (err) {
         // The data policy refuses every service alike: stop here.
         if (err instanceof AppError && err.code === 'AI_EGRESS_OFF') throw err;
+        // a request that ended with the invocation says nothing about the service
+        needTime(3_000);
         const v = classifyFailure(err);
+        if (/too large/.test(v.reason)) refusedSize.set(modelOf(e), Math.min(sizeOf(request), refusedSize.get(modelOf(e)) ?? Number.POSITIVE_INFINITY));
         logger.warn({ role, service: e.id, reason: v.reason, restMs: v.restMs, err: (err as Error).message?.slice(0, 300) }, 'AI chain: service failed, trying the next one');
         void recordUse(keyOf(e), { ok: false, error: `${v.reason}: ${(err as Error).message ?? ''}` });
         if (v.restMs > 0) {
@@ -143,11 +165,14 @@ export class ChainProvider extends BaseProvider {
       }
     }
     const wait = soonest === null ? undefined : Math.max(1000, soonest - Date.now());
-    if (pass === 0 && wait !== undefined && wait <= PATIENCE_MS) {
+    const left = msLeft();
+    // work that can be carried on waits as long as its time lasts; a person who waits for the answer is not kept longer than once
+    if (wait !== undefined && (left === null ? pass === 0 && wait <= PATIENCE_MS : pass < 30 && wait <= WORTH_WAITING_MS && wait + ANSWER_MS < left)) {
       logger.info({ role, waitMs: wait }, 'AI chain: every service is resting for a short while; waiting, then asking again');
       await pause(wait + 500);
       continue;
     }
+    if (wait !== undefined && left !== null && wait <= WORTH_WAITING_MS) throw new OutOfTime('Every AI service rests for a few minutes; the work goes on after that.');
     throw new ProviderError(`No AI service in the ${role} chain could answer. ${skipped.join('; ')}`, wait !== undefined, 429, wait);
     }
   }

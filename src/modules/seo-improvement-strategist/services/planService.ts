@@ -148,6 +148,13 @@ export async function addRecommendations(planId: string, recs: Recommendation[])
 }
 
 /** Records a person's decision on one recommendation. Only the status and the review note change; the recommendation itself never does. */
+/** One decision for several recommendations at once. */
+export async function setStatuses(planId: string, recIds: string[], status: 'pending' | 'approved' | 'rejected', note: string, actor = 'anonymous'): Promise<void> {
+  if (!recIds.length) return;
+  const res = await ImprovementPlan.updateOne({ _id: validId(planId) }, { $set: { 'report.recommendations.$[r].status': status, 'report.recommendations.$[r].review': { note, by: actor, at: new Date().toISOString() } } }, { arrayFilters: [{ 'r.id': { $in: recIds } }] });
+  if (!res.matchedCount) throw new NotFoundError('Improvement plan');
+}
+
 export async function setStatus(planId: string, recId: string, status: 'pending' | 'approved' | 'rejected', note: string | undefined, actor = 'anonymous') {
   validId(planId);
   const res = await ImprovementPlan.updateOne({ _id: planId, 'report.recommendations.id': recId }, { $set: { 'report.recommendations.$.status': status, 'report.recommendations.$.review': { note: note ?? null, by: actor, at: new Date().toISOString() } } });

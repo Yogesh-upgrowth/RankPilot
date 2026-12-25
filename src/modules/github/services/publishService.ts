@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
 import { AppError, NotFoundError } from '../../../shared/errors';
-import { getHandoff } from '../../handoff/services/handoffService';
+import { decideMany, getHandoff } from '../../handoff/services/handoffService';
 import type { HandoffChange, HandoffPack, HandoffPage } from '../../handoff/types';
-import type { ChangeRow } from '../../results/engine/entry';
-import type { LeanDoc } from '../../results/models';
+import { dropChange, type ChangeRow } from '../../results/engine/entry';
+import { SeoChange, type LeanDoc } from '../../results/models';
 import { pageEvidence } from '../../results/services/evidence';
-import { hostKey, mergeRows, propertyFor, recordOpened, refreshRows, restingPages, rowsOfPr, type OpenedRow, type Refreshed } from '../../results/services/ledger';
+import { hostKey, isPageFile, mergeRows, propertyFor, recordOpened, refreshRows, restingPages, rowsOfPr, type OpenedRow, type Refreshed } from '../../results/services/ledger';
+import { searchesOf } from '../../expert/searches';
+import { RULES, notBetter } from '../../verification/better';
+import { INDEXNOW_FILE } from '../../../shared/indexNow';
+import { logger } from '../../../shared/logger';
 import type { PageEdit } from '../editor/editEngine';
 import { pathKey, type OverrideEntry } from '../editor/overrides';
+import { isEmptyEntry, readPageFile, serializePage, siteLayout } from '../editor/pageChanges';
 import { commitMessage, pullRequestBody, pullRequestTitle, type NotIncluded } from '../editor/prText';
 import { GithubPublishDoc } from '../models';
 import { planChanges, type ChangePlan, type PagePlan, type RepoView } from './changePlan';
@@ -68,6 +73,8 @@ export interface HandoffOutcome {
 interface Usable {
   page: HandoffPage;
   changes: HandoffChange[];
+  /** changes nobody has read that are no better than what the page has now, and why */
+  weak?: { change: HandoffChange; reason: string }[];
 }
 interface Job {
   i: HandoffPublishInput;
@@ -123,7 +130,18 @@ async function usableChanges(i: HandoffPublishInput): Promise<Usable[]> {
     .map((page) => ({ page, changes: page.changes.filter((c) => !c.verdict.doNotPublish && c.decision !== 'skipped' && c.decision !== 'published' && (!wanted || wanted.has(c.type)) && (!only || only.has(c.changeId)) && !excluded.has(c.changeId)) }))
     .filter((x) => x.changes.length);
   if (!usable.length) throw new AppError(409, 'NOTHING_TO_PUBLISH', wanted ? `This hand-off has no ${[...wanted].join(' or ').replace(/_/g, ' ')} changes that can be published.` : 'This hand-off has no changes that can be published (they were marked worse, skipped, or none were applied).');
-  return usable;
+  // a person who read the words has decided; what nobody read has to be better than what is there now
+  if (i.readBy) return usable;
+  const searches = await searchesOf(usable.map((u) => u.page.pageUrl));
+  const judged = usable.map(({ page, changes }) => {
+    const weak = changes.flatMap((change) => {
+      const w = notBetter({ type: change.type, before: change.before, after: change.after, url: page.pageUrl, searches: [...(change.searches ?? []), ...searches(page.pageUrl)] });
+      return w ? [{ change, reason: `${w.title}. ${w.detail}` }] : [];
+    });
+    return { page, weak, changes: changes.filter((c) => !weak.some((x) => x.change === c)) };
+  });
+  if (!judged.some((u) => u.changes.length)) throw new AppError(409, 'NOTHING_TO_PUBLISH', `None of these changes is better than what the pages have now. The first one: ${judged[0]!.weak[0]!.reason}`);
+  return judged;
 }
 
 /** Why a page is left out of this batch: a page never has two changes waiting, and an automatic run leaves a tested page alone. */
@@ -145,11 +163,13 @@ async function build(job: Job, open: PrState | null): Promise<Built> {
   const existing = await refreshRows(open ? await rowsOfPr(job.repo, open.number, ['in_pr']) : [], view);
   const why = await leaveOut(job, open);
   const left = job.usable.map((u) => ({ ...u, reason: why(u.page.pageUrl) }));
-  const use = left.filter((u) => !u.reason);
+  const use = left.filter((u) => !u.reason && u.changes.length);
+  const skipped = (c: HandoffChange, reason: string) => ({ changeId: c.changeId, status: 'skipped' as const, reason, type: c.type });
+  const weak = (u?: Usable) => (u?.weak ?? []).map((x) => skipped(x.change, x.reason));
   const plan = use.length ? await planChanges({ view, usable: use, handoffId: i.handoffId }) : null;
   const pages: PagePlan[] = [
-    ...(plan?.pages ?? []),
-    ...left.filter((u) => u.reason).map((u) => ({ pageUrl: u.page.pageUrl, matchedFile: null, results: u.changes.map((c) => ({ changeId: c.changeId, status: 'skipped' as const, reason: u.reason!, type: c.type })), hunks: [], needsAPerson: [] })),
+    ...(plan?.pages ?? []).map((p) => ({ ...p, results: [...p.results, ...weak(use.find((u) => u.page.pageUrl === p.pageUrl))] })),
+    ...left.filter((u) => !use.includes(u)).map((u) => ({ pageUrl: u.page.pageUrl, matchedFile: null, results: [...u.changes.map((c) => skipped(c, u.reason!)), ...weak(u)], hunks: [], needsAPerson: [] })),
   ];
   const results = pages.flatMap((p) => p.results);
   const applied = results.filter((r) => r.status === 'applied').length;
@@ -161,7 +181,7 @@ async function build(job: Job, open: PrState | null): Promise<Built> {
     if (!ok.length) return [];
     const path = pathKey(p.pageUrl);
     const byId = new Map(use.find((u) => u.page.pageUrl === p.pageUrl)!.changes.map((c) => [c.changeId, c]));
-    const changes: ChangeRow[] = ok.map((r) => ({ changeId: r.changeId, type: r.type ?? 'change', before: byId.get(r.changeId)?.before ?? null, after: r.after ?? byId.get(r.changeId)?.after ?? '' }));
+    const changes: ChangeRow[] = ok.map((r) => ({ changeId: r.changeId, type: r.type ?? 'change', before: byId.get(r.changeId)?.before ?? null, after: r.after ?? byId.get(r.changeId)?.after ?? '', ...(byId.get(r.changeId)?.searches ? { searches: byId.get(r.changeId)!.searches } : {}) }));
     const entry = plan!.entries.get(path);
     return [
       {
@@ -189,7 +209,8 @@ async function build(job: Job, open: PrState | null): Promise<Built> {
   const waiting = new Set(toRead(existing.rows as unknown as { path: string }[]));
   const total = new Set([...waiting, ...toRead(rows)]).size;
   let reason: string | null = null;
-  if (!plan) reason = left.length === 1 ? left[0]!.reason : `Every one of these ${left.length} pages is left alone for now. ${left[0]!.reason}`;
+  const first = left.map((u) => u.reason ?? u.weak?.[0]?.reason).find(Boolean) ?? null;
+  if (!plan) reason = left.length === 1 ? first : `Every one of these ${left.length} pages is left alone for now. ${first}`;
   else if (!plan.anyMatch) reason = `No page in ${job.repo} matches these URLs, so this does not look like the repository for ${job.host}. Choose that site's repository above (and add it on GitHub if it is not listed).`;
   else if (!applied) reason = `None of the ${plural(results.length, 'change')} could be applied to the code, so there is nothing to put in a pull request. The reason for each one is listed below.`;
   else if (rows.every((r) => r.unwired)) reason = 'No route file was found for any of the changed pages, so nothing would show on the site. A developer has to say which file renders them first.';
@@ -268,6 +289,69 @@ async function publishInto(job: Job, lane: LaneRef, found: PrState | null): Prom
  */
 export async function publishHandoff(i: HandoffPublishInput): Promise<HandoffOutcome> {
   return publishChanges(i, await usableChanges(i));
+}
+
+/**
+ * RankPilot's own second look at what waits in its pull request: changes nobody has read and that today's rules would not
+ * propose any more (verification/better.ts) are taken out again. The page keeps its other changes; its file goes when none
+ * is left. Words a person read or wrote stay. Runs once for each new version of the rules.
+ */
+export async function takeBack(lane: LaneRef, open: PrState, now = new Date()): Promise<{ changes: number; pages: number }> {
+  const view = await repoView(lane.installationId, lane.repo, open.headSha);
+  const { rows } = await refreshRows(await rowsOfPr(lane.repo, open.number, ['in_pr']), view);
+  const due = rows.filter((r) => !r.readBy && isPageFile(r.file) && (r.rules ?? 0) < RULES);
+  const searches = await searchesOf(due.map((r) => r.pageUrl));
+  const weak = due.flatMap((row) =>
+    (row.changes as ChangeRow[]).flatMap((c) => {
+      const w = c.edited ? null : notBetter({ type: c.type, before: c.before, after: c.after, url: row.pageUrl, searches: [...(c.searches ?? []), ...searches(row.pageUrl)] });
+      return w ? [{ row, c, reason: `${w.title}. ${w.detail}` }] : [];
+    }),
+  );
+  const rest = (r: LeanDoc) => (r.changes as ChangeRow[]).filter((c) => !weak.some((w) => w.row === r && w.c === c));
+  if (weak.length) {
+    const files = new Map<string, { path: string; entry: OverrideEntry }>();
+    for (const { row, c } of weak) {
+      let f = files.get(row.file);
+      if (!f) {
+        const at = readPageFile(await view.read(row.file));
+        if (!at) continue;
+        files.set(row.file, (f = { path: at.path, entry: structuredClone(at.entry) }));
+      }
+      dropChange(f.entry, row.handoffId ?? null, c);
+    }
+    const kept: LeanDoc[] = rows.flatMap((r) => (rest(r).length ? [{ ...r, changes: rest(r) } as LeanDoc] : []));
+    const layout = siteLayout(view.paths);
+    const usesPages = kept.some((r) => String(r.file ?? '').startsWith(layout.pagesDir));
+    const [settings, tag] = await Promise.all([repoSettings(lane.repo), findPreviewTag(view.paths, view.read)]);
+    await pushToLane(lane, open, {
+      files: [...files].map(([path, f]) => ({ path, content: isEmptyEntry(f.entry) ? null : serializePage(f.path, f.entry) })),
+      message: [`SEO: take back ${plural(weak.length, 'change')}`, '', ...new Set(weak.map((w) => `- ${w.row.path}`))].join('\n'),
+      title: pullRequestTitle(kept as never),
+      body: (branch) =>
+        pullRequestBody({
+          repo: lane.repo,
+          branch,
+          host: hostKey(rows[0]!.pageUrl),
+          rows: kept as never,
+          notIncluded: weak.map((w) => ({ pageUrl: w.row.pageUrl, type: w.c.type, reason: `RankPilot took it back. ${w.reason}` })),
+          pagesDir: usesPages ? layout.pagesDir : null,
+          helperPath: usesPages ? layout.helperPath : null,
+          indexNow: view.paths.find((p) => p.endsWith(INDEXNOW_FILE)) ?? null,
+          preview: previewSentence(settings, tag),
+          kind: 'rolling',
+        }),
+    });
+  }
+  for (const r of due) {
+    const why = weak.filter((w) => w.row === r).map((w) => w.reason);
+    await SeoChange.updateOne({ _id: r._id, status: 'in_pr' }, { $set: { rules: RULES, ...(rest(r).length ? { changes: rest(r) } : { status: 'withdrawn', closedAt: now, note: why.join(' ') }) } });
+  }
+  for (const id of new Set(weak.map((w) => w.row.handoffId as string | null))) {
+    if (!id) continue;
+    const mine = weak.filter((w) => w.row.handoffId === id);
+    await decideMany(id, mine.map((w) => w.c.changeId), 'skipped', `RankPilot took this back from pull request #${open.number}. ${mine[0]!.reason}`, now).catch((e: Error) => logger.warn({ err: e.message, handoffId: id }, 'change pack not updated'));
+  }
+  return { changes: weak.length, pages: new Set(weak.map((w) => w.row.path)).size };
 }
 
 /**

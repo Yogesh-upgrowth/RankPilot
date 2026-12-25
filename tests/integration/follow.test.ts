@@ -406,3 +406,50 @@ describe('new pages', () => {
     expect((await GuidePage.find({}).sort({ slug: 1 }).lean()).map((g) => [g.slug, g.status])).toEqual([['first-homes', 'declined'], ['second-homes', 'merged']]);
   });
 });
+
+describe('what an older RankPilot proposed', () => {
+  const weak = (n: number, after: string): Change => ({ before: `Homes in Sector ${n}, Gurgaon | Acme`, after });
+  /** as if the rule had not existed when these were proposed, and nobody has read them */
+  const old = (path: Record<string, unknown> = {}) => SeoChange.updateMany(path, { $set: { rules: 0, readBy: null } });
+
+  it('is taken back from its own open pull request when it is no better than what the page has; what a person read or wrote stays', async () => {
+    await publish({
+      '/homes/sector-1': [weak(1, 'Homes in Gurgaon | Acme'), { type: 'replace_meta_description', after: 'Homes in Sector 1: what is for sale there and what it costs.' }],
+      '/homes/sector-2': [weak(2, 'Best Homes for You | Acme')],
+      '/homes/sector-3': [weak(3, 'Good Homes for You | Acme')],
+      '/homes/sector-4': [weak(4, 'New Homes for You | Acme')],
+    }, { readBy: 'alice' });
+    await old({ path: { $ne: '/homes/sector-3' } });
+    const file = (n: number) => gh.read(gh.pull(101).head, `${PAGES}homes.sector-${n}.json`);
+    const byHand = '{ "path": "/homes/sector-4", "title": "My own words" }\n';
+    gh.person.edit(gh.pull(101).head, { [`${PAGES}homes.sector-4.json`]: byHand });
+    await later(15 * 60_000);
+
+    expect(gh.pull(101)).toMatchObject({ state: 'open', title: 'SEO: update 3 pages' });
+    expect(gh.pull(101).body).toMatch(/`\/homes\/sector-2`[^\n]*RankPilot took it back\. It leaves out what the page is about/);
+    expect(file(2)).toBeNull();
+    expect(JSON.parse(file(1)!)).not.toHaveProperty('title');
+    expect(file(1)).toContain('what is for sale there');
+    expect(file(3)).toContain('Good Homes for You');
+    expect(file(4)).toBe(byHand);
+    expect(await row('/homes/sector-2')).toMatchObject({ status: 'withdrawn', note: expect.stringMatching(/^It leaves out/) });
+    expect((await row('/homes/sector-1')).changes.map((c: any) => c.type)).toEqual(['replace_meta_description']);
+    expect(await row('/homes/sector-4')).toMatchObject({ status: 'in_pr', changes: [expect.objectContaining({ edited: true })] });
+    // the page is free for a better change at once
+    expect([...(await restingPages('sc-domain:acme.test')).keys()].sort()).not.toContain('/homes/sector-2');
+    const head = gh.log(gh.pull(101).head).length;
+    await later(15 * 60_000);
+    expect(gh.log(gh.pull(101).head)).toHaveLength(head); // looked at once, not every quarter of an hour
+  });
+
+  it('leaves an open pull request that says there is nothing to review, and puts the next changes into it', async () => {
+    await publish({ '/homes/sector-2': [weak(2, 'Best Homes for You | Acme')] }, { readBy: 'alice' });
+    await old();
+    await later(15 * 60_000);
+    expect(gh.pull(101)).toMatchObject({ state: 'open', title: 'SEO: nothing to review at the moment' });
+    expect(gh.changed(gh.pull(101).head).filter((f) => f.startsWith(PAGES) && !f.includes('_readme'))).toEqual([]);
+    const next = await publish({ '/homes/sector-2': [weak(2, 'Homes for Sale in Sector 2, Gurgaon | Acme')] });
+    expect(next.pullRequest).toMatchObject({ number: 101 });
+    expect(gh.pull(101).title).toBe('SEO: update /homes/sector-2');
+  });
+});

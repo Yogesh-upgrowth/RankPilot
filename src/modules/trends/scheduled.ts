@@ -13,7 +13,8 @@
  * The settings and the last result are in SystemState under "trends.auto".
  */
 import { logger } from '../../shared/logger';
-import { defineJob } from '../../shared/jobs/queue';
+import { defineJob, enqueue } from '../../shared/jobs/queue';
+import { hasTime } from '../../shared/runtime/background';
 import { AppError } from '../../shared/errors';
 import { MAX_PAGES_PER_PR } from '../github/services/rollingService';
 import { adoptOpen } from '../results/services/adopt';
@@ -22,7 +23,7 @@ import { ExpertStudy } from '../expert/models';
 import { act } from '../expert/services/act';
 import { KeywordVolume } from '../seo-research/models/keywordVolume';
 import { SystemState } from '../system/models';
-import { COOLDOWN_DAYS, MAX_PER_RUN, autoDeps, runAuto, type AutoResult, topicsToWrite } from './autorun';
+import { COOLDOWN_DAYS, MAX_PER_RUN, PUBLISH_MS, TOPIC_MS, autoDeps, runAuto, type AutoResult, topicsToWrite } from './autorun';
 import { TrendRun, type LeanDoc } from './models';
 import { isTopicPhrase, similar, takeDistinct } from './phrases';
 import { keyOf } from './service';
@@ -120,8 +121,11 @@ export interface ScheduledOutcome {
   keywords: string[];
 }
 
-/** One scheduled run (also what "Run now" calls). Never throws; the outcome is saved as the last result. */
-export async function runScheduled(opts: { force?: boolean; deadline?: number } = {}): Promise<ScheduledOutcome> {
+/**
+ * One scheduled run (also what "Run now" calls). Never throws; the outcome is saved as the last result. `topicsOnly` is its
+ * second half: new pages, when working on the existing ones took the time there was.
+ */
+export async function runScheduled(opts: { force?: boolean; deadline?: number; topicsOnly?: boolean } = {}): Promise<ScheduledOutcome> {
   const state = await getState();
   const s = state.schedule;
   const save = async (o: ScheduledOutcome, result?: AutoResult) => {
@@ -138,10 +142,15 @@ export async function runScheduled(opts: { force?: boolean; deadline?: number } 
     if (pile) return save({ status: 'skipped', note: pile, keywords: [] });
     const publish = { installationId: s.installationId, repo: s.repo, base: s.base, userId: s.userId };
     // once the site has been studied, the study decides: its pages in the order of what they can gain, then the topics it has no page for
-    const expert = await act(s.siteUrl, publish);
-    const picked = expert ? await topicsToWrite(s.siteUrl, s.count) : await pickFromUploads(s.siteUrl, s.count);
+    const expert = opts.topicsOnly ? null : await act(s.siteUrl, publish);
+    const picked = expert || opts.topicsOnly ? await topicsToWrite(s.siteUrl, s.count) : await pickFromUploads(s.siteUrl, s.count);
+    if (!picked.length && opts.topicsOnly) return { status: 'skipped', note: 'No topic is left without a page.', keywords: [] };
     if (!picked.length && expert) return save({ status: expert.pages ? 'ran' : 'skipped', note: expert.note, keywords: [] });
     if (!picked.length) return save({ status: 'skipped', note: `No uploaded Keyword Planner keyword is left to use (none that was not looked at in ${COOLDOWN_DAYS} days), and the site has not been studied yet.`, keywords: [] });
+    if (expert && opts.deadline !== undefined && !hasTime(opts.deadline, TOPIC_MS + PUBLISH_MS)) {
+      await enqueue('trends.topics', { force: Boolean(opts.force) }, { key: `trends.topics:${s.siteUrl}:${new Date(autoDeps.now()).toISOString().slice(0, 13)}` });
+      return save({ status: 'ran', note: `${expert.note} ${picked.length === 1 ? 'One new page is' : `${picked.length} new pages are`} written next.`, keywords: [] });
+    }
     const result = await runAuto({
       siteUrl: s.siteUrl,
       count: picked.length,
@@ -156,6 +165,7 @@ export async function runScheduled(opts: { force?: boolean; deadline?: number } 
   }
 }
 
+defineJob<{ force?: boolean }>({ kind: 'trends.topics', reserveMs: TOPIC_MS + PUBLISH_MS + 10_000, maxAttempts: 2, run: async (p, ctx) => runScheduled({ topicsOnly: true, force: p.force, deadline: ctx.deadline }) });
 defineJob({ kind: 'trends.auto', reserveMs: 150_000, maxAttempts: 1, run: async (_p, ctx) => runScheduled({ deadline: ctx.deadline }) });
 
 /** Called on every tick: adds this period's run when the schedule is on. Returns 1 when a job was added. */

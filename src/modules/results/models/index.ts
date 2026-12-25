@@ -16,8 +16,9 @@ export type LeanDoc = Record<string, any> & { _id: mongoose.Types.ObjectId };
  *   left_out  the pull request was merged without this page's file
  *   closed    the pull request was closed without merging
  *   undone    it was live and was taken back
+ *   withdrawn RankPilot took it out of the pull request again itself: its newer rules would not propose it
  */
-export const CHANGE_STATUSES = ['in_pr', 'merged', 'live', 'measured', 'not_live', 'left_out', 'closed', 'undone'] as const;
+export const CHANGE_STATUSES = ['in_pr', 'merged', 'live', 'measured', 'not_live', 'left_out', 'closed', 'undone', 'withdrawn'] as const;
 export type ChangeStatus = (typeof CHANGE_STATUSES)[number];
 
 const changeSchema = new Schema(
@@ -35,10 +36,12 @@ const changeSchema = new Schema(
     /** { kind: 'campaign' | 'loop' | 'handoff' | 'guide' | 'hub' | 'links', id } */
     source: { type: Schema.Types.Mixed, default: { kind: 'handoff', id: null } },
     handoffId: { type: String, default: null },
-    /** [{ changeId, type, before, after }] */
+    /** [{ changeId, type, before, after, edited? }] */
     changes: { type: Schema.Types.Mixed, default: [] },
     /** who read these words in RankPilot before the pull request, or null when nobody has */
     readBy: { type: String, default: null },
+    /** the rules (verification/better.ts, RULES) these words were last held against */
+    rules: { type: Number, default: 0 },
     /** why this page was chosen, in words */
     why: { type: String, default: null },
     /** the file that holds the change */

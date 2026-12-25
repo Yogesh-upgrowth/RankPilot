@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { OutOfTime } from '../../../shared/runtime/background';
 import { createAuditProvider } from '../../seo-auditor/ai/aiAssist';
 import { redactSecrets } from '../../seo-auditor/ai/redact';
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
@@ -158,6 +159,7 @@ export async function runGapsAi(p: PageInput, existingTitles: string[], ctx: Use
     u.accepted = drafts.length;
     return { drafts, usage: u };
   } catch (err) {
+    if (err instanceof OutOfTime) throw err;
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Strategist AI stage failed; deterministic recommendations are unaffected');
     return { drafts: [], usage: { ...usage, note: `The AI stage could not be completed (${message.slice(0, 160)}). Deterministic recommendations are unaffected.` } };

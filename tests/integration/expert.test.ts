@@ -37,6 +37,7 @@ import { runScheduled, saveSchedule } from '../../src/modules/trends/scheduled';
 import { inventoryDeps } from '../../src/modules/url-inventory/services/inventoryService';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
 import { refreshInventory, siteInventoryDeps } from '../../src/modules/url-inventory/services/siteInventoryService';
+import { hadTurn } from '../../src/modules/expert/services/act';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 import { Job } from '../../src/shared/jobs/queue';
 import { FakeGitHub } from '../fake-github';
@@ -261,10 +262,32 @@ describe('the expert, on any website', () => {
     // links alone neither block a page nor fill the pull request
     expect((await waitingFor(PROPERTY)).pages).toBe(0);
     expect((await restingPages(PROPERTY)).size).toBe(0);
-    // the next turn finds nothing more to do: every page is being worked on
+    // the next turn, still before the next look at the site, does not take the same pages again
+    expect(await runScheduled({ deadline: Date.now() + 60_000 })).toMatchObject({ note: expect.stringMatching(/Every page RankPilot can improve is being worked on/) });
+    expect(await Campaign.countDocuments({ siteUrl: PROPERTY })).toBe(1);
+    // unless RankPilot took back what it proposed there: then the page is free again
+    expect(await hadTurn(PROPERTY)).toContain('/homes/floor-lamp');
+    const back = await SeoChange.create({ siteUrl: PROPERTY, host: 'x', installationId: 1, repo: 'acme/site', base: 'main', pageUrl: `${c.urls[0]}`, path: '/homes/floor-lamp', pr: { number: 1, url: 'u' }, changes: [], status: 'withdrawn', openedAt: new Date(), closedAt: new Date() });
+    expect(await hadTurn(PROPERTY)).not.toContain('/homes/floor-lamp');
+    await SeoChange.deleteOne({ _id: back._id });
+    // nor does the one after it: every page is being worked on
     await runStudy(PROPERTY, soon());
     expect((await verdictOf('/homes/floor-lamp'))).toMatchObject({ verdict: 'working', before: 'improve' });
     expect(await runScheduled({ deadline: Date.now() + 60_000 })).toMatchObject({ note: expect.stringMatching(/Every page RankPilot can improve is being worked on/) });
+  });
+
+  it('writes missing pages in a turn of their own when the time does not reach', async () => {
+    await saveSchedule({ siteUrl: PROPERTY, installationId: 1, repo: 'acme/site', userId: 'u1', enabled: true });
+    const topics = ((await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any).data.topics;
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'data.topics': [{ topic: 'reading lamp for bed', impressions: 900 }] } });
+    const campaigns = await Campaign.countDocuments({});
+    expect(await runScheduled({ deadline: Date.now() + 60_000 })).toMatchObject({ note: expect.stringMatching(/One new page is written next\.$/) });
+    expect(await Job.findOne({ kind: 'trends.topics' }).lean()).toMatchObject({ status: 'queued' });
+    // that turn only writes new pages; with too little time the topic keeps its place
+    expect(await runScheduled({ topicsOnly: true, deadline: Date.now() + 60_000 })).toMatchObject({ keywords: [], note: expect.stringMatching(/No time was left for 1 more/) });
+    expect(await Campaign.countDocuments({})).toBe(campaigns);
+    await Job.deleteMany({ kind: 'trends.topics' });
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'data.topics': topics } });
   });
 
   it('shows it all through the API, with what only a person can do', async () => {

@@ -1,11 +1,12 @@
 import { AppError, NotFoundError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
-import { hasTime, runInBackground, sleep, workDeadline } from '../../../shared/runtime/background';
+import { OutOfTime, hasTime, runInBackground, sleep, withDeadline, workDeadline } from '../../../shared/runtime/background';
 import { requestContinuation } from '../../../shared/runtime/continuation';
 import { claim, createLeased, isUnheld, leaseKeeper, orphanFilter, releaseLease, type Lease } from '../../../shared/runtime/lease';
 import { createReaudit, REAUDIT_MAX_PAGES as REAUDIT_CEILING } from '../../draft-reauditor/services/reauditService';
 import { DraftReaudit } from '../../draft-reauditor/models';
-import { AI_MAX_PAGES, createDraft, setChangeStatus } from '../../page-draft-generator/services/draftService';
+import { getDraftProvider } from '../../page-draft-generator/ai/draftAi';
+import { AI_MAX_PAGES, createDraft, setChangeStatuses } from '../../page-draft-generator/services/draftService';
 import { PageDraftDoc } from '../../page-draft-generator/models';
 import type { DraftReport } from '../../page-draft-generator/types';
 import { rankOpportunities, type Opportunity, type PageMetrics } from '../../search-console/engine/opportunities';
@@ -16,14 +17,15 @@ import { ensureSiteProgress, startSiteAudit } from '../../seo-auditor/services/s
 import { normUrl } from '../../seo-improvement-strategist/engine/searchConsole';
 import type { PageInput } from '../../seo-improvement-strategist/engine/util';
 import { loadSiteAudit } from '../../seo-improvement-strategist/services/inputLoader';
-import { addRecommendations, createPlan, getPlanDoc, setStatus } from '../../seo-improvement-strategist/services/planService';
+import { addRecommendations, createPlan, getPlanDoc, setStatuses } from '../../seo-improvement-strategist/services/planService';
 import { createPlanBody, type ImprovementPlanReport, type Recommendation } from '../../seo-improvement-strategist/types';
 import { AutopilotRun, type LeanDoc } from '../models';
 import { focusRecommendations, trendRecommendations } from './trendRecs';
+import { siteSpread } from '../../expert/searches';
 import { STEP_LABELS, STEP_NAMES, type AutopilotBody, type Step, type StepName, type WeakPage } from '../types';
 
 /** Replaceable in tests. */
-export const autopilotDeps = { startSiteAudit, pollMs: 1000, auditTimeoutMs: 15 * 60_000, /** pause before retrying pages that timed out in the audit step */ auditRetryPauseMs: 5000, /** pause before the one retry of a re-audit whose page did not answer */ reauditRetryPauseMs: 20_000 };
+export const autopilotDeps = { startSiteAudit, pollMs: 1000, auditTimeoutMs: 15 * 60_000, /** pause before retrying pages that timed out in the audit step */ auditRetryPauseMs: 5000, /** pause before the one retry of a re-audit whose page did not answer */ reauditRetryPauseMs: 20_000, /** the AI provider the drafts use */ aiName: (): string => getDraftProvider().name };
 
 /** Told when a run reaches a final state (the closed loop registers here, so this module never imports it). */
 export const autopilotHooks: { onFinished: ((runId: string) => Promise<void>) | null; listeners: ((runId: string) => Promise<void>)[] } = { onFinished: null, listeners: [] };
@@ -40,11 +42,20 @@ const NOT_ACCEPTED = new Set(['developer_task', 'add_visual_spec']);
 /**
  * Serverless hand-offs. Each step declares the most time it may need; a step never starts with less than that left in
  * the current invocation. Instead the run checkpoints and continues in a fresh invocation (see continueAutopilot).
- * On a long-running server the deadline is infinite and none of this applies.
+ * Drafting and re-auditing can stop anywhere: AI answers and re-audited pages are kept, so only what is missing is done
+ * again. On a long-running server the deadline is infinite and none of this applies.
  */
-const STEP_RESERVE_MS: Record<StepName, number> = { sync_gsc: 60_000, rank_pages: 5_000, audit_pages: 40_000, plan: 60_000, approve: 20_000, draft: 150_000, accept: 20_000, reaudit: 170_000 };
+const STEP_RESERVE_MS: Record<StepName, number> = { sync_gsc: 60_000, rank_pages: 5_000, audit_pages: 40_000, plan: 60_000, approve: 20_000, draft: 90_000, accept: 20_000, reaudit: 60_000 };
+/**
+ * The free AI services answer about three requests a minute for all runs together. Many runs at once only wait for each
+ * other until each is cut off, so the two oldest draft and the others wait for their turn.
+ */
+const DRAFT_AT_ONCE = 2;
+const WAIT_TURN_MS = 2 * 60_000;
+/** Runs nobody is working on that one tick takes up, the oldest first. More at once slow each other down. */
+const CARRY_ON_AT_ONCE = 6;
 /** A run continues in fresh invocations at most this many times (each one is a full serverless time budget). */
-export const MAX_CONTINUATIONS = 20;
+export const MAX_CONTINUATIONS = 40;
 /** A run whose worker stopped is continued automatically only while it is recent; older ones are marked interrupted. */
 const AUTO_CONTINUE_WITHIN_MS = 24 * 3600_000;
 const ACTIVE = ['queued', 'running'];
@@ -119,7 +130,7 @@ export async function continueAutopilot(id: string): Promise<boolean> {
  */
 export async function recoverInterruptedRuns(ids?: string[]): Promise<number> {
   const filter = { ...orphanFilter(ACTIVE), ...(ids ? { _id: { $in: ids } } : {}) };
-  const orphans = (await AutopilotRun.find(filter, { _id: 1, createdAt: 1, continuations: 1 }).limit(50).lean()) as LeanDoc[];
+  const orphans = (await AutopilotRun.find(filter, { _id: 1, createdAt: 1, continuations: 1 }).sort({ createdAt: 1 }).limit(CARRY_ON_AT_ONCE).lean()) as LeanDoc[];
   let n = 0;
   for (const o of orphans) {
     const recent = Date.now() - new Date(o.createdAt).getTime() < AUTO_CONTINUE_WITHIN_MS;
@@ -163,6 +174,8 @@ export async function getRun(id: string) {
 class StopRun extends Error {}
 /** The invocation is near its deadline: checkpoint and continue in a fresh one. */
 class YieldRun extends Error {}
+/** Older runs are using the AI services: the timer looks again in a few minutes. */
+class WaitTurn extends YieldRun {}
 /** Another worker owns the run now (this one was frozen past its lease): stop without writing anything. */
 class LostLease extends Error {}
 
@@ -171,7 +184,7 @@ const TIMEOUT_RE = /time(d)?[ -]?out|did not (respond|answer)|ETIMEDOUT|aborted/
 async function execute(id: string, req: AutopilotBody, lease: Lease, mode: Mode, deadline: number): Promise<void> {
   let finished = false;
   try {
-    await executeSteps(id, req, lease, mode, deadline, () => (finished = true));
+    await withDeadline(deadline, () => executeSteps(id, req, lease, mode, deadline, () => (finished = true)));
   } finally {
     leaseKeeper.drop(AutopilotRun, id);
   }
@@ -192,7 +205,10 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     // Steps that are not done start again (a failed step, the steps skipped after it, one interrupted while running).
     // A step that was running when the previous invocation handed off keeps its start time, so its timeout still counts.
     for (const s of steps) if (s.status !== 'done') Object.assign(s, { status: 'pending', detail: null, startedAt: mode === 'continue' && s.status === 'running' ? s.startedAt : null, finishedAt: null });
-    notes.push(mode === 'continue' ? `Continued at ${now()} in a fresh invocation; finished steps were kept.` : `Resumed at ${now()}: steps already done were not repeated.`);
+    const again = mode === 'continue' ? `Continued at ${now()} in a fresh invocation; finished steps were kept.` : `Resumed at ${now()}: steps already done were not repeated.`;
+    // one line however often it was carried on
+    if (mode === 'continue' && notes.at(-1)?.startsWith('Continued at')) notes[notes.length - 1] = again;
+    else notes.push(again);
   }
   const redo = (n: StepName) => steps.find((s) => s.name === n)!.status !== 'done';
   /** Every write is conditional on still holding the lease, so a stale worker can never overwrite newer progress. */
@@ -205,6 +221,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     if (!hasTime(deadline, STEP_RESERVE_MS[n])) throw new YieldRun();
     const s = step(n);
     s.status = 'running';
+    s.detail = null;
     s.startedAt ??= now();
     await save({ status: 'running', stage: n });
   };
@@ -214,6 +231,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     s.detail = detail;
     s.finishedAt = now();
     if (status === 'skipped') s.startedAt ??= s.finishedAt;
+    else logger.info({ autopilotId: id, step: n, ms: Date.parse(s.finishedAt) - Date.parse(s.startedAt ?? s.finishedAt) }, 'autopilot: step done');
     await save();
   };
   const skipRest = async (reason: string) => {
@@ -224,7 +242,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     markFinished();
   };
   const failStep = async (n: StepName, e: unknown): Promise<never> => {
-    if (e instanceof YieldRun || e instanceof LostLease) throw e;
+    if (e instanceof YieldRun || e instanceof OutOfTime || e instanceof LostLease) throw e;
     const s = step(n);
     s.status = 'failed';
     s.detail = msg(e);
@@ -341,7 +359,7 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
             const one = await waitFor(String((await autopilotDeps.startSiteAudit({ urls: [u] }, 'autopilot'))._id), Date.now());
             done[u] = one.status === 'completed' && ((one.pages ?? []) as { auditId?: string | null }[]).some((x) => x.auditId) ? 'recovered' : 'still';
           } catch (e) {
-            if (e instanceof YieldRun || e instanceof LostLease) throw e;
+            if (e instanceof YieldRun || e instanceof OutOfTime || e instanceof LostLease) throw e;
             done[u] = 'still';
           }
           await save();
@@ -382,7 +400,10 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
         await save();
         recs = ((doc.report as ImprovementPlanReport).recommendations ?? []) as Recommendation[];
         if (req.pageFocus?.length || req.trendFocus) {
-          const extra = req.pageFocus?.length ? focusRecommendations(recs, pages.map((p) => p.url), req.pageFocus) : trendRecommendations(recs, pages.map((p) => p.url), req.trendFocus!);
+          const present = pages.map((p) => ({ url: p.url, title: p.report.extracted.seo.title ?? null, description: p.report.extracted.seo.metaDescription ?? null }));
+          const extra = req.pageFocus?.length ? focusRecommendations(recs, present, req.pageFocus) : trendRecommendations(recs, present, req.trendFocus!, await siteSpread(req.siteUrl, pages.map((p) => p.url)));
+          const left = present.length - new Set([...recs, ...extra].filter((r) => r.affectedComponent === '<title>').map((r) => normUrl(r.pageUrl))).size;
+          if (left > 0) notes.push(`${left} of ${present.length} pages keep their search title: it already names the page and holds the search it is found for.`);
           await addRecommendations(ids.planId, extra);
           recs = [...recs, ...extra];
         }
@@ -427,10 +448,8 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     }
     approved = [];
     try {
-      for (const r of chosen) {
-        if (r.status !== 'approved') await setStatus(ids.planId!, r.id, 'approved', 'Approved automatically by autopilot (a draftable, non-research recommendation on a weak page).', 'autopilot');
-        approved.push(r.id);
-      }
+      await setStatuses(ids.planId!, chosen.filter((r) => r.status !== 'approved').map((r) => r.id), 'approved', 'Approved automatically by autopilot (a draftable, non-research recommendation on a weak page).', 'autopilot');
+      approved = chosen.map((r) => r.id);
     } catch (e) {
       await failStep('approve', e);
     }
@@ -447,6 +466,11 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     let draftReport: DraftReport | null = null;
     if (!redo('draft')) draftReport = ((await PageDraftDoc.findById(ids.draftId).lean()) as LeanDoc | null)?.report as DraftReport;
     else {
+    if (req.useAi && !(await itsTurn(id, stored.createdAt))) {
+      Object.assign(step('draft'), { status: 'running', startedAt: step('draft').startedAt ?? now(), detail: `Waits for its turn: the free AI services answer a few requests a minute, so ${DRAFT_AT_ONCE} runs use them at a time.` });
+      await save({ status: 'running', stage: 'draft' });
+      throw new WaitTurn();
+    }
     await begin('draft');
     try {
       // a draft this run already made (before a hand-off) is reused, never made twice
@@ -481,17 +505,10 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     const accPages = acceptable.slice(0, REAUDIT_MAX_PAGES);
     accepted = [];
     try {
-      for (const p of accPages) for (const c of p.changes) {
-        if (c.status !== 'accepted') {
-          try {
-            await setChangeStatus(ids.draftId!, c.id, 'accepted', 'Accepted automatically by autopilot.');
-          } catch (e) {
-            if ((e as { code?: string }).code === 'FACTS_NOT_CONFIRMED') continue; // figures a person must confirm: never auto-accepted
-            throw e;
-          }
-        }
-        accepted.push(c.id);
-      }
+      const wanted = accPages.flatMap((p) => p.changes);
+      // figures a person must confirm come back as refused: they are never accepted automatically
+      const refused = await setChangeStatuses(ids.draftId!, wanted.filter((c) => c.status !== 'accepted').map((c) => ({ changeId: c.id, status: 'accepted' as const, note: 'Accepted automatically by autopilot.' })));
+      accepted = wanted.filter((c) => !refused.has(c.id)).map((c) => c.id);
     } catch (e) {
       await failStep('accept', e);
     }
@@ -545,16 +562,27 @@ async function executeSteps(id: string, req: AutopilotBody, lease: Lease, mode: 
     await finish('completed', 'done');
   } catch (e) {
     if (e instanceof StopRun || e instanceof LostLease) return;
-    if (e instanceof YieldRun) {
+    if (e instanceof YieldRun || e instanceof OutOfTime) {
       // checkpoint: the current step stays "running" with its start time; a fresh invocation carries on from it
       await save({ status: 'running' }).catch(() => undefined);
-      await releaseLease(AutopilotRun, id, lease, true);
+      // waiting is no progress and no attempt either
+      if (e instanceof WaitTurn) await AutopilotRun.updateOne({ _id: id, continuations: { $gt: 0 } }, { $inc: { continuations: -1 } }).catch(() => undefined);
+      // a waiting run is left alone for a moment, or every look at it would start it for nothing
+      await releaseLease(AutopilotRun, id, lease, true, e instanceof WaitTurn ? { lease: { owner: 'waiting', until: new Date(Date.now() + WAIT_TURN_MS) } } : {});
+      if (e instanceof WaitTurn) return;
       if (!(await requestContinuation('autopilot', id))) logger.warn({ autopilotId: id }, 'autopilot handed off without a continuation; the next reader or cron tick carries it on');
       return;
     }
     logger.error({ err: e, autopilotId: id }, 'autopilot failed');
     await finish('failed', 'failed', { code: e instanceof AppError ? e.code : 'AUTOPILOT_FAILED', message: msg(e) }).catch(() => undefined);
   }
+}
+
+/** True when fewer than DRAFT_AT_ONCE older runs are at the drafting step. Only the free chain has to be shared like this. */
+async function itsTurn(id: string, createdAt: Date): Promise<boolean> {
+  if (autopilotDeps.aiName() !== 'chain') return true;
+  const older = await AutopilotRun.countDocuments({ _id: { $ne: id }, status: 'running', stage: 'draft', createdAt: { $lt: createdAt, $gt: new Date(Date.now() - AUTO_CONTINUE_WITHIN_MS) } });
+  return older < DRAFT_AT_ONCE;
 }
 
 const isDraftable = (r: Recommendation) => r.scope === 'page' && !r.requiresResearch && !r.developerAction && DRAFTABLE.has(r.category);

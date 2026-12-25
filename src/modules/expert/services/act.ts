@@ -1,10 +1,12 @@
 import { logger } from '../../../shared/logger';
+import { Campaign } from '../../campaigns/models';
 import { shutPages, type Refused } from '../engine/access';
 import type { PageFocus } from '../../autopilot/types';
 import { DEFAULT_FIXES, createCampaign, seedCampaign, setAutoPublish, startDrafts, updateCampaign } from '../../campaigns/service';
 import { pathKey } from '../../github/editor/overrides';
 import { publishLinks } from '../../github/services/publishService';
 import { MAX_PAGES_PER_PR } from '../../github/services/rollingService';
+import { SeoChange } from '../../results/models';
 import { restingPages, waitingFor } from '../../results/services/ledger';
 import { terms } from '../engine/demand';
 import { hash, pageKey, subjectName } from '../engine/facts';
@@ -29,9 +31,9 @@ const WORDING = ['replace_title', 'replace_meta_description'];
 
 /**
  * The pages to work on next, in the order of the clicks they can bring, each with what it needs. Null while the site has
- * no finished study.
+ * no finished study. `leaveOut` holds the paths of pages that are not to be taken now.
  */
-export async function picks(siteUrl: string, limit: number, leaveOut: string[] = []): Promise<Picks | null> {
+export async function picks(siteUrl: string, limit: number, leaveOut: Set<string> = new Set()): Promise<Picks | null> {
   const study = (await ExpertStudy.findOne({ siteUrl, 'data.judgedAt': { $exists: true } }, { refused: 1, 'data.health': 1, 'data.learned': 1 }).lean()) as LeanDoc | null;
   if (!study) return null;
   const down = ['collapsed', 'falling'].includes((study.data.health as Health | null)?.state ?? '');
@@ -40,7 +42,10 @@ export async function picks(siteUrl: string, limit: number, leaveOut: string[] =
     ...(down ? WORDING.map((change) => ({ change, why: 'the whole site is shown less by Google, and new wording does not repair that' })) : []),
   ];
   const shut = shutPages(study.refused as Refused | null);
-  const find = async (where: object, n: number) => ((await ExpertPage.find({ siteUrl, $and: [where], who: 'rankpilot', focus: { $ne: null }, url: { $nin: leaveOut }, verdict: { $nin: down ? ['click', 'unseen'] : ['unseen'] } }).sort({ order: 1 }).limit(n).lean()) as LeanDoc[]).map((r) => ({ url: r.url, name: r.name, type: r.type, verdict: r.verdict, gain: r.gain, why: r.why, ...(r.focus as Focus) }));
+  const find = async (where: object, n: number): Promise<Picks['pages']> => {
+    const rows = (await ExpertPage.find({ siteUrl, $and: [where], who: 'rankpilot', focus: { $ne: null }, verdict: { $nin: down ? ['click', 'unseen'] : ['unseen'] } }, { url: 1, name: 1, type: 1, verdict: 1, gain: 1, why: 1, focus: 1 }).sort({ order: 1 }).limit(n + leaveOut.size).lean()) as LeanDoc[];
+    return rows.filter((r) => !leaveOut.has(pathKey(r.url))).slice(0, n).map((r) => ({ url: r.url, name: r.name, type: r.type, verdict: r.verdict, gain: r.gain, why: r.why, reword: r.verdict === 'click', ...(r.focus as Focus) }));
+  };
   return { hold, pages: limit > 0 && !study.refused?.all ? await find(shut ? { url: { $not: shut } } : {}, limit) : [], shut: shut ? await find({ url: shut }, PER_TURN) : [] };
 }
 
@@ -111,13 +116,31 @@ async function addLinks(siteUrl: string, publish: Publish, pages: Picks['pages']
   }
 }
 
+const DAY = 86_400_000;
+/**
+ * Pages that had a turn lately. A week, so that every page gets one before any gets its second: the study runs once a day and
+ * its order would otherwise bring the same pages back every few hours. A day when the turn came to nothing because something
+ * failed, and no wait at all when RankPilot took back what that turn proposed.
+ */
+export async function hadTurn(siteUrl: string): Promise<string[]> {
+  const since = new Date(Date.now() - 7 * DAY);
+  const back = (await SeoChange.find({ siteUrl, status: 'withdrawn', closedAt: { $gte: since } }, { path: 1, openedAt: 1 }).lean()) as LeanDoc[];
+  const rows = (await Campaign.find({ siteUrl, createdAt: { $gte: since } }, { urls: 1, createdAt: 1, 'batches.urls': 1, 'batches.status': 1, 'batches.note': 1 }).lean()) as LeanDoc[];
+  return rows.flatMap((c) => {
+    const failed = new Set(((c.batches ?? []) as LeanDoc[]).filter((b) => b.status === 'failed' || /AI stage failed/.test(b.note ?? '')).flatMap((b) => (b.urls ?? []) as string[]).map(pathKey));
+    const today = Date.now() - new Date(c.createdAt).getTime() < DAY;
+    return ((c.urls ?? []) as string[]).map(pathKey).filter((p) => (today || !failed.has(p)) && !back.some((r) => r.path === p && new Date(r.openedAt) >= new Date(c.createdAt)));
+  });
+}
+
 /**
  * Takes up the next pages: one campaign that drafts what each page needs, checks it and adds it to the open pull request.
  * Nothing is merged. Stops while 100 pages wait for an answer.
  */
 export async function act(siteUrl: string, publish: Publish): Promise<Acted | null> {
   const room = MAX_PAGES_PER_PR - (await waitingFor(siteUrl)).pages;
-  const next = await picks(siteUrl, Math.min(PER_TURN, Math.max(0, room)));
+  const [turns, resting] = await Promise.all([hadTurn(siteUrl), restingPages(siteUrl)]);
+  const next = await picks(siteUrl, Math.min(PER_TURN, Math.max(0, room)), new Set([...turns, ...resting.keys()]));
   if (!next) return null;
   const waits = next.shut.length ? ' The pages your website does not show to RankPilot wait until you let it in (see “What only you can do”).' : '';
   const links = await addLinks(siteUrl, publish, [...next.pages, ...next.shut]);

@@ -68,6 +68,7 @@ const pageSchema = new Schema(
   { versionKey: false, minimize: false },
 );
 pageSchema.index({ siteUrl: 1, url: 1 }, { unique: true });
+pageSchema.index({ url: 1 });
 pageSchema.index({ siteUrl: 1, verdict: 1, order: 1 });
 pageSchema.index({ siteUrl: 1, order: 1 });
 

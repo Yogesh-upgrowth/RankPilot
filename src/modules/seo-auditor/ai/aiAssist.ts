@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { OutOfTime } from '../../../shared/runtime/background';
 import { MongoResponseCache } from '../../content-generation/models';
 import { AnthropicProvider } from '../../content-generation/providers/anthropicProvider';
 import type { BaseProvider } from '../../content-generation/providers/base';
@@ -194,6 +195,7 @@ export async function runAiAssist(input: AuditInput, scan: ScanEvidence, rules: 
     }
     return out;
   } catch (err) {
+    if (err instanceof OutOfTime) throw err;
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'AI-assisted audit review failed; deterministic results are unaffected');
     return { outcomes: {}, usage: { ...usage, note: `The AI review could not be completed (${message.slice(0, 160)}). Deterministic results are unaffected.` } };

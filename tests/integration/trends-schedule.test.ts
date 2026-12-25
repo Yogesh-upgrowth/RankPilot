@@ -150,12 +150,14 @@ describe('automatic schedule', () => {
     expect(await pileUp(SITE)).toBeNull();
   });
 
-  it('stops in time: a topic that no longer fits keeps its turn for the next run', async () => {
+  it('stops in time: topics that no longer fit keep their turn for the next run', async () => {
     await TrendRun.deleteMany({});
     await Campaign.deleteMany({});
     const first = await runScheduled({ force: true, deadline: Date.now() + 60_000 });
-    expect(first).toMatchObject({ status: 'ran', keywords: ['flats in gurgaon (9,000/month)'], note: expect.stringMatching(/^1 topic: .*No time was left for 1 more; the next run takes it\.$/) });
-    expect((await pickFromUploads(SITE, 1))[0]!.keyword).toBe('sector 56 gurgaon');
+    // starting one with a minute left would only get it cut off half-way
+    expect(first).toMatchObject({ status: 'ran', keywords: [], note: expect.stringMatching(/^0 topics: .*No time was left for 2 more; the next run takes them\.$/) });
+    expect(await TrendRun.countDocuments({})).toBe(0);
+    expect((await pickFromUploads(SITE, 1))[0]!.keyword).toBe('flats in gurgaon');
   });
 
   it('says so when the upload has no keyword left, and a forced run works while switched off', async () => {

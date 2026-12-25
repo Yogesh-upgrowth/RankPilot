@@ -65,6 +65,18 @@ for another place, number or kind ("for rent" on a page of flats for sale) is ne
 A page whose file cannot be told for certain is never touched; the pull request says so. New pages are only created on
 Next.js sites. The code is in `src/modules/github/editor` (`pageChanges.ts`, `documents.ts`).
 
+## Better than now, or not at all
+
+Every change is compared with what the page has now, by fixed rules (`src/modules/verification/better.ts`) and whoever
+wrote it. A new title has to name what the page is about, keep the words people search for and add something: a title that
+is shorter, broader or only different is refused. A new text has to say something about the subject that the page does not
+say already. A title that already names the subject at a good length is left alone, unless many see it and few click.
+
+What people type counts only for the page it is about: "house in gurgaon" does not belong into the title of one project.
+The rules apply when a change is written, before it is published, and once to what RankPilot itself proposed earlier: a
+change nobody has read and that is no better is taken out of the open pull request, with the reason. What a person has read
+or edited stays.
+
 ## Is the website there at all?
 
 Every 15 minutes RankPilot opens the start page (`services/uptime.ts`). Two more looks make sure one bad answer is not

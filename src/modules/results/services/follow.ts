@@ -6,7 +6,8 @@ import { readPageFile } from '../../github/editor/pageChanges';
 import { pathKey } from '../../github/editor/overrides';
 import { findProduction } from '../../github/services/previewService';
 import { getPullRequest, type PrState } from '../../github/services/prService';
-import { repoView } from '../../github/services/publishService';
+import { repoView, takeBack } from '../../github/services/publishService';
+import { RULES } from '../../verification/better';
 import { openLanes, repairConflict, saveLaneState, withLane, type Lane } from '../../github/services/rollingService';
 import { decideMany } from '../../handoff/services/handoffService';
 import { ImpactDoc } from '../../impact-tracker/models';
@@ -15,7 +16,7 @@ import { templatePattern } from '../../search-gaps/services/templates';
 import { gscRuntime } from '../../search-console/client/googleClient';
 import { getAccessToken, pagesInRange, type RangeMetrics } from '../../search-console/services/gscService';
 import { InventoryPage } from '../../url-inventory/models';
-import { expectFrom, type ChangeRow } from '../engine/entry';
+import { expectFrom, markEdited, type ChangeRow } from '../engine/entry';
 import { readResult, sum, type Comparison, type Reading } from '../engine/measure';
 import { SeoChange, type LeanDoc } from '../models';
 import { DAY, hostKey, isPageFile, refreshRows, rowsOfPr } from './ledger';
@@ -25,7 +26,8 @@ import { checkLivePage } from './livePage';
  * Follows every change after its pull request was opened, so that nobody has to ask what happened to it:
  *
  *   1. pull requests   merged: what really landed is read from the site's repository; closed: the pages rest for 28 days;
- *                      open: pages a person took out are noted, and a conflict with the base branch is cleared
+ *                      open: pages a person took out are noted, a conflict with the base branch is cleared, and changes
+ *                      RankPilot itself would no longer propose are taken back
  *   2. the live page   minutes after the merge: does the page show the new words? Then search engines are told
  *   3. Google's visit  when did Google read the new version
  *   4. results         after 7, 14 and 28 days: clicks and views next to similar pages nobody changed
@@ -139,7 +141,12 @@ async function onePullRequest(g: PrGroup, lane: LeanDoc | undefined, out: Follow
       const now = new Date(followDeps.now());
       for (const r of fresh.gone) await SeoChange.updateOne({ _id: r._id, status: 'in_pr' }, { $set: { status: 'left_out', closedAt: now, note: 'A person took this page out of the pull request.' } });
       await tellPacks(fresh.gone, 'skipped', `A person took this page out of pull request #${g.number}.`, now);
-      for (const r of fresh.rows) await SeoChange.updateOne({ _id: r._id, status: 'in_pr' }, { $set: { changes: r.changes } });
+      for (const r of fresh.rows) await SeoChange.updateOne({ _id: r._id, status: 'in_pr' }, { $set: { changes: markEdited((rows.find((x) => x._id === r._id)?.changes ?? []) as ChangeRow[], r.changes as ChangeRow[]) } });
+    }
+    if (lane && rows.some((r) => !r.readBy && isPageFile(r.file) && (r.rules ?? 0) < RULES)) {
+      const ref = { installationId: g.installationId, repo: g.repo, base: g.base, lane: lane.lane as Lane };
+      const back = await withLane(ref, async (open) => (open && open.number === g.number ? takeBack(ref, open, new Date(followDeps.now())) : null));
+      if (back?.changes) out.notes.push(`${back.changes} change${back.changes === 1 ? '' : 's'} on ${back.pages} page${back.pages === 1 ? '' : 's'} taken back from pull request #${g.number}: no better than what the pages have now.`);
     }
     if (lane) await saveLaneState(lane._id, { at: new Date(followDeps.now()).toISOString(), headSha: st.headSha, mergeable: st.mergeable, note });
     return;

@@ -9,6 +9,7 @@ import { chainDeps, ChainProvider, chainStatus, classifyFailure } from '../../..
 import { ProviderError, type LLMGenerationRequest, type LLMGenerationResult } from '../../../src/modules/content-generation/providers/interfaces';
 import { OpenAiProvider, rateLimitWaitMs } from '../../../src/modules/content-generation/providers/openaiProvider';
 import { healthClock, resetServiceHealth, restingUntil } from '../../../src/shared/quota/serviceHealth';
+import { OutOfTime, withDeadline } from '../../../src/shared/runtime/background';
 
 /** A service that fails a set number of times with a given error, then answers. */
 class Fake extends BaseProvider {
@@ -233,5 +234,45 @@ describe('OpenAI-compatible services that refuse JSON mode or a system message (
     expect(bodies[1]!.messages.map((m) => m.role)).toEqual(['user']);
     await p.generateText({ task: 'seo_audit', system: 's', prompt: 'again', json: true });
     expect(bodies).toHaveLength(3);
+  });
+});
+
+describe('the time an invocation has', () => {
+  const one = 'groq:openai/gpt-oss-120b';
+  const inTime = (ms: number, prompt = 'p') => withDeadline(Date.now() + ms, () => new ChainProvider().generateText({ task: 'seo_strategy', system: 's', prompt }));
+  beforeEach(() => Object.assign(config.ai, { chainBrain: one }));
+
+  it('waits for a short limit as often as it takes while there is time, and only once when a person waits', async () => {
+    let refused = 5; // each round asks twice: the service itself retries once
+    behaviour[one] = () => (refused-- > 0 ? limit(10)() : null);
+    await expect(inTime(120_000)).resolves.toMatchObject({ provider: 'groq' });
+    expect(fakes.get(one)!.calls).toBe(6);
+    refused = 5;
+    await expect(ask()).rejects.toThrow(/could answer/);
+  }, 20_000);
+
+  it('stops before the time is up instead of being cut off: no service is asked, and none is blamed', async () => {
+    await expect(inTime(30_000)).rejects.toBeInstanceOf(OutOfTime);
+    expect(fakes.size).toBe(0);
+    behaviour[one] = limit(90_000);
+    await expect(inTime(120_000)).rejects.toBeInstanceOf(OutOfTime);
+    expect(fakes.get(one)!.calls).toBe(1);
+  });
+
+  it('does not wait for a limit that lasts hours: the work goes on without that service', async () => {
+    behaviour[one] = () => new ProviderError('Rate limit reached for requests per day (RPD)', true, 429, 3 * 3600_000);
+    await expect(inTime(120_000)).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/daily limit reached/) });
+  });
+
+  it('never asks a model again for what is larger than its limit, and still uses it for less', async () => {
+    Object.assign(config.ai, { chainBrain: `groq:small, ${one}` });
+    behaviour['groq:small'] = () => new ProviderError('Request too large for model `small` on tokens per minute (TPM): Limit 1000, Requested 1800', true, 429, 60_000);
+    const long = 'word '.repeat(1000);
+    expect((await inTime(120_000, long)).model).toBe('openai/gpt-oss-120b');
+    expect(await restingUntil('ai:groq:small')).toBeNull();
+    expect((await inTime(120_000, long)).model).toBe('openai/gpt-oss-120b');
+    expect(fakes.get('groq:small')!.calls).toBe(1);
+    behaviour['groq:small'] = () => null;
+    expect((await inTime(120_000)).model).toBe('small');
   });
 });

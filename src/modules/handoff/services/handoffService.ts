@@ -48,6 +48,7 @@ export function buildPack(reaudit: { id: string; draftId: string; planId: string
         verdict, instructions: buildInstructions(a.type, c), html: buildHtml(a.type, c.after), decision: 'pending', note: null, decidedAt: null,
         origin: dc.origin === 'ai' ? 'ai' : 'deterministic',
         basis: typeof dc.basis === 'string' ? dc.basis : null,
+        ...(Array.isArray(dc.searches) && dc.searches.length ? { searches: dc.searches as string[] } : {}),
         claims: detectClaims(c.after).map((x) => ({ kind: x.kind, text: x.text, vague: x.vague })),
       });
     }

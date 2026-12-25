@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { OutOfTime } from '../../../shared/runtime/background';
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import { sanitizeText, untrusted } from '../../content-generation/utils/text';
 import { redactSecrets } from '../../seo-auditor/ai/redact';
@@ -258,6 +259,7 @@ export async function runDraftAi(p: PageInput, recs: Recommendation[], businessC
     }
     return out;
   } catch (err) {
+    if (err instanceof OutOfTime) throw err;
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Page draft AI stage failed; deterministic drafts are unaffected');
     usage.note = `${usage.note ?? ''} The AI stage failed for ${p.url} (${message.slice(0, 900)}). Deterministic drafts are unaffected.`.trim();

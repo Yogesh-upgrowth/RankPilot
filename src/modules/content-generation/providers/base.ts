@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { config } from '../../../config';
 import { AppError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
+import { msLeft } from '../../../shared/runtime/background';
 import { assertAiAllowed, recordEgress, scrubOutbound } from '../../../shared/security/egress';
 import {
   ProviderError,
@@ -66,6 +67,9 @@ export function extractJson(text: string): unknown {
   }
   throw new Error(`Response is not valid JSON (${(lastErr as Error)?.message ?? 'parse error'})`);
 }
+
+/** How long one request may take: never longer than the invocation it is made in. */
+export const requestTimeout = (): number => Math.max(5_000, Math.min(config.content.providerTimeoutMs, msLeft() ?? Number.POSITIVE_INFINITY));
 
 export const cacheKey = (parts: string[]) => crypto.createHash('sha256').update(parts.join('\u0001')).digest('hex');
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { OutOfTime } from '../../../shared/runtime/background';
 import { redactSecrets } from '../../seo-auditor/ai/redact';
 import type { LLMProvider } from '../../content-generation/providers/interfaces';
 import { sanitizeText, untrusted } from '../../content-generation/utils/text';
@@ -191,6 +192,7 @@ export async function runCompetitorGapsAi(p: PageInput, bp: BenchmarkPage, exist
     u.accepted = drafts.length;
     return { drafts, usage: u };
   } catch (err) {
+    if (err instanceof OutOfTime) throw err;
     const message = redactSecrets(sanitizeText((err as Error).message));
     logger.warn({ err: message }, 'Strategist AI competitor pass failed; other recommendations are unaffected');
     return { drafts: [], usage: { ...usage, note: `The AI competitor pass could not be completed (${message.slice(0, 160)}). Other recommendations are unaffected.` } };

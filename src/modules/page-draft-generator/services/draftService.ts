@@ -10,6 +10,8 @@ import { checkFacts, FACT_CHECKED_TYPES } from '../engine/factGuard';
 import { splitSensitive } from '../engine/sensitive';
 import { draftDeterministic, pageByUrl, type RawChange } from '../engine/deterministic';
 import { PageDraftDoc, type LeanDoc } from '../models';
+import { searchesOf } from '../../expert/searches';
+import { notBetter } from '../../verification/better';
 import { draftToMarkdown } from '../report/markdown';
 import { ENGINE_VERSION, PROMPT_VERSION, type CreateDraftBody, type DraftReport, type NotDrafted, type PageChange, type PageDraft } from '../types';
 
@@ -130,6 +132,16 @@ export async function createDraft(body: CreateDraftBody, actor = 'anonymous'): P
     raw.length = 0;
     raw.push(...kept);
   }
+  // a change has to be better than what the page has now, whoever wrote it
+  const searches = await searchesOf(raw.map((c) => c.pageUrl));
+  for (const c of raw.splice(0)) {
+    const page = pageByUrl(pages, c.pageUrl);
+    const h1 = page?.report.extracted.headings.items.find((h) => h.level === 1)?.text ?? null;
+    const typed = [...new Set([...(selected.find((r) => r.id === c.recommendationId)?.searches ?? []), ...searches(c.pageUrl)])].slice(0, 10);
+    const worse = notBetter({ type: c.type, before: c.before, after: c.after, url: c.pageUrl, h1, pageText: page ? pageText(page.report) : null, searches: typed });
+    if (!worse) raw.push({ ...c, ...(typed.length ? { searches: typed } : {}) });
+    else notDrafted.push({ recommendationId: c.recommendationId, pageUrl: c.pageUrl, title: selected.find((r) => r.id === c.recommendationId)?.title ?? 'Change', reason: `“${c.after.replace(/\s+/g, ' ').slice(0, 90)}” is no better than what the page has now. ${worse.title}: ${worse.detail}` });
+  }
   const changes: PageChange[] = raw.map((c, i) => ({ ...c, id: `CHG-${String(i + 1).padStart(3, '0')}`, status: 'proposed' as const }));
   for (const c of changes) {
     const page = pageByUrl(pages, c.pageUrl);
@@ -188,33 +200,54 @@ export async function listDrafts(q: { planId?: string; page: number; limit: numb
   return { items: (items as LeanDoc[]).map((d) => serializeDraft(d, false)), page: q.page, limit: q.limit, total };
 }
 
-/** Marks one change accepted, rejected or proposed. Only the change's status changes; the preview is rebuilt without rejected changes. */
-export async function setChangeStatus(id: string, changeId: string, status: PageChange['status'], note: string | undefined, confirmFacts = false) {
+export interface StatusChange {
+  changeId: string;
+  status: PageChange['status'];
+  note?: string;
+  confirmFacts?: boolean;
+}
+
+/**
+ * Marks changes accepted, rejected or proposed, all in one go: the draft and its pages are read once. Only the statuses
+ * change; the previews are rebuilt without rejected changes. A change that cannot be accepted stays as it was and is
+ * returned with the reason.
+ */
+export async function setChangeStatuses(id: string, wanted: StatusChange[]): Promise<Map<string, AppError>> {
   const doc = await getDraftDoc(id);
   const report = doc.report as DraftReport;
-  const page = report.pages.find((p) => p.changes.some((c) => c.id === changeId));
-  const change = page?.changes.find((c) => c.id === changeId);
-  if (!page || !change) throw new NotFoundError(`Change ${changeId}`);
-  if (status === 'accepted') {
-    // recomputed from the stored page, so drafts made before the guard existed are covered too
-    let issues = change.unconfirmedFacts ?? [];
-    try {
-      const input = pageByUrl(await loadPages(await getPlanDoc(doc.planId)), page.pageUrl);
-      if (input && FACT_CHECKED_TYPES.includes(change.type)) issues = checkFacts(change.after, { pageText: pageText(input.report), before: change.before });
-    } catch {
-      // the audit is unreadable: fall back to what was stored at draft time
+  // without the audit (gone or unreadable) the facts found at draft time count, and the previews are left as they were
+  const inputs = await getPlanDoc(doc.planId).then(loadPages).catch(() => [] as PageInput[]);
+  const refused = new Map<string, AppError>();
+  const touched = new Set<PageDraft>();
+  for (const w of wanted) {
+    const page = report.pages.find((p) => p.changes.some((c) => c.id === w.changeId));
+    const change = page?.changes.find((c) => c.id === w.changeId);
+    if (!page || !change) throw new NotFoundError(`Change ${w.changeId}`);
+    if (w.status === 'accepted') {
+      // recomputed from the stored page, so drafts made before the guard existed are covered too
+      const input = pageByUrl(inputs, page.pageUrl);
+      const issues = input && FACT_CHECKED_TYPES.includes(change.type) ? checkFacts(change.after, { pageText: pageText(input.report), before: change.before }) : (change.unconfirmedFacts ?? []);
+      change.unconfirmedFacts = issues.length ? issues : undefined;
+      if (issues.length && !w.confirmFacts) {
+        refused.set(w.changeId, new AppError(409, 'FACTS_NOT_CONFIRMED', `This change states figures that need a person to confirm them: ${issues.map((i) => i.detail).join(' ')} Accept it again with confirmFacts set to true once you have checked them.`));
+        continue;
+      }
     }
-    change.unconfirmedFacts = issues.length ? issues : undefined;
-    if (issues.length && !confirmFacts) throw new AppError(409, 'FACTS_NOT_CONFIRMED', `This change states figures that need a person to confirm them: ${issues.map((i) => i.detail).join(' ')} Accept it again with confirmFacts set to true once you have checked.`);
+    change.status = w.status;
+    change.review = { note: w.note ?? null, at: new Date().toISOString(), ...(w.status === 'accepted' && change.unconfirmedFacts?.length ? { factsConfirmed: true } : {}) };
+    touched.add(page);
   }
-  change.status = status;
-  change.review = { note: note ?? null, at: new Date().toISOString(), ...(status === 'accepted' && change.unconfirmedFacts?.length ? { factsConfirmed: true } : {}) };
-  try {
-    const input = pageByUrl(await loadPages(await getPlanDoc(doc.planId)), page.pageUrl);
+  for (const page of touched) {
+    const input = pageByUrl(inputs, page.pageUrl);
     if (input) page.preview = buildPreview(input, page.changes);
-  } catch {
-    // the audit is gone or unreadable: the status still changes, the preview is left as it was
   }
-  await PageDraftDoc.updateOne({ _id: doc._id }, { $set: { report } });
+  if (touched.size) await PageDraftDoc.updateOne({ _id: doc._id }, { $set: { report } });
+  return refused;
+}
+
+/** The same for one change; throws when it cannot be accepted. */
+export async function setChangeStatus(id: string, changeId: string, status: PageChange['status'], note: string | undefined, confirmFacts = false) {
+  const why = (await setChangeStatuses(id, [{ changeId, status, note, confirmFacts }])).get(changeId);
+  if (why) throw why;
   return serializeDraft((await getDraftDoc(id)) as LeanDoc);
 }

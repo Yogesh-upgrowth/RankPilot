@@ -67,6 +67,7 @@ export function whoRead(rows: Pick<LeanDoc, 'readBy'>[]): string {
 
 export function pullRequestTitle(rows: Pick<LeanDoc, 'pageUrl' | 'path'>[]): string {
   const pages = new Set(rows.map((r) => r.path)).size;
+  if (!pages) return 'SEO: nothing to review at the moment';
   return pages === 1 ? `SEO: update ${rows[0]!.path}` : `SEO: update ${pages} pages`;
 }
 
@@ -74,6 +75,10 @@ export function pullRequestBody(i: PrTextInput): string {
   const byPage = new Map<string, PrTextInput['rows']>();
   for (const r of i.rows) byPage.set(r.path, [...(byPage.get(r.path) ?? []), r]);
   const changes = i.rows.reduce((n, r) => n + (r.changes ?? []).length, 0);
+  const left = i.notIncluded.length
+    ? ['', '## Not in this pull request', ...i.notIncluded.slice(0, 40).map((x) => `- ${code(new URL(x.pageUrl).pathname)}, ${typeName(x.type).toLowerCase()}: ${words(x.reason)}`), ...(i.notIncluded.length > 40 ? [`- and ${i.notIncluded.length - 40} more`] : [])]
+    : [];
+  if (!byPage.size) return ['RankPilot looked at its own changes here again and took all of them back, so there is nothing to review at the moment. It adds the next changes to this same pull request. Until then, merging it changes nothing on the website.', ...left].join('\n');
   const merging =
     i.kind === 'loop-auto'
       ? 'Nothing is live until this is merged. Auto-merge is on for this site: RankPilot merges it by itself once the build passed and the preview shows the new titles and descriptions. Close it to stop that.'
@@ -112,9 +117,7 @@ export function pullRequestBody(i: PrTextInput): string {
     out.push('', `${reader}${file ? ` [Leave this page out](${url(i.repo, 'delete', i.branch, file)}) · [Edit the text](${url(i.repo, 'edit', i.branch, file)})` : isDocument(first.file) ? ` [Edit the page](${url(i.repo, 'edit', i.branch, first.file)})` : ''}`);
   }
   if (brief.length) out.push('', `### ${plural(brief.length, 'more page')}`, i.pagesDir ? `Their full texts are in the files under \`${i.pagesDir}\` (Files changed).` : 'Their full texts are under Files changed.', '', ...brief);
-  if (i.notIncluded.length) {
-    out.push('', '## Not in this pull request', ...i.notIncluded.slice(0, 40).map((x) => `- ${code(new URL(x.pageUrl).pathname)}, ${typeName(x.type).toLowerCase()}: ${words(x.reason)}`), ...(i.notIncluded.length > 40 ? [`- and ${i.notIncluded.length - 40} more, listed in RankPilot`] : []));
-  }
+  out.push(...left);
   const own = i.rows.some((r) => isDocument(r.file));
   if (own && !i.pagesDir) {
     out.push('', '## How it works', '- Titles and descriptions are changed where they stand in each page’s own file.', '- New text and links are at the end of the content, between two “rankpilot” comments. Delete what is between them and the page is back to what it was.');

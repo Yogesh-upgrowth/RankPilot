@@ -47,6 +47,8 @@ export interface PageChange {
   origin: 'deterministic' | 'ai';
   /** what the proposal rests on: a quote from the page or a statement of where the text came from */
   basis: string;
+  /** what people type to find the page: the evidence for this wording */
+  searches?: string[];
   /** facts a person must supply before this can be used */
   placeholders: string[];
   confidence: number;

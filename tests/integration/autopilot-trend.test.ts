@@ -100,18 +100,29 @@ describe('autopilot with a trend', () => {
     const { PageDraftDoc } = await import('../../src/modules/page-draft-generator/models');
     const d = (await PageDraftDoc.findById(out.draftId).lean()) as any;
     const made = (d.report.pages as any[]).flatMap((p) => p.changes as any[]);
-    expect(made.map((c) => [c.type, c.status])).toEqual(expect.arrayContaining([['replace_title', 'accepted'], ['replace_meta_description', 'accepted'], ['insert_section', 'accepted']]));
+    // the description of this page already says what it is about at a good length, so nobody is asked for another one
+    expect(made.map((c) => [c.type, c.status]).sort()).toEqual([['insert_section', 'accepted'], ['replace_title', 'accepted']]);
+    expect(made.find((c) => c.type === 'replace_title').searches).toContain('on page seo checklist');
     expect(out.summary.acceptedChangeIds.length).toBeGreaterThan(0);
   }, 240_000);
 
-  it('never puts what people search about something else on the page: a number that is not there is refused, and the reason is kept', async () => {
+  it('never puts what people search about something else on the page: nobody is even asked to write it', async () => {
     about = OTHER;
+    prompts.length = 0;
     const out = await run({ trendFocus: { topic: 'Sector 56 Gurgaon', phrases: ['sector 56 gurgaon metro'], questions: ['is sector 56 gurgaon a posh area'] } });
     expect(out.status).toBe('completed');
-    expect(out.summary.acceptedChangeIds).toEqual([]);
+    expect(out.summary.acceptedChangeIds ?? []).toEqual([]);
+    expect(prompts.join('\n')).not.toMatch(/sector 56/i);
+    expect(out.summary.notes.join(' ')).toMatch(/1 of 1 pages keep their search title/);
+  }, 240_000);
+
+  it('drops a wording of the writer that is no better than what the page has, and says why', async () => {
+    about = { ...OWN, title: 'A Practical Guide to On-Page SEO' };
+    const out = await run({ trendFocus: { topic: 'On-page SEO fundamentals', phrases: ['on page seo checklist'], questions: ['what belongs on an on page seo checklist'] } });
+    expect(out.status).toBe('completed');
     const { PageDraftDoc } = await import('../../src/modules/page-draft-generator/models');
     const d = (await PageDraftDoc.findById(out.draftId).lean()) as any;
-    expect(d.report.pages).toEqual([]);
-    expect(d.report.notDrafted.map((n: any) => n.reason)).toEqual(Array(3).fill('The AI proposal was refused: It contains the figure "56", which is not on the page.'));
+    expect(d.report.pages.flatMap((p: any) => p.changes.map((c: any) => c.type))).toEqual(['insert_section']);
+    expect(d.report.notDrafted.map((n: any) => n.reason)).toEqual([expect.stringMatching(/^“A Practical Guide to On-Page SEO” is no better than what the page has now\. /)]);
   }, 240_000);
 });

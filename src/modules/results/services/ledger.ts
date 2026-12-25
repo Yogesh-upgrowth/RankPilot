@@ -1,3 +1,4 @@
+import { RULES } from '../../verification/better';
 import { readPageFile, isPagesFolder } from '../../github/editor/pageChanges';
 import { GscSnapshot } from '../../search-console/models';
 import { changesInDocument, isDocument } from '../../github/editor/documents';
@@ -124,7 +125,7 @@ export async function recordOpened(rows: OpenedRow[], pr: { number: number; url:
   for (const g of existing.gone) await SeoChange.updateOne({ _id: g._id, status: 'in_pr' }, { $set: { status: 'left_out', closedAt: now, note: 'A person took this page out of the pull request.' } });
   const after = new Map(mergeRows<RowLike>(existing.rows as unknown as RowLike[], rows).filter((r) => r._id).map((r) => [String(r._id), r]));
   // the new rows first: if the process stops here, a page has two rows for a moment rather than none
-  await SeoChange.insertMany(rows.map((r) => ({ ...r, host: hostKey(r.pageUrl), pr, status: 'in_pr', openedAt: now, nextCheckAt: null })));
+  await SeoChange.insertMany(rows.map((r) => ({ ...r, host: hostKey(r.pageUrl), pr, status: 'in_pr', rules: RULES, openedAt: now, nextCheckAt: null })));
   for (const e of existing.rows) {
     const k = after.get(String(e._id));
     if (k) await SeoChange.updateOne({ _id: e._id }, { $set: { changes: k.changes } });

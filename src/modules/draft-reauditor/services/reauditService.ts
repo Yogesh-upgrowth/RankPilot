@@ -1,6 +1,9 @@
 import { AppError, FetchError, NotFoundError } from '../../../shared/errors';
 import { config } from '../../../config';
 import { logger } from '../../../shared/logger';
+import { msLeft, needTime } from '../../../shared/runtime/background';
+import { MongoResponseCache } from '../../content-generation/models';
+import { cacheKey } from '../../content-generation/providers/base';
 import { extractPage } from '../../scraper/extractors';
 import { evaluateRules } from '../../seo-auditor/evaluators/engine';
 import { getKnowledgeBase } from '../../seo-auditor/knowledge';
@@ -139,6 +142,8 @@ async function reauditPage(pageUrl: string, changes: ChangeInput[], recs: { id: 
   }
 }
 
+const memory = new MongoResponseCache();
+
 export async function createReaudit(body: CreateReauditBody, actor = 'anonymous'): Promise<LeanDoc> {
   const draft = (await PageDraftDoc.findById(body.draftId).lean()) as LeanDoc | null;
   if (!draft) throw new NotFoundError('Draft');
@@ -156,7 +161,13 @@ export async function createReaudit(body: CreateReauditBody, actor = 'anonymous'
   const aiRequested = body.aiAssist === true;
   for (const [i, p] of pages.entries()) {
     const ids = new Set(p.changes.map((c) => c.recommendationId));
-    results.push(await reauditPage(p.pageUrl, p.changes, planRecs.filter((r) => ids.has(r.id)), draftReport.notDrafted.filter((n) => n.pageUrl === p.pageUrl), { requested: aiRequested, allowed: i < AI_PAGE_LIMIT }));
+    // in a run that can be carried on, a page that is done is kept for half an hour, so the next invocation only checks the others
+    const key = msLeft() === null ? null : cacheKey(['reaudit', String(draft._id), p.pageUrl, String(aiRequested), JSON.stringify(p.changes)]);
+    const kept = key ? ((await memory.get(key))?.data as PageReaudit | undefined) : undefined;
+    if (!kept) needTime(25_000);
+    const r = kept ?? (await reauditPage(p.pageUrl, p.changes, planRecs.filter((x) => ids.has(x.id)), draftReport.notDrafted.filter((n) => n.pageUrl === p.pageUrl), { requested: aiRequested, allowed: i < AI_PAGE_LIMIT }));
+    if (key && !kept && r.status === 'completed') await memory.set(key, { data: r, model: 'none', provider: 'reaudit' }, 30 * 60_000);
+    results.push(r);
   }
   const aiPages = results.filter((r) => r.ai?.ran).length;
   const aiNote = !aiRequested

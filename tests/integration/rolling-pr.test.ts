@@ -202,7 +202,7 @@ describe('what the pull request says', () => {
   });
 
   it('shows the words now and new, and lets a person drop or edit each page with one click', async () => {
-    await publishPages({ '/homes/sector-57': [{ before: 'Old @team #5 <b>title</b>', after: 'New title | Acme' }] });
+    await publishPages({ '/homes/sector-57': [{ before: 'Old @team #5 <b>title</b>', after: 'New title | Acme' }] }, { readBy: 'alice' });
     const p = gh.pull(101);
     expect(p.body).toContain('- [ ] **Search title**\n  - now: `Old @team #5 <b>title</b>`\n  - new: `New title | Acme`');
     expect(p.body).toContain(`[Leave this page out](https://github.com/acme/site/delete/${p.head}/${PAGES}homes.sector-57.json)`);
@@ -335,5 +335,28 @@ describe('safety', () => {
     expect(undo.skipped).toEqual([{ key: '/homes/b', reason: expect.stringMatching(/changed after RankPilot wrote it/) }]);
     gh.person.merge(undo.pullRequest!.number);
     expect(gh.files('main').filter((f) => f.startsWith(PAGES))).toEqual([`${PAGES}_readme.json`, `${PAGES}homes.b.json`]);
+  });
+});
+
+describe('only what is better than now', () => {
+  const weak = { before: 'Homes in Sector 58, Gurgaon | Acme', after: 'Best Homes for You | Acme' };
+  it('publishes the better changes, and says which it left out and why', async () => {
+    const out = await publishPages({
+      '/homes/sector-57': [{ before: 'Homes in Sector 57, Gurgaon | Acme', after: 'Homes in Gurgaon | Acme' }, { type: 'replace_meta_description', after: 'Homes in Sector 57: what is for sale there and what it costs.' }],
+      '/homes/sector-58': [weak],
+    });
+    expect(out.counts).toMatchObject({ applied: 1, notApplied: 2 });
+    const p = gh.pull(101);
+    expect(p.title).toBe('SEO: update /homes/sector-57');
+    expect(gh.read(p.head, `${PAGES}homes.sector-57.json`)).not.toContain('Homes in Gurgaon');
+    expect(gh.read(p.head, `${PAGES}homes.sector-58.json`)).toBeNull();
+    expect(p.body).toMatch(/## Not in this pull request[\s\S]*`\/homes\/sector-57`[^\n]*It leaves out what the page is about[\s\S]*`\/homes\/sector-58`/);
+    expect(await SeoChange.countDocuments({ path: '/homes/sector-58' })).toBe(0);
+  });
+
+  it('opens nothing when nothing is better, but does what a person has read and wants', async () => {
+    await expect(publishPages({ '/homes/sector-58': [weak] })).rejects.toMatchObject({ code: 'NOTHING_TO_PUBLISH', message: expect.stringMatching(/^None of these changes is better than what the pages have now\. The first one: It leaves out/) });
+    expect(await GithubRollingPr.countDocuments({})).toBe(0);
+    expect(await publishPages({ '/homes/sector-58': [weak] }, { readBy: 'alice' })).toMatchObject({ pullRequest: { number: 101 }, counts: { applied: 1 } });
   });
 });

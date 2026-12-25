@@ -14,9 +14,11 @@ import { autopilotRouter } from '../../src/modules/autopilot/routes';
 import { autopilotDeps, autopilotIdle, continueAutopilot, recoverInterruptedRuns } from '../../src/modules/autopilot/services/autopilotService';
 import { PageDraftDoc } from '../../src/modules/page-draft-generator/models';
 import { ImprovementPlan } from '../../src/modules/seo-improvement-strategist/models';
-import { backgroundIdle, runtimeTest } from '../../src/shared/runtime/background';
+import { isUnheld } from '../../src/shared/runtime/lease';
+import { OutOfTime, backgroundIdle, runtimeTest } from '../../src/shared/runtime/background';
 import { continuationDeps } from '../../src/shared/runtime/continuation';
 import { STEP_LABELS, STEP_NAMES } from '../../src/modules/autopilot/types';
+import { draftAiRuntime } from '../../src/modules/page-draft-generator/ai/draftAi';
 import { reauditDeps } from '../../src/modules/draft-reauditor/services/reauditService';
 import { GoogleSearchConsoleClient, gscRuntime, type GscRow } from '../../src/modules/search-console/client/googleClient';
 import { scannerDeps } from '../../src/modules/seo-auditor/scanner/pageScanner';
@@ -191,9 +193,9 @@ describe('autopilot resume', () => {
   }, 240_000);
 
   it('hands off before the invocation deadline and finishes in a fresh invocation, repeating nothing', async () => {
-    // first invocation: 100 s left, enough for the quick steps but not for drafting (150 s reserve); later ones: unlimited
+    // first invocation: 80 s left, enough for the quick steps but not for drafting (90 s reserve); later ones: unlimited
     let invocation = 0;
-    runtimeTest.deadline = () => (invocation++ === 0 ? Date.now() + 100_000 : Number.POSITIVE_INFINITY);
+    runtimeTest.deadline = () => (invocation++ === 0 ? Date.now() + 80_000 : Number.POSITIVE_INFINITY);
     const sent: string[] = [];
     continuationDeps.send = async (kind, id) => {
       sent.push(`${kind}:${id}`);
@@ -229,5 +231,85 @@ describe('autopilot resume', () => {
     await autopilotIdle();
     expect((await get(id)).steps).toEqual(before.steps);
     await AutopilotRun.updateOne({ _id: id }, { $set: { status: 'completed', lease: null } });
+  }, 240_000);
+
+  it('stops in the middle of drafting when the AI services rest, and carries on without repeating what is done', async () => {
+    let asked = 0;
+    draftAiRuntime.provider = {
+      name: 'fake', model: 'fake-1', synthetic: false,
+      generateText: async () => { throw new Error('unused'); },
+      generateStructuredOutput: async (req: any) => {
+        if (asked++ === 0) throw new OutOfTime();
+        return { data: req.schema.parse({ changes: [], notes: [] }), provider: 'fake', model: 'fake-1', usage: { inputTokens: 1, outputTokens: 1 }, attempts: 1, fromCache: false };
+      },
+    } as never;
+    const sent: string[] = [];
+    continuationDeps.send = async (kind, id) => {
+      sent.push(`${kind}:${id}`);
+      return false; // the platform refuses the hand-off: the timer has to do it
+    };
+    siteAuditStarts = 0;
+    try {
+      const id = await start({ useAi: true });
+      const cut = (await AutopilotRun.findById(id).lean()) as any; // reading it through the API would already carry it on
+      expect(cut).toMatchObject({ status: 'running', stage: 'draft' });
+      expect(cut.steps.find((s: any) => s.name === 'draft').status, JSON.stringify(cut.steps.find((s: any) => s.name === 'draft'))).toBe('running');
+      expect(sent).toEqual([`autopilot:${id}`]);
+      expect(isUnheld(cut)).toBe(true);
+      expect(await recoverInterruptedRuns([id])).toBe(1);
+      await autopilotIdle();
+      const r = await get(id);
+      expect(r.status).toBe('completed');
+      expect(asked).toBeGreaterThan(1);
+      expect(siteAuditStarts).toBe(1);
+      expect(await PageDraftDoc.countDocuments({ planId: r.planId })).toBe(1);
+      expect(r.summary.notes.filter((n: string) => n.startsWith('Continued at'))).toHaveLength(1);
+    } finally {
+      draftAiRuntime.provider = undefined;
+      continuationDeps.send = realSend;
+    }
+  }, 240_000);
+
+  it('lets two runs use the free AI services at a time; a third waits for its turn and loses no restart by it', async () => {
+    draftAiRuntime.provider = {
+      name: 'fake', model: 'fake-1', synthetic: false,
+      generateText: async () => { throw new Error('unused'); },
+      generateStructuredOutput: async (req: any) => ({ data: req.schema.parse({ changes: [], notes: [] }), provider: 'fake', model: 'fake-1', usage: { inputTokens: 1, outputTokens: 1 }, attempts: 1, fromCache: false }),
+    } as never;
+    const realName = autopilotDeps.aiName;
+    autopilotDeps.aiName = () => 'chain';
+    const sent: string[] = [];
+    continuationDeps.send = async (kind, id) => {
+      sent.push(`${kind}:${id}`);
+      return false;
+    };
+    const busy = [1, 2].map(() => ({ status: 'running', stage: 'draft', request: {}, steps: [], actor: 't', continuations: 1, lease: { owner: 'w', until: new Date(Date.now() + 600_000) }, createdAt: new Date(Date.now() - 60_000) }));
+    const older = await AutopilotRun.insertMany(busy);
+    try {
+      const id = await start({ useAi: true });
+      for (let i = 0; i < 2; i++) {
+        const w = await get(id);
+        expect(w).toMatchObject({ status: 'running', stage: 'draft', continuations: 0 });
+        expect(w.steps.find((s: any) => s.name === 'draft').detail).toMatch(/^Waits for its turn/);
+        expect(await PageDraftDoc.countDocuments({ planId: w.planId })).toBe(0);
+        // looking at it does not start it again; the timer does, a little later
+        expect(await recoverInterruptedRuns([id])).toBe(0);
+        await AutopilotRun.updateOne({ _id: id }, { $set: { 'lease.until': new Date(0) } });
+        if (i === 0) {
+          expect(await recoverInterruptedRuns([id])).toBe(1);
+          await autopilotIdle();
+        }
+      }
+      expect(sent).toEqual([]); // it does not call itself again and again; the timer looks after it
+      await AutopilotRun.updateOne({ _id: older[0]!._id }, { $set: { status: 'completed', stage: 'done' } });
+      await recoverInterruptedRuns([id]);
+      await autopilotIdle();
+      expect((await get(id)).status).toBe('completed');
+    } finally {
+      await AutopilotRun.deleteMany({ _id: { $in: older.map((o) => o._id) } });
+      autopilotDeps.aiName = realName;
+      draftAiRuntime.provider = undefined;
+      continuationDeps.send = realSend;
+    }
   }, 240_000);
 });
