@@ -145,22 +145,18 @@ export async function drainJobs(opts: { deadline: number; max?: number; kinds?: 
   if (!kinds.length) return out;
   const max = opts.max ?? 25;
   while (out.ran < max) {
-    const minReserve = Math.min(...kinds.map((k) => registry.get(k)!.reserveMs ?? 30_000));
-    if (!hasTime(opts.deadline, minReserve)) break;
+    // only kinds that still fit in the time left are looked at, so a long job at the front never holds up the short ones
+    const fits = kinds.filter((k) => hasTime(opts.deadline, registry.get(k)!.reserveMs ?? 30_000));
+    if (!fits.length) break;
     let job: LeanJob | null;
     try {
-      job = await claimNext(kinds);
+      job = await claimNext(fits);
     } catch (err) {
       logger.warn({ err: (err as Error).message }, 'job claim failed');
       break;
     }
     if (!job) break;
     const def = registry.get(job.kind)!;
-    if (!hasTime(opts.deadline, def.reserveMs ?? 30_000)) {
-      // not enough time for this one: give it back untouched for the next drain
-      await finish(job, { status: 'queued', attempts: Math.max(0, job.attempts - 1) }, true);
-      break;
-    }
     out.ran++;
     const ctx: JobContext = {
       jobId: String(job._id),

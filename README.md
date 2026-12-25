@@ -15,7 +15,7 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
   call is recorded (metadata only). `AI_EGRESS=off` turns AI off entirely.
 * **Survives serverless limits.** Background work is kept alive with `waitUntil`, every job holds a renewable lease, and
   long autopilot runs checkpoint and continue in a fresh invocation. Stopped work is picked up by the next reader, the
-  daily cron tick or a continuation.
+  next tick or a continuation.
 * **Closed loop.** On a schedule: autopilot on the weakest pages, one title/description pull request, a guarded
   auto-merge after the preview build passes, impact tracking from the merge date, and an automatic revert of pages that
   got worse. See [docs/closed-loop.md](docs/closed-loop.md).

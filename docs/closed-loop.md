@@ -60,13 +60,13 @@ approves it, even when the page states the same figure:
 
 ## How it keeps running on Vercel
 
-* A **daily Vercel Cron** job calls `GET /api/v1/cron/tick` with `Authorization: Bearer $CRON_SECRET`. The tick starts
+* **Vercel Cron** calls `GET /api/v1/cron/tick` every 15 minutes with `Authorization: Bearer $CRON_SECRET`. The tick starts
   due cycles, advances waiting ones, recovers stopped work, adds the scheduled jobs that are due and runs the job queue
-  (`src/shared/jobs/queue.ts`). It works on every Vercel plan; a long-running server (`npm start`) or the always-on worker
+  (`src/shared/jobs/queue.ts`). Every 15 minutes needs Vercel's Pro plan (once a day works on every plan); a long-running server (`npm start`) or the always-on worker
   (`npm run worker`) runs the same tick every minute, and the GitHub Actions heartbeat every 15 minutes
   (`.github/workflows/heartbeat.yml`; it needs no secret, see `docs/deployment.md`, section 5).
 * A cycle carries on **immediately** when its autopilot run finishes, and while it waits for a build it re-checks for
-  about half an hour across fresh invocations, so the daily tick is only a backstop.
+  about half an hour across fresh invocations, so the tick is only a backstop.
 * Long work survives the serverless time limit: see "Durable background work" in `docs/deployment.md`.
 
 ## What stays with a person

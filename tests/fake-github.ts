@@ -33,6 +33,8 @@ export class FakeGitHub {
   /** called before each request; return a Response to answer it yourself (to fake an outage, a race, ...) */
   before: ((method: string, path: string, body: any) => Response | void) | null = null;
   statuses: { context: string; state: string }[] = [];
+  /** what the website's host reports for a commit: sha -> state of its production deployment */
+  readonly production = new Map<string, string>();
   now = () => new Date();
   private indexes = 0;
 
@@ -170,7 +172,7 @@ export class FakeGitHub {
     }
     if ((m = key.match(/^GET \/git\/commits\/(\w+)$/))) return ok({ sha: m[1], tree: { sha: this.git(['rev-parse', `${m[1]}^{tree}`]) } });
     if (key === 'POST /git/blobs') return ok({ sha: this.blob(body.content) }, 201);
-    if (key === 'POST /git/trees') return ok({ sha: this.tree(body.base_tree, body.tree) }, 201);
+    if (key === 'POST /git/trees') return ok({ sha: this.tree(body.base_tree, body.tree.map((e: { path: string; sha?: string | null; content?: string }) => ({ path: e.path, sha: e.content === undefined ? (e.sha ?? null) : this.blob(e.content) }))) }, 201);
     if (key === 'POST /git/commits') return ok({ sha: this.git(['commit-tree', body.tree, ...body.parents.flatMap((p: string) => ['-p', p])], { input: body.message }) }, 201);
     if (key === 'POST /git/refs') {
       if (this.sha(body.ref)) return no(422, 'Reference already exists');
@@ -228,6 +230,8 @@ export class FakeGitHub {
       if (m[1] === 'PATCH') Object.assign(p, { title: body.title ?? p.title, body: body.body ?? p.body });
       return ok(this.pullJson(p));
     }
+    if (key === 'GET /deployments') return ok(this.production.has(q.get('sha') ?? '') ? [{ id: [...this.production.keys()].indexOf(q.get('sha')!) + 1, environment: 'Production' }] : []);
+    if ((m = key.match(/^GET \/deployments\/(\d+)\/statuses$/))) return ok([{ state: [...this.production.values()][Number(m[1]) - 1] }]);
     if (/^GET \/commits\/\w+\/status$/.test(key)) return ok({ statuses: this.statuses });
     if (/^GET \/commits\/\w+\/check-runs$/.test(key)) return ok({ check_runs: [] });
     return no(404, `Not Found: ${key}`);

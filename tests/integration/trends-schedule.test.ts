@@ -27,12 +27,14 @@ import { Campaign } from '../../src/modules/campaigns/models';
 import { discoverDeps } from '../../src/modules/trends/discover';
 import { guideDeps } from '../../src/modules/trends/guides';
 import { TrendRun } from '../../src/modules/trends/models';
-import { enqueueScheduledRun, getState, pickFromUploads, runScheduled, saveSchedule, setEnabled } from '../../src/modules/trends/scheduled';
+import { MAX_WAIT_DAYS, enqueueScheduledRun, getState, pickFromUploads, pileUp, runScheduled, saveSchedule, setEnabled } from '../../src/modules/trends/scheduled';
 import { trendDeps } from '../../src/modules/trends/sources';
 import { enqueuePeriodic } from '../../src/shared/jobs/queue';
 import { importKeywordExport } from '../../src/modules/seo-research/services/keywordVolumes';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
 import { SystemState } from '../../src/modules/system/models';
+import { SeoChange } from '../../src/modules/results/models';
+import { MAX_PAGES_PER_PR } from '../../src/modules/github/services/rollingService';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 
 /** The 4-hourly automatic run: keywords come from the uploaded Keyword Planner export, then the usual loop and a pull request. */
@@ -139,6 +141,31 @@ describe('automatic schedule', () => {
     const ok = await runScheduled();
     expect(ok.status).toBe('ran');
     expect(ok.keywords.length).toBe(2);
+  });
+
+  it('proposes nothing new while a full pull request waits, or an old one nobody answered', async () => {
+    const waiting = (path: string, daysAgo: number, number: number) => ({ siteUrl: SITE, host: 'homzrealtor.com', installationId: 1, repo: 'acme/site', base: 'main', pageUrl: `${H}${path}`, path, pr: { number, url: `https://github.com/acme/site/pull/${number}`, branch: 'b' }, status: 'in_pr', openedAt: new Date(Date.now() - daysAgo * 86_400_000) });
+    await SeoChange.deleteMany({});
+    expect(await pileUp(SITE)).toBeNull();
+    await SeoChange.insertMany(Array.from({ length: MAX_PAGES_PER_PR - 1 }, (_, i) => waiting(`/p/${i}`, 1, 31)));
+    expect(await pileUp(SITE)).toBeNull();
+    await SeoChange.create(waiting('/p/last', 1, 32));
+    expect(await runScheduled({ force: true })).toMatchObject({ status: 'skipped', note: '100 changed pages already wait in pull requests #31, #32. Merge or close some, then it continues.' });
+    // one single change nobody answered for two weeks stops it too
+    await SeoChange.deleteMany({});
+    await SeoChange.create(waiting('/p/1', MAX_WAIT_DAYS, 31));
+    expect(await runScheduled({ force: true })).toMatchObject({ status: 'skipped', note: expect.stringMatching(/A change in pull request #31 has waited 14 days for an answer/) });
+    // answered: it goes on
+    await SeoChange.updateMany({}, { $set: { status: 'closed', closedAt: new Date() } });
+    expect(await pileUp(SITE)).toBeNull();
+  });
+
+  it('stops in time: a topic that no longer fits keeps its turn for the next run', async () => {
+    await TrendRun.deleteMany({});
+    await Campaign.deleteMany({});
+    const first = await runScheduled({ force: true, deadline: Date.now() + 60_000 });
+    expect(first).toMatchObject({ status: 'ran', keywords: ['flats in gurgaon (9,000/month)'], note: expect.stringMatching(/^1 topic: .*No time was left for 1 more; the next run takes it\.$/) });
+    expect((await pickFromUploads(SITE, 1))[0]!.keyword).toBe('sector 56 gurgaon');
   });
 
   it('says so when the upload has no keyword left, and a forced run works while switched off', async () => {

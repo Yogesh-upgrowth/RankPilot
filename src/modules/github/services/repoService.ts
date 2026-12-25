@@ -6,8 +6,8 @@ export interface RepoInfo { fullName: string; defaultBranch: string; private: bo
 export interface FileEdit { path: string; content: string | null }
 
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-/** Changes are one small file per page, so one pull request can carry a review-sized set of pages (see rollingService). */
-export const MAX_FILES = 60;
+/** Changes are one small file per page: a full pull request (see rollingService), its link files and the shared files. */
+export const MAX_FILES = 250;
 export const MAX_FILE_BYTES = 500_000;
 
 export function assertRepo(repo: string): string {
@@ -83,9 +83,8 @@ function checkFiles(files: FileEdit[]): void {
 /** One commit with these files on top of `parents`, starting from the tree of `treeOf`. The branch is not moved. */
 async function createCommit(api: Api, i: { files: FileEdit[]; message: string; treeOf: string; parents: string[] }): Promise<string> {
   const from = await api('GET', `/git/commits/${i.treeOf}`);
-  const entries = await Promise.all(
-    i.files.map(async (f) => ({ path: f.path, mode: '100644', type: 'blob', sha: f.content === null ? null : ((await api('POST', '/git/blobs', { content: f.content, encoding: 'utf-8' })).sha as string) })),
-  );
+  // the text goes along with the list of files: one request however many files there are (GitHub allows 80 writes a minute)
+  const entries = i.files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', ...(f.content === null ? { sha: null } : { content: f.content }) }));
   const tree = await api('POST', '/git/trees', { base_tree: from.tree.sha, tree: entries });
   const commit = await api('POST', '/git/commits', { message: i.message.slice(0, 4000), tree: tree.sha, parents: i.parents });
   return commit.sha as string;

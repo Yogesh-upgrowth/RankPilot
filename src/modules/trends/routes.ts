@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { AppError } from '../../shared/errors';
 import { asyncHandler, rateLimit, requireApiKey, validate } from '../../shared/middleware';
+import { workDeadline } from '../../shared/runtime/background';
 import { ownsInstallation, requireUser } from '../github/controllers';
 import { assertRepo } from '../github/services/repoService';
 import { COOLDOWN_DAYS, MAX_PER_RUN, getGuide, keywordStatus, listGuides, publishNewGuides, runAuto } from './autorun';
@@ -51,7 +52,7 @@ trendsRouter.post(
   asyncHandler(async (req, res) => {
     const b = req.body as z.infer<typeof autoBody>;
     if (b.publish) checkTarget(req, b.publish);
-    res.status(201).json(await runAuto({ siteUrl: b.siteUrl, count: b.count, keywords: b.keywords, discover: b.discover, seeds: b.seeds, publish: b.publish ? { ...b.publish, userId: String(req.githubUser!._id) } : null }));
+    res.status(201).json(await runAuto({ deadline: workDeadline(), siteUrl: b.siteUrl, count: b.count, keywords: b.keywords, discover: b.discover, seeds: b.seeds, publish: b.publish ? { ...b.publish, userId: String(req.githubUser!._id) } : null }));
   }),
 );
 const scheduleBody = z.object({
@@ -86,7 +87,7 @@ trendsRouter.put(
   }),
 );
 trendsRouter.post('/schedule/enable', validate(z.object({ enabled: z.boolean() })), asyncHandler(async (req, res) => res.json(await setEnabled(req.body.enabled))));
-trendsRouter.post('/schedule/run', asyncHandler(async (_req, res) => res.status(202).json(await runScheduled({ force: true }))));
+trendsRouter.post('/schedule/run', asyncHandler(async (_req, res) => res.status(202).json(await runScheduled({ force: true, deadline: workDeadline() }))));
 trendsRouter.get('/guides', validate(siteQuery.partial(), 'query'), asyncHandler(async (req, res) => res.json({ guides: await listGuides(req.query.siteUrl as string | undefined) })));
 trendsRouter.get('/guides/:id', validate(oid, 'params'), asyncHandler(async (req, res) => res.json(await getGuide(req.params.id!))));
 trendsRouter.post(

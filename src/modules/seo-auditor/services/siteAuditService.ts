@@ -7,7 +7,7 @@ import { GoogleSeoAudit, GoogleSeoSiteAudit, type LeanDoc } from '../models';
 import { validateAuditUrl } from '../scanner/urlValidation';
 import type { SeoAuditReport } from '../types';
 import type { PageSource, SitePage } from '../types/site';
-import { runInBackground } from '../../../shared/runtime/background';
+import { hasTime, runInBackground } from '../../../shared/runtime/background';
 import { claim, createLeased, isUnheld, leaseKeeper, orphanFilter } from '../../../shared/runtime/lease';
 import { auditQueue, recoverInterruptedAudits, startAudit, type AuditRequest } from './auditService';
 import { chooseSiteSample } from './pageSelection';
@@ -213,10 +213,15 @@ export async function ensureSiteProgress(id: string): Promise<LeanDoc | null> {
 }
 
 /** Site audits still auditing (tick backstop): computes summaries and recovers stopped pages. */
-export async function progressOpenSites(limit = 25): Promise<number> {
+export async function progressOpenSites(deadline = Number.POSITIVE_INFINITY, limit = 25): Promise<number> {
   const open = (await GoogleSeoSiteAudit.find({ status: { $in: ['auditing', ...SELECTING] } }, { _id: 1 }).sort({ updatedAt: 1 }).limit(limit).lean()) as LeanDoc[];
-  for (const o of open) await ensureSiteProgress(String(o._id)).catch((err) => logger.warn({ err: (err as Error).message }, 'site audit progress failed'));
-  return open.length;
+  let n = 0;
+  for (const o of open) {
+    if (!hasTime(deadline, 20_000)) break; // the least recently touched come first, so the rest get their turn next time
+    await ensureSiteProgress(String(o._id)).catch((err) => logger.warn({ err: (err as Error).message }, 'site audit progress failed'));
+    n++;
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------- reads

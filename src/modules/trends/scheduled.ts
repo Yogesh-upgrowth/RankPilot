@@ -5,7 +5,7 @@
  *
  *  - keywords come ONLY from uploaded exports (source "import:*"), highest monthly searches first, real estate in
  *    Gurgaon only, no price / RERA phrases, not looked at in the cooldown, and no two nearly identical ones;
- *  - it will not start while too many of its own pull requests are still open (default 5), while 25 changed pages wait
+ *  - it will not start while too many of its own pull requests are still open (default 5), while 100 changed pages wait
  *    for a person, or while a change has waited 14 days for an answer, so a person can keep up;
  *  - it is off until someone switches it on, and the settings live in the database (one record).
  *
@@ -151,7 +151,7 @@ export interface ScheduledOutcome {
 }
 
 /** One scheduled run (also what "Run now" calls). Never throws; the outcome is saved as the last result. */
-export async function runScheduled(opts: { force?: boolean } = {}): Promise<ScheduledOutcome> {
+export async function runScheduled(opts: { force?: boolean; deadline?: number } = {}): Promise<ScheduledOutcome> {
   const state = await getState();
   const s = state.schedule;
   const save = async (o: ScheduledOutcome, result?: AutoResult, guidePrs?: AutoState['guidePrs']) => {
@@ -174,16 +174,17 @@ export async function runScheduled(opts: { force?: boolean } = {}): Promise<Sche
       count: picked.length,
       keywords: picked.map((p) => p.keyword),
       publish: { installationId: s.installationId, repo: s.repo, base: s.base, userId: s.userId },
+      deadline: opts.deadline,
     });
     const guidePrs = result.pullRequest?.pullRequest?.number ? [...state.guidePrs, { number: result.pullRequest.pullRequest.number, at: new Date().toISOString() }].slice(-60) : state.guidePrs;
-    return save({ status: 'ran', note: result.note, keywords: picked.map((p) => `${p.keyword} (${p.volume.toLocaleString('en-IN')}/month)`) }, result, guidePrs);
+    return save({ status: 'ran', note: result.note, keywords: picked.filter((p) => !result.left.includes(p.keyword)).map((p) => `${p.keyword} (${p.volume.toLocaleString('en-IN')}/month)`) }, result, guidePrs);
   } catch (e) {
     logger.warn({ err: (e as Error).message }, 'scheduled trend run failed');
     return save({ status: 'failed', note: (e as Error).message.slice(0, 300), keywords: [] });
   }
 }
 
-defineJob({ kind: 'trends.auto', reserveMs: 150_000, maxAttempts: 1, run: async () => runScheduled() });
+defineJob({ kind: 'trends.auto', reserveMs: 150_000, maxAttempts: 1, run: async (_p, ctx) => runScheduled({ deadline: ctx.deadline }) });
 
 /** Called on every tick: adds this period's run when the schedule is on. Returns 1 when a job was added. */
 export async function enqueueScheduledRun(enqueuePeriodic: typeof import('../../shared/jobs/queue').enqueuePeriodic, now = Date.now()): Promise<number> {

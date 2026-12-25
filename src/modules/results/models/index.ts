@@ -59,6 +59,9 @@ const changeSchema = new Schema(
     liveAt: { type: Date, default: null },
     /** Google's first crawl after liveAt */
     crawledAt: { type: Date, default: null },
+    /** what Google said about the page the last time it was asked, and when that was: { at, state, lastCrawlTime } */
+    google: { type: Schema.Types.Mixed, default: null },
+    googleAskedAt: { type: Date, default: null },
     /** the last look at the live page: { at, status, ok, title, problems } */
     live: { type: Schema.Types.Mixed, default: null },
     /** what search engines were told once it was live: { at, steps } */

@@ -28,8 +28,8 @@ export interface LaneRef {
   lane: Lane;
 }
 
-/** A person can read this many pages in one sitting; more wait until the pull request is merged or closed. */
-export const MAX_PAGES_PER_PR = 25;
+/** One pull request holds this many pages; more wait until it is merged or closed. */
+export const MAX_PAGES_PER_PR = 100;
 
 export const rollingDeps = {
   /** how long to wait for another worker that is adding to the same pull request */

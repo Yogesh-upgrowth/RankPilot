@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { ChangeInput } from '../../../src/modules/github/editor/editEngine';
+import { pullRequestBody } from '../../../src/modules/github/editor/prText';
 import { syntaxProblem, type OverrideEntry } from '../../../src/modules/github/editor/overrides';
 import {
   MAX_SECTIONS_PER_PAGE,
@@ -251,5 +252,15 @@ describe('where RankPilot’s files go', () => {
     const have = all.map((f) => f.path);
     expect(await sharedFiles(layout, have, async () => SITE_HELPER_TSX)).toEqual([]);
     expect((await sharedFiles(layout, have, async () => '// an older helper')).map((f) => f.path)).toEqual(['lib/rankpilot/apply.tsx']);
+  });
+});
+
+describe('the text of a large pull request', () => {
+  it('stays under GitHub’s limit and still names every page', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ pageUrl: `https://www.acme.test/homes/u-${i}`, path: `/homes/u-${i}`, changes: [{ changeId: 'C1', type: 'replace_title', before: 'Old', after: `Unit ${i} | Acme` }, { changeId: 'C2', type: 'insert_section', before: null, after: 'word '.repeat(280) }], readBy: null, why: null, file: `lib/rankpilot/pages/homes.u-${i}.json`, unwired: false }));
+    const body = pullRequestBody({ repo: 'acme/site', branch: 'b', host: 'acme.test', rows, notIncluded: [], pagesDir: 'lib/rankpilot/pages/', helperPath: null, preview: null, kind: 'rolling' });
+    expect(body.length).toBeLessThan(65_536);
+    for (const r of rows) expect(body).toContain(`[${r.path}]`);
+    expect(body).toMatch(/### \d+ more pages/);
   });
 });

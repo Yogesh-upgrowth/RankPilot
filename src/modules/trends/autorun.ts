@@ -9,6 +9,7 @@
  */
 import { AppError, NotFoundError } from '../../shared/errors';
 import { logger } from '../../shared/logger';
+import { hasTime } from '../../shared/runtime/background';
 import { pageName } from '../campaigns/engine';
 import { setAutoPublish, startDrafts } from '../campaigns/service';
 import type { GuideEntry } from '../github/editor/guides';
@@ -55,7 +56,14 @@ export interface AutoInput {
   seeds?: string[];
   /** when given, pull requests are opened by themselves */
   publish?: PublishTarget | null;
+  /** epoch ms by which the run must be finished; topics that do not fit are left for the next run */
+  deadline?: number;
 }
+
+/** What one topic takes at most: three sources, their questions, and writing a page. */
+const TOPIC_MS = 90_000;
+/** What opening the pull request at the end takes. */
+const PUBLISH_MS = 45_000;
 
 export interface AutoItem {
   keyword: string;
@@ -76,6 +84,8 @@ export interface AutoItem {
 
 export interface AutoResult {
   picked: string[];
+  /** topics there was no time for; they are first in line for the next run */
+  left: string[];
   /** how the topics were found, when discover was on */
   discovered: (Omit<Discovered, 'topics'> & { topics: SearchPhrase[]; fellBack: boolean }) | null;
   items: AutoItem[];
@@ -220,8 +230,12 @@ export async function runAuto(input: AutoInput): Promise<AutoResult> {
   } else picked = await pickKeywords(input.siteUrl, input.count ?? 3, input.keywords);
   if (!picked.length) throw new AppError(409, 'NOTHING_TO_RUN', `Every topic in the list was looked at in the last ${COOLDOWN_DAYS} days. Add topics, or try again later.`);
   const items: AutoItem[] = [];
-  for (const k of picked) items.push(await oneTopic(input, k));
-  const out: AutoResult = { picked, discovered, items, pullRequest: null, pullRequestNote: null, note: '' };
+  const left: string[] = [];
+  for (const k of picked) {
+    if (items.length && input.deadline !== undefined && !hasTime(input.deadline, TOPIC_MS + PUBLISH_MS)) left.push(k);
+    else items.push(await oneTopic(input, k));
+  }
+  const out: AutoResult = { picked, left, discovered, items, pullRequest: null, pullRequestNote: null, note: '' };
   const guides = items.filter((i) => i.mode === 'new' && i.guideId).map((i) => i.guideId!);
   if (guides.length && input.publish) {
     try {
@@ -235,7 +249,7 @@ export async function runAuto(input: AutoInput): Promise<AutoResult> {
     for (const i of items) i.searches = vol.get(i.keyword.toLowerCase()) ?? null;
   }
   const n = (m: string) => items.filter((i) => i.mode === m).length;
-  out.note = `${picked.length} topic${picked.length === 1 ? '' : 's'}: ${n('update')} changed existing pages, ${n('new')} new page${n('new') === 1 ? '' : 's'}, ${n('failed')} failed.`;
+  out.note = `${items.length} topic${items.length === 1 ? '' : 's'}: ${n('update')} changed existing pages, ${n('new')} new page${n('new') === 1 ? '' : 's'}, ${n('failed')} failed.${left.length ? ` No time was left for ${left.length} more; the next run takes ${left.length === 1 ? 'it' : 'them'}.` : ''}`;
   return out;
 }
 

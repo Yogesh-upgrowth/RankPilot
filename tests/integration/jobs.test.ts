@@ -90,4 +90,14 @@ describe('durable job queue', () => {
     expect(await drainJobs({ deadline: Date.now() - 1 })).toMatchObject({ ran: 0 });
     expect(await Job.countDocuments({ status: 'queued' })).toBe(1);
   });
+  it('a long job at the front that no longer fits does not hold up the short ones behind it', async () => {
+    defineJob({ kind: 'test.long', reserveMs: 150_000, run: async () => void ran.push('long') });
+    const long = await enqueue('test.long', {}, { key: 'long', runAt: new Date(Date.now() - 60_000) });
+    await enqueue('test.ok', { n: 4 }, { key: 'short' });
+    expect(await drainJobs({ deadline: soon() })).toMatchObject({ ran: 1, done: 1 });
+    expect(ran).toEqual(['ok:4']);
+    expect(await Job.findById(long.id).lean()).toMatchObject({ status: 'queued', attempts: 0 }); // untouched, still first in line
+    await drainJobs({ deadline: Date.now() + 200_000 });
+    expect(ran).toEqual(['ok:4', 'long']);
+  });
 });

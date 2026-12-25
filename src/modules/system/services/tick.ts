@@ -31,8 +31,8 @@ export interface TickResult {
  * One pass of housekeeping, safe to run from any instance at any time (every action claims its job atomically):
  * recover work whose worker stopped, finish site audits, start due loop cycles and advance waiting ones, add the
  * scheduled jobs that are due, and run queued jobs until the time budget is spent.
- * Vercel Cron calls it daily, the GitHub Actions heartbeat every 15 minutes, the always-on worker and a long-running
- * server every minute; it is also cheap to call by hand.
+ * Vercel Cron and the GitHub Actions heartbeat call it every 15 minutes (the heartbeat alone is often hours late), the
+ * always-on worker and a long-running server every minute; it is also cheap to call by hand.
  */
 export async function runTick(source: string): Promise<TickResult> {
   const started = Date.now();
@@ -48,14 +48,14 @@ export async function runTick(source: string): Promise<TickResult> {
   };
   await step('audits', async () => void (r.recovered.audits = await recoverInterruptedAudits()));
   await step('site audits', async () => void (r.recovered.siteAudits = await recoverInterruptedSites()));
-  await step('site progress', async () => void (r.siteAuditsProgressed = await progressOpenSites()));
+  await step('site progress', async () => void (r.siteAuditsProgressed = await progressOpenSites(deadline)));
   await step('autopilot', async () => void (r.recovered.runs = await recoverInterruptedRuns()));
   await step('scans', async () => void (r.recovered.scans = await recoverInterruptedScans()));
   await step('inventories', async () => void (r.recovered.inventories = await recoverInterruptedInventories()));
   await step('competitor analyses', async () => void (r.recovered.benchmarks = await recoverInterruptedBenchmarks()));
   await step('loop schedule', async () => void (r.cyclesStarted = (await startDueCycles(deadline)).length));
   await step('loop cycles', async () => void (r.cyclesAdvanced = await advanceDueCycles(deadline)));
-  await step('campaigns', async () => void (await advanceDraftingCampaigns()));
+  await step('campaigns', async () => void (await advanceDraftingCampaigns(deadline)));
   // scheduled work goes through the durable job queue; the loop above always comes first
   await step('schedules', async () => void (r.scheduled = await enqueueSchedules()));
   if (hasTime(deadline, 30_000)) await step('jobs', async () => void (r.jobs = await drainJobs({ deadline })));

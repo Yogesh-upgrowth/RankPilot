@@ -84,9 +84,19 @@ export function pullRequestBody(i: PrTextInput): string {
     '## Pages',
   ];
   let n = 0;
+  let size = 0;
+  const brief: string[] = [];
   for (const [path, rows] of byPage) {
     const first = rows[0]!;
+    const at = out.length;
     n++;
+    // GitHub takes 65,536 characters: once most of that is used, the remaining pages get one line each
+    if (size > 45_000) {
+      const all = rows.flatMap((r) => (r.changes ?? []) as { type: string; after: string }[]);
+      const title = all.find((c) => c.type === 'replace_title');
+      if (brief.length < 120) brief.push(`- [ ] ${n}. [${path.replace(/[[\]]/g, '')}](${first.pageUrl}): ${title ? code(title.after.slice(0, 80)) : [...new Set(all.map((c) => typeName(c.type).toLowerCase()))].join(', ')}`);
+      continue;
+    }
     out.push('', `### ${n}. [${path.replace(/[[\]]/g, '')}](${first.pageUrl})`);
     const why = rows.map((r) => r.why).find(Boolean);
     if (why) out.push('', `Why this page: ${words(String(why))}`);
@@ -95,8 +105,10 @@ export function pullRequestBody(i: PrTextInput): string {
     if (rows.some((r) => r.unwired)) out.push('', '**Shows nothing yet:** no route file for this page was found, so a developer has to connect it.');
     const reader = rows.every((r) => r.readBy) ? `Read by ${[...new Set(rows.map((r) => code(String(r.readBy))))].join(', ')}.` : '**Read by nobody yet.**';
     const file = first.file && i.pagesDir && String(first.file).startsWith(i.pagesDir) ? String(first.file) : null;
+    size += out.slice(at).join('\n').length;
     out.push('', `${reader}${file ? ` [Leave this page out](${url(i.repo, 'delete', i.branch, file)}) · [Edit the text](${url(i.repo, 'edit', i.branch, file)})` : ''}`);
   }
+  if (brief.length) out.push('', `### ${plural(brief.length, 'more page')}`, i.pagesDir ? `Their full texts are in the files under \`${i.pagesDir}\` (Files changed).` : 'Their full texts are under Files changed.', '', ...brief);
   if (i.notIncluded.length) {
     out.push('', '## Not in this pull request', ...i.notIncluded.slice(0, 40).map((x) => `- ${code(new URL(x.pageUrl).pathname)}, ${typeName(x.type).toLowerCase()}: ${words(x.reason)}`), ...(i.notIncluded.length > 40 ? [`- and ${i.notIncluded.length - 40} more, listed in RankPilot`] : []));
   }

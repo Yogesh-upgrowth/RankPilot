@@ -10,6 +10,7 @@
 import { config } from '../../config';
 import { logger } from '../../shared/logger';
 import { AppError, NotFoundError } from '../../shared/errors';
+import { hasTime } from '../../shared/runtime/background';
 import { Approval } from '../approvals/models';
 import { holdSensitiveChanges, unapprovedChanges } from '../approvals/services/approvalService';
 import { autopilotHooks, getRun, startAutopilot } from '../autopilot/services/autopilotService';
@@ -589,10 +590,13 @@ export async function setAutoPublish(id: string, cfg: { installationId: number; 
 }
 
 /** Campaigns that are drafting move on when a run finishes, and from the cron tick. */
-export async function advanceDraftingCampaigns(): Promise<number> {
-  const ids = ((await Campaign.find({ stage: 'drafting' }, { _id: 1 }).limit(20).lean()) as LeanDoc[]).map((c) => String(c._id));
+export async function advanceDraftingCampaigns(deadline = Number.POSITIVE_INFINITY): Promise<number> {
+  const ids = ((await Campaign.find({ stage: 'drafting' }, { _id: 1 }).sort({ updatedAt: 1 }).limit(20).lean()) as LeanDoc[]).map((c) => String(c._id));
   let n = 0;
-  for (const id of ids) if (await advanceCampaign(id).catch(() => false)) n++;
+  for (const id of ids) {
+    if (!hasTime(deadline, 60_000)) break; // opening a pull request can take most of a minute
+    if (await advanceCampaign(id).catch(() => false)) n++;
+  }
   return n;
 }
 

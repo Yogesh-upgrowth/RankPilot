@@ -12,7 +12,8 @@ import { decideMany } from '../../handoff/services/handoffService';
 import { ImpactDoc } from '../../impact-tracker/models';
 import { createImpact } from '../../impact-tracker/services/impactService';
 import { templatePattern } from '../../search-gaps/services/templates';
-import { pagesInRange, type RangeMetrics } from '../../search-console/services/gscService';
+import { gscRuntime } from '../../search-console/client/googleClient';
+import { getAccessToken, pagesInRange, type RangeMetrics } from '../../search-console/services/gscService';
 import { InventoryPage } from '../../url-inventory/models';
 import { expectFrom, type ChangeRow } from '../engine/entry';
 import { readResult, sum, type Comparison, type Reading } from '../engine/measure';
@@ -215,23 +216,32 @@ async function livePages(out: FollowSummary, deadline: number): Promise<void> {
 
 // ----------------------------------------------------------------------------------------------- 3. Google's visit
 
-async function googleVisits(out: FollowSummary): Promise<void> {
+/** Google is asked about a page twice a day until it has read the new version. */
+const ASK_GOOGLE_AGAIN = 12 * 3600_000;
+
+async function googleVisits(out: FollowSummary, deadline: number): Promise<void> {
   const now = followDeps.now();
-  const rows = (await SeoChange.find({ status: { $in: ['live', 'measured'] }, crawledAt: null, liveAt: { $gte: new Date(now - 60 * DAY) } }, { siteUrl: 1, pageUrl: 1, liveAt: 1 }).limit(500).lean()) as LeanDoc[];
+  const due = { $or: [{ googleAskedAt: null }, { googleAskedAt: { $lte: new Date(now - ASK_GOOGLE_AGAIN) } }] };
+  const rows = (await SeoChange.find({ status: { $in: ['live', 'measured'] }, crawledAt: null, liveAt: { $gte: new Date(now - 60 * DAY) }, ...due }, { siteUrl: 1, pageUrl: 1, liveAt: 1 }).sort({ googleAskedAt: 1, liveAt: 1 }).limit(60).lean()) as LeanDoc[];
   for (const [siteUrl, own] of groupBy(rows, (r) => r.siteUrl as string)) {
-    const pages = (await InventoryPage.find({ siteUrl, url: { $in: own.map((r) => r.pageUrl) } }, { url: 1, lastCrawlTime: 1, inspectedAt: 1 }).lean()) as LeanDoc[];
-    const by = new Map(pages.map((p) => [p.url as string, p]));
-    const again: unknown[] = [];
+    // the daily inventory may have asked already
+    const pages = (await InventoryPage.find({ siteUrl, url: { $in: own.map((r) => r.pageUrl) } }, { url: 1, lastCrawlTime: 1 }).lean()) as LeanDoc[];
+    const known = new Map(pages.map((p) => [p.url as string, p.lastCrawlTime as string | null]));
+    let token: string | null = null;
     for (const r of own) {
-      const p = by.get(r.pageUrl);
-      const seen = p?.lastCrawlTime ? new Date(p.lastCrawlTime) : null;
-      if (seen && seen > new Date(r.liveAt)) {
-        await SeoChange.updateOne({ _id: r._id }, { $set: { crawledAt: seen } });
-        out.readByGoogle++;
-      } else if (p?.inspectedAt && now - new Date(p.inspectedAt).getTime() > 20 * 3600_000) again.push(p._id);
+      if (!hasTime(deadline, 15_000)) return;
+      const after = (t: string | null | undefined): Date | null => (t && new Date(t) > new Date(r.liveAt) ? new Date(t) : null);
+      let read = after(known.get(r.pageUrl));
+      if (!read) {
+        token ??= await getAccessToken();
+        const seen = await gscRuntime.client.inspectUrl(token, siteUrl, r.pageUrl);
+        read = after(seen.lastCrawlTime);
+        await SeoChange.updateOne({ _id: r._id }, { $set: { googleAskedAt: new Date(now), google: { at: new Date(now).toISOString(), state: seen.coverageState, lastCrawlTime: seen.lastCrawlTime } } });
+      }
+      if (!read) continue;
+      await SeoChange.updateOne({ _id: r._id }, { $set: { crawledAt: read } });
+      out.readByGoogle++;
     }
-    // not read yet: asked again tomorrow, within the daily allowance
-    if (again.length) await InventoryPage.updateMany({ _id: { $in: again.slice(0, 200) } }, { $set: { inspectedAt: null } });
   }
 }
 
@@ -288,10 +298,9 @@ async function results(out: FollowSummary, deadline: number): Promise<void> {
     const none = { clicks: 0, impressions: 0, position: null };
     for (const r of group) {
       const reading: Reading = readResult({ days, before: sum([beforeBy.get(r.path) ?? none]), after: sum([afterBy.get(r.path) ?? none]), comparison: compareWith(r.pageUrl, before, afterUrl, changed) });
-      // Google has to read the new version before it can change anything (known only when the page was inspected since)
-      const page = (await InventoryPage.findOne({ siteUrl, url: r.pageUrl }, { inspectedAt: 1 }).lean()) as LeanDoc | null;
-      const inspected = page?.inspectedAt && new Date(page.inspectedAt).getTime() > midnight(r.liveAt) + days * DAY;
-      const checkpoint = { ...reading, at: now.toISOString(), windows: w, ...(inspected && !r.crawledAt ? { verdict: 'not_read_yet' as const, text: `Google had not read the new version of this page after ${days} days, so it cannot have had an effect yet.` } : {}) };
+      // Google has to read the new version before it can change anything (known only when Google was asked since)
+      const asked = r.googleAskedAt && new Date(r.googleAskedAt).getTime() > midnight(r.liveAt) + days * DAY;
+      const checkpoint = { ...reading, at: now.toISOString(), windows: w, ...(asked && !r.crawledAt ? { verdict: 'not_read_yet' as const, text: `Google had not read the new version of this page after ${days} days, so it cannot have had an effect yet.` } : {}) };
       const next = CHECKPOINTS[CHECKPOINTS.indexOf(days as (typeof CHECKPOINTS)[number]) + 1];
       await SeoChange.updateOne({ _id: r._id, 'checkpoints.days': { $ne: days } }, { $push: { checkpoints: checkpoint }, $set: next ? { nextCheckAt: dueAt(r.liveAt, next) } : { status: 'measured', nextCheckAt: null } });
       out.measured++;
@@ -310,7 +319,7 @@ export async function followChanges(deadline = Number.POSITIVE_INFINITY): Promis
   };
   await step('Pull requests', () => pullRequests(out, deadline));
   await step('Live pages', () => livePages(out, deadline));
-  await step('Google’s visits', () => googleVisits(out));
+  await step('Google’s visits', () => googleVisits(out, deadline));
   await step('Results', () => results(out, deadline));
   return out;
 }

@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -7,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const MONGOD = process.env.MONGOD_PATH ?? 'C:/Program Files/MongoDB/Server/8.2/bin/mongod.exe';
 if (fs.existsSync(MONGOD)) process.env.MONGOMS_SYSTEM_BINARY = MONGOD;
 
-import { config } from '../../src/config';
 import { GithubRepoSettings, GithubRollingPr } from '../../src/modules/github/models';
 import { clearInstallationTokens } from '../../src/modules/github/services/githubApi';
 import { getPullRequest, revertOverrides } from '../../src/modules/github/services/prService';
@@ -17,47 +15,17 @@ import { MAX_PAGES_PER_PR, repairConflict, rollingDeps } from '../../src/modules
 import { HandoffDoc } from '../../src/modules/handoff/models';
 import { SeoChange } from '../../src/modules/results/models';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
-import { API, FakeGitHub } from '../fake-github';
+import { FakeGitHub } from '../fake-github';
+import { FILES, PAGES, SITE, connectFakeGitHub, pack, type Change } from '../pr-site';
 
 /**
  * The pull request flow end to end, with a real git repository behind a stand-in for GitHub's API: RankPilot keeps one pull
  * request open per site and adds to it, pull requests for different pages always merge in any order, and what the pull
  * request says is what it holds.
  */
-const SITE = 'https://www.acme.test';
-const ROUTE = (name: string) => `import x from "@/lib/x";\n\nexport async function generateMetadata() {\n  return { title: "${name}" };\n}\n\nexport default async function Page() {\n  return <main>${name}</main>;\n}\n`;
-const FILES = {
-  'package.json': '{}\n',
-  'tsconfig.json': '{}\n',
-  'lib/x.ts': 'export default 1;\n',
-  'app/layout.tsx': 'export const metadata = { title: { template: "%s | Acme", default: "Acme" } };\nexport default function L({ children }) { return children; }\n',
-  'app/page.tsx': ROUTE('Home'),
-  'app/homes/[slug]/page.tsx': ROUTE('Homes'),
-  'app/rates/[slug]/page.tsx': ROUTE('Rates'),
-  'app/shops/[slug]/page.tsx': ROUTE('Shops'),
-};
-const PAGES = 'lib/rankpilot/pages/';
-
 let mongod: MongoMemoryServer;
 let gh: FakeGitHub;
-let packs = 0;
 
-type Change = { type?: string; before?: string | null; after: string };
-/** A hand-off pack with these pages and changes, as the re-audit step makes one. */
-async function pack(pages: Record<string, Change[]>): Promise<string> {
-  let n = 0;
-  const report = {
-    pages: Object.entries(pages).map(([path, changes]) => ({
-      pageUrl: `${SITE}${path}`,
-      recommendations: [],
-      needsAPerson: [],
-      changes: changes.map((c) => ({ changeId: `CHG-${String(++n).padStart(3, '0')}`, recommendationId: 'REC-001', type: c.type ?? 'replace_title', before: c.before ?? null, after: c.after, target: null, placement: null, verdict: { status: 'verified', doNotPublish: false, explanation: '', outcome: 'improved' }, instructions: '', html: null, decision: 'pending', note: null, decidedAt: null })),
-    })),
-  };
-  const id = String(++packs).padStart(24, 'a');
-  await HandoffDoc.create({ _id: new mongoose.Types.ObjectId(crypto.createHash('md5').update(id).digest('hex').slice(0, 24)), reauditId: 'r', draftId: 'd', planId: 'p', url: SITE, onlyVerified: false, engineVersion: '1', counts: {}, report, actor: 'test' });
-  return crypto.createHash('md5').update(id).digest('hex').slice(0, 24);
-}
 const publish = (handoffId: string, over: Partial<HandoffPublishInput> = {}) => publishHandoff({ userId: 'u', handoffId, installationId: 1, repo: 'acme/site', dryRun: false, ...over });
 const publishPages = async (pages: Record<string, Change[]>, over: Partial<HandoffPublishInput> = {}) => publish(await pack(pages), over);
 
@@ -65,8 +33,7 @@ beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await connectMongo(mongod.getUri('rankpilot_rolling_test'));
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
-  Object.assign(config.github, { appId: '1', slug: 'rankpilot', clientId: 'c', clientSecret: 's', privateKey, sessionSecret: 'x', apiBaseUrl: API });
+  connectFakeGitHub();
   rollingDeps.waitMs = 20;
 });
 afterAll(async () => {
@@ -174,13 +141,14 @@ describe('one open pull request', () => {
     expect(out.pullRequest!.number).toBe(101);
   });
 
-  it(`stops at ${MAX_PAGES_PER_PR} pages, which is what one person can read, and says the rest wait`, async () => {
+  it(`stops at ${MAX_PAGES_PER_PR} pages, says the rest wait, and its text still fits GitHub’s limit`, async () => {
     const many = (from: number, n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`/homes/unit-${from + i}`, [{ after: `Unit ${from + i} | Acme` }]]));
     await publishPages(many(1, MAX_PAGES_PER_PR - 1));
     await publishPages(many(100, 1));
-    await expect(publishPages(many(200, 1))).rejects.toMatchObject({ code: 'PR_FULL', message: expect.stringMatching(/#101 already holds 25 pages/) });
+    expect(gh.pull(101).body).toContain('/homes/unit-100');
+    await expect(publishPages(many(200, 1))).rejects.toMatchObject({ code: 'PR_FULL', message: expect.stringMatching(/#101 already holds 100 pages/) });
     const dry = await publish(await pack(many(300, 1)), { dryRun: true });
-    expect(dry).toMatchObject({ canOpen: false, reason: expect.stringMatching(/already holds 25 pages/) });
+    expect(dry).toMatchObject({ canOpen: false, reason: expect.stringMatching(/already holds 100 pages/) });
   });
 });
 
