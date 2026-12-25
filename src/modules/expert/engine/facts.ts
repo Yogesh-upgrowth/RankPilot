@@ -11,6 +11,8 @@ export type Facts = Omit<PageRead, 'at' | 'status' | 'finalUrl' | 'twin' | 'link
   sim: string | null;
   /** hashes of the pages of this site it links to */
   links: number[];
+  /** names of other pages of this site that its text uses, as hashes (see `subjectName`) */
+  mentions: number[];
   /** the date of its last update, if it states one */
   updated: string | null;
   /** its own description, and the site's name */
@@ -66,7 +68,73 @@ export function twins(pages: { url: string; sim: string | null }[]): Map<string,
 const squeeze = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const wordsOf = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-export function factsOf(html: string, url: string, robotsHeader = ''): Facts {
+/** Words a site writes in its own way, by their usual form: { dlf: "DLF", iphone: "iPhone" }. */
+export function spellings(texts: string[]): Record<string, string> {
+  const forms = new Map<string, Map<string, number>>();
+  for (const text of texts) for (const w of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
+    const f = forms.get(w.toLowerCase()) ?? new Map<string, number>();
+    forms.set(w.toLowerCase(), f.set(w, (f.get(w) ?? 0) + 1));
+  }
+  const usual = [...forms].map(([w, f]) => [w, [...f].sort((a, b) => b[1] - a[1])[0]![0]] as const);
+  return Object.fromEntries(usual.filter(([w, f]) => f.slice(1) !== w.slice(1)).slice(0, 500));
+}
+/** What a visitor can read on a page. */
+export function visibleText(html: string): string {
+  const $ = cheerio.load(html.replace(/</g, ' <'));
+  $('script,style,noscript,template,svg').remove();
+  return squeeze($('body').text());
+}
+
+/** Last parts of an address that say nothing alone: "Flat" is "DLF The Aralias Flat". */
+const PART = /^(flats?|plots?|homes?|houses?|villas?|shops?|offices?|office space|residential|commercial|rent|sale|buy|price|prices|reviews?|photos?|details?|overview|faq|contact|info|specs|features|menu|all|new|\d{1,4}|\d{1,3} \w{2,5})$/i;
+/**
+ * The name of a page for people (also the words of a link to it): its own main heading, else its address in words, written
+ * the way the site writes them ("dlf" as "DLF", learned from the headings and titles read so far).
+ */
+export function namer(seen: string[], page: (key: string) => { h1?: string; url: string }, known: Record<string, string> = {}): (key: string) => string {
+  const forms = { ...known, ...spellings(seen) };
+  const written = (w: string): string => forms[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1);
+  return (key) => {
+    const { h1, url } = page(key);
+    if (h1 && h1.length <= 70) return h1;
+    let parts: string[] = [];
+    try {
+      parts = decodeURIComponent(new URL(url).pathname).split('/').filter(Boolean).map((s) => s.replace(/\.\w{2,5}$/, '').replace(/[-_]+/g, ' ').trim());
+    } catch {
+      return h1 || url;
+    }
+    const last = parts.pop();
+    if (!last) return h1 || 'Home page';
+    return `${PART.test(last) && parts.length ? `${parts.pop()} ` : ''}${last}`.split(' ').map(written).join(' ');
+  };
+}
+
+const ARTICLES = new Set(['the', 'a', 'an', 'of', 'in', 'at', 'and']);
+const plain = (text: string): string[] => wordsOf(text).filter((w) => !ARTICLES.has(w));
+/** What a text would call this page: the last part of its address, if that is a name of its own ("sewa tower", "sector 42"). */
+export function subjectName(url: string): string | null {
+  let last = '';
+  try {
+    last = decodeURIComponent(new URL(url).pathname).split('/').filter(Boolean).pop() ?? '';
+  } catch {
+    return null;
+  }
+  const words = plain(last.replace(/\.\w{2,5}$/, '').replace(/[-_]+/g, ' '));
+  return words.length >= 2 && words.length <= 6 && words.some((w) => /\p{L}{3}/u.test(w)) ? words.join(' ') : null;
+}
+/** The names of other pages that stand in a text. An expert links from there first: the words for the link are written already. */
+function mentioned(words: string[], names: Set<number>): number[] {
+  const text = words.filter((w) => !ARTICLES.has(w));
+  const out = new Set<number>();
+  for (let i = 0; i < text.length && out.size < 150; i++) for (let n = 2; n <= 6 && i + n <= text.length; n++) {
+    const h = hash(text.slice(i, i + n).join(' '));
+    if (names.has(h)) out.add(h);
+  }
+  return [...out];
+}
+
+/** `names`: hashes of the names of the site's pages, to find out which of them this page talks about. */
+export function factsOf(html: string, url: string, robotsHeader = '', names: Set<number> = new Set()): Facts {
   // a space before every tag, so the words of two blocks never run together
   const $ = cheerio.load(html.replace(/</g, ' <'));
   const meta = (name: string): string => squeeze($(`meta[name="${name}" i], meta[property="${name}" i]`).first().attr('content') ?? '');
@@ -117,6 +185,7 @@ export function factsOf(html: string, url: string, robotsHeader = ''): Facts {
     answerGaps,
     sim: simhash(words),
     links: [...links],
+    mentions: mentioned(words, names),
     updated,
     description: meta('description').slice(0, 300),
     siteName: meta('og:site_name').slice(0, 80),

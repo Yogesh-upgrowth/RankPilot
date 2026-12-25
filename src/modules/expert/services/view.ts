@@ -5,6 +5,8 @@ import type { Health } from '../engine/health';
 import type { Verdict, Who } from '../engine/judge';
 import { ExpertPage, ExpertStudy, type LeanDoc } from '../models';
 import type { BotAccess } from './market';
+import { outageReport, type Outage } from './uptime';
+import { shutPages, type CrawlPulse, type Refused } from '../engine/access';
 
 /** Something only a person can do, in the order of what it unlocks. */
 export interface Need {
@@ -19,15 +21,31 @@ const day = (d: string | Date): string => new Date(d).toLocaleDateString('en-GB'
 async function needs(siteUrl: string, s: LeanDoc): Promise<Need[]> {
   const d = s.data ?? {};
   const out: Need[] = [];
+  const away = outageReport(s.outages ?? []);
+  if (away) out.push({ id: 'away', where: 'Your host', text: away.text });
   const health = d.health as Health | null;
   if (health && ['collapsed', 'falling'].includes(health.state)) {
     const near = health.updates.map((u) => u.name).join(' and ');
     out.push({ id: 'health', where: 'Search Console', text: `Open Search Console and read three pages RankPilot has no access to: Manual actions, Security issues and Removals. One of them can hide a whole site, and only the owner can clear it.${near ? ` If all three are empty, the likely reason is Google's ${near}, which reached the results around ${day(health.since!)}: then better pages are the way back, not wording.` : ''}` });
   }
+  const c = d.crawl as CrawlPulse | null;
+  if (c?.state === 'fading') {
+    const hours = Math.round(((s.outages ?? []) as Outage[]).reduce((t, o) => t + (new Date(o.to ?? Date.now()).getTime() - new Date(o.from).getTime()) / 3_600_000, 0));
+    out.push({ id: 'crawl', where: 'Search Console', text: `Google comes by less and less. Of ${n(c.checked)} pages, it last visited ${n(c.recent)} in the past ${c.weeks === 2 ? 'two' : 'four'} weeks and ${n(c.before)} in the ${c.weeks === 2 ? 'two' : 'four'} weeks before; where all is well it is the other way round. ${hours ? `The site did not answer for ${n(hours)} hours lately, and Google visits a site less after that. ` : 'The usual reasons are a site that was away or slow, and pages that say little new. '}Keep the site up, and look at “Crawl stats” in the settings of Search Console: it shows which visits failed. RankPilot reports each page it changes through the sitemap.` });
+  }
   const w = await waitingFor(siteUrl);
   if (w.pages) out.push({ id: 'merge', where: 'GitHub', text: `Answer pull request${w.pullRequests.length === 1 ? '' : 's'} ${w.pullRequests.slice(0, 12).map((x) => `#${x}`).join(', ')}${w.pullRequests.length > 12 ? ` and ${w.pullRequests.length - 12} more` : ''}: ${n(w.pages)} improved ${w.pages === 1 ? 'page waits' : 'pages wait'} since ${day(w.since!)}. Nothing is live before you merge.` });
   if (d.totals && !d.totals.connected) out.push({ id: 'gsc', where: 'Settings', text: 'Connect Search Console. Without it, RankPilot sees the pages but not what people search or how the pages do.' });
-  if (s.refused) out.push({ id: 'firewall', where: 'Your website’s firewall', text: `Let RankPilot in: the website answered with error ${s.refused.status} instead of its pages. Allow visitors whose user agent contains “RankPilotBot” (on Vercel: Firewall, a custom rule with the action Bypass). Until then it cannot read, check or compare the pages.` });
+  const r = s.refused as Refused | null;
+  if (r) {
+    const shut = shutPages(r);
+    const wait = shut ? await ExpertPage.countDocuments({ siteUrl, url: shut, who: 'rankpilot' }) : 0;
+    out.push({
+      id: 'firewall',
+      where: 'Your website’s firewall',
+      text: `Let RankPilot in: ${r.check ? 'your host asks it to prove that it is no robot' : 'the website turns it away'} (error ${r.status})${!r.all ? ` on pages like ${new URL(r.example).pathname}` : ''}. Allow visitors whose user agent contains “RankPilotBot” (on Vercel: Firewall, a custom rule with the action Bypass, above the others). Until then it cannot read, check or improve ${wait ? `these pages, ${n(wait)} of them worth improving` : 'the pages'}.${r.check ? ' Look in the same place whether AI search bots (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are let through: the same rule can keep you out of their answers. Google’s own bot is usually let through by itself.' : ''}`,
+    });
+  }
   const blocked = ((d.ai?.bots ?? []) as BotAccess[]).filter((b) => !b.allowed);
   if (blocked.length) out.push({ id: 'bots', where: 'robots.txt', text: `robots.txt shuts out ${blocked.map((b) => `${b.bot} (${b.what})`).join(', ')}. Allow ${blocked.length === 1 ? 'it' : 'them'} if you want to appear there.` });
   const auto = (await getState()).schedule;
@@ -66,7 +84,9 @@ async function results(siteUrl: string) {
 export async function expertView(siteUrl: string) {
   const s = (await ExpertStudy.findOne({ siteUrl }).lean()) as LeanDoc | null;
   if (!s) return { siteUrl, study: null };
-  const { days: _days, ...data } = s.data ?? {};
+  const { days: _days, spelling: _spelling, ...data } = s.data ?? {};
+  const away = outageReport(s.outages ?? [])?.now;
+  if (away) data.headline = `${away} ${data.headline ?? ''}`.trim();
   return { siteUrl, study: { stage: s.stage, note: s.note, error: s.error, startedAt: s.startedAt, finishedAt: s.finishedAt, reads: s.reads, ...data }, days: _days ?? [], needs: await needs(siteUrl, s), results: await results(siteUrl) };
 }
 

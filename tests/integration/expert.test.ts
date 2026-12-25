@@ -16,6 +16,8 @@ import { Campaign } from '../../src/modules/campaigns/models';
 import { campaignDeps } from '../../src/modules/campaigns/service';
 import { ExpertPage, ExpertStudy } from '../../src/modules/expert/models';
 import { thinkDeps } from '../../src/modules/expert/services/think';
+import { outageReport, uptimeDeps, watchSite } from '../../src/modules/expert/services/uptime';
+import { expertView } from '../../src/modules/expert/services/view';
 import { picks } from '../../src/modules/expert/services/act';
 import { marketDeps } from '../../src/modules/expert/services/market';
 import { runStudy } from '../../src/modules/expert/services/study';
@@ -58,7 +60,7 @@ const site: Record<string, { status?: number; body?: string; google?: string }> 
   '/homes/ship-lamp': { body: html('Ship lamp', filler(3, 'ship lamp')), google: 'Crawled - currently not indexed' },
   '/homes/hidden-lamp': { body: html('Hidden lamp', filler(9, 'hidden'), '<meta name="robots" content="noindex">') },
   '/homes/gone-lamp': { status: 404, body: '' },
-  '/rates/bulb-watt-chart': { body: html('Bulb watt chart', filler(12, 'bulb')) },
+  '/rates/bulb-watt-chart': { body: html('Bulb watt chart', `${filler(12, 'bulb')}<p>Our ship lamp takes the brightest bulb of all.</p>`) },
   '/rates/lumen-guide': { body: html('Lumen guide', filler(12, 'lumen')) },
   '/rates/lumen-help': { body: html('Lumen help', filler(11, 'lumens help')) },
   '/shops/york': { body: html('York shop', filler(10, 'york shop')) },
@@ -98,6 +100,7 @@ const rival = (name: string) => html(`${name} lamps compared`, `${filler(60, nam
 
 let mongod: MongoMemoryServer;
 let gh: FakeGitHub;
+const real = { ...uptimeDeps };
 const prev = { refresh: config.research.google.refreshToken, fetchText: inventoryDeps.fetchText, serp: campaignDeps.serp, scrape: campaignDeps.scrape, fetch: marketDeps.fetch, suggest: freeKeywordDeps.suggest, limit: config.auth.rateLimitMax };
 const soon = () => Date.now() + 240_000;
 const verdictOf = async (path: string) => (await ExpertPage.findOne({ siteUrl: PROPERTY, url: at(path) }).lean()) as any;
@@ -203,6 +206,40 @@ describe('the expert, on any website', () => {
     expect(searches.length).toBe(before);
   });
 
+  it('goes on with the pages it may read when the firewall shuts others, and says which rule to change', async () => {
+    const open = marketDeps.fetch;
+    const tried: string[] = [];
+    marketDeps.fetch = async (url) => {
+      if (!url.startsWith(`${SITE}/homes/`)) return open(url);
+      tried.push(url);
+      return { status: 429, finalUrl: url, headers: { 'x-vercel-mitigated': 'challenge' }, body: 'Vercel Security Checkpoint' };
+    };
+    await ExpertPage.updateMany({ siteUrl: PROPERTY }, { $set: { readAt: null } });
+    await runStudy(PROPERTY, soon());
+    const s = (await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any;
+    expect(s.refused).toMatchObject({ status: 429, check: true, parts: ['/homes'], all: false });
+    expect(s.reads.slow).toBe(false); // it is not about speed
+    expect(tried.length).toBeLessThanOrEqual(3);
+    const p = (await picks(PROPERTY, 20))!;
+    const kinds = (l: { url: string }[]) => [...new Set(l.map((x) => new URL(x.url).pathname.split('/')[1]))];
+    expect(kinds(p.pages)).toContain('rates');
+    expect(kinds(p.pages)).not.toContain('homes');
+    expect(kinds(p.shut)).toEqual(['homes']);
+    const need = ((await expertView(PROPERTY)) as any).needs.find((n: any) => n.id === 'firewall');
+    expect(need.text).toMatch(/prove that it is no robot \(error 429\) on pages like \/homes\/.*RankPilotBot.*\d of them worth improving.*OAI-SearchBot/);
+    // Google itself comes by less and less: said before the views fall
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'data.crawl': { checked: 160, weeks: 4, recent: 26, before: 68, state: 'fading' }, outages: [{ from: '2026-12-12T10:00:00Z', to: '2026-12-13T09:36:00Z', status: 402 }] } });
+    const crawl = ((await expertView(PROPERTY)) as any).needs.find((n: any) => n.id === 'crawl');
+    expect(crawl.text).toMatch(/Of 160 pages, it last visited 26 in the past four weeks and 68 in the four weeks before.*did not answer for 24 hours/);
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { outages: [] } });
+    // let in, everything is read again
+    marketDeps.fetch = open;
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { 'refused.at': new Date(Date.now() - 86_400_000) } });
+    await runStudy(PROPERTY, soon());
+    expect(((await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any).refused).toBeNull();
+    expect((await picks(PROPERTY, 20))!.shut).toEqual([]);
+  });
+
   it('starts the work: the pages with the most to gain, each with its own needs, and links to the overlooked ones at once', async () => {
     await saveSchedule({ siteUrl: PROPERTY, installationId: 1, repo: 'acme/site', userId: 'u1', enabled: true });
     const out = await runScheduled({ deadline: Date.now() + 60_000 });
@@ -219,7 +256,8 @@ describe('the expert, on any website', () => {
     const files = gh.changed(branch).filter((f) => f.startsWith(PAGES) && !f.includes('_readme')).map((f) => JSON.parse(gh.read(branch, f)!));
     const links = files.flatMap((f) => (f.links ?? []).map((l: any) => `${f.path} -> ${l.href}`));
     expect(links).toContain('/rates/lumen-help -> /rates/lumen-guide');
-    expect(links.some((l) => l.endsWith('-> /homes/ship-lamp'))).toBe(true);
+    // first from the page that talks about it without a link, although nobody clicks that page itself
+    expect(links).toContain('/rates/bulb-watt-chart -> /homes/ship-lamp');
     // links alone neither block a page nor fill the pull request
     expect((await waitingFor(PROPERTY)).pages).toBe(0);
     expect((await restingPages(PROPERTY)).size).toBe(0);
@@ -306,6 +344,61 @@ describe('the expert, on any website', () => {
     expect(v.needs.map((n: any) => n.id)).toEqual(expect.arrayContaining(['gsc', 'firewall', 'auto']));
     marketDeps.fetch = open;
     config.research.google.refreshToken = 'rt';
+  });
+
+  it('notices within minutes that the website is away, says so before anything else, and blames no page for it', async () => {
+    const open = marketDeps.fetch;
+    const clock = Date.parse('2026-12-12T20:00:00Z');
+    let now = clock;
+    let answers: number[] = [];
+    Object.assign(uptimeDeps, { now: () => now, again: async () => undefined });
+    marketDeps.fetch = async (url) => (url.startsWith(SITE) && !url.endsWith('robots.txt') ? { status: answers.length > 1 ? answers.shift()! : answers[0]!, finalUrl: url, headers: {}, body: '' } : open(url));
+    // one bad answer is no outage
+    answers = [503, 200];
+    expect(await watchSite(PROPERTY)).toEqual({ down: false, status: 200 });
+    expect((await expertView(PROPERTY) as any).needs.map((n: any) => n.id)).not.toContain('away');
+    answers = [402];
+    await watchSite(PROPERTY);
+    now = clock + 15 * 60_000;
+    expect(await watchSite(PROPERTY)).toEqual({ down: true, status: 402 });
+    expect(outageReport([{ from: new Date(clock), to: null, status: 402 }], now)!.text).toMatch(/Bring the website back first: it answers with error 402 since 12 December.*budget is used up/);
+    // a study in that time judges no page by the error
+    const before = await verdictOf('/homes/desk-lamp');
+    await ExpertPage.updateMany({ siteUrl: PROPERTY }, { $set: { readAt: null } });
+    await runStudy(PROPERTY, soon());
+    expect(await verdictOf('/homes/desk-lamp')).toMatchObject({ verdict: before.verdict, read: { status: 200 } });
+    // back again: the record stays, as advice
+    marketDeps.fetch = open;
+    now = clock + 23.6 * 3_600_000;
+    await watchSite(PROPERTY);
+    const s = (await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any;
+    expect(s.outages).toEqual([{ from: new Date(clock), to: new Date(now), status: 402 }]);
+    expect(outageReport(s.outages, now + 86_400_000)).toEqual({ now: null, text: expect.stringMatching(/away once, 24 hours in all, the longest from 12 December/) });
+    expect(outageReport(s.outages, now + 40 * 86_400_000)).toBeNull();
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { outages: [{ from: new Date(Date.now() - 3_600_000), to: null, status: 503 }] } });
+    const v = (await expertView(PROPERTY)) as any;
+    expect(v.study.headline).toMatch(/^Your website is away since .* it answers with error 503\. /);
+    expect(v.needs[0]).toMatchObject({ id: 'away', where: 'Your host' });
+    await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { outages: [] } });
+    Object.assign(uptimeDeps, real);
+  });
+
+  it('goes slower when the website says "too many", and only then gives up', async () => {
+    const open = marketDeps.fetch;
+    let busy = 1;
+    marketDeps.fetch = async (url) => (url.startsWith(SITE) && !url.endsWith('robots.txt') && busy-- > 0 ? { status: 429, finalUrl: url, headers: { 'retry-after': '1' }, body: '' } : open(url));
+    const again = async () => {
+      await ExpertPage.updateMany({ siteUrl: PROPERTY }, { $set: { readAt: null } });
+      await ExpertStudy.updateOne({ siteUrl: PROPERTY }, { $set: { refused: null, 'reads.n': 0 } });
+      await runStudy(PROPERTY, soon());
+      return (await ExpertStudy.findOne({ siteUrl: PROPERTY }).lean()) as any;
+    };
+    expect(await again()).toMatchObject({ refused: null, reads: { n: 12, slow: true } });
+    busy = 100;
+    expect((await again()).refused).toMatchObject({ status: 429 });
+    expect(busy).toBeGreaterThan(90); // a few tries, not a hundred
+    marketDeps.fetch = open;
+    await again();
   });
 
   it('is on for every attached site by itself, once a day', async () => {

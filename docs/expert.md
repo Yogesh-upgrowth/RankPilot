@@ -10,7 +10,7 @@ that order. Code: `src/modules/expert`. Screen: the start page.
 
 | Stage | What it learns |
 |---|---|
-| pages | Every address in the sitemap and in Search Console, 90 days of searches per page, what URL Inspection says, and the page itself (at most 400 reads a day) |
+| pages | Every address in the sitemap and in Search Console, 90 days of searches per page, what URL Inspection says, and the page itself (at most 400 reads a day, those with the most to gain first) |
 | market | Views per day, so a fall of the whole site is seen; Google's announced ranking updates; which search and AI robots `robots.txt` lets in; the visitors' country; clicks from Google's AI answers |
 | think | What the business lives from, who pays it, and what each group of searches is worth to it (0 = never a customer, 3 = about to buy). An AI service answers this once a week from the site's own words and searches, never from figures; without one, plain rules do. Searches the AI thinks up count only once Google's suggestions show that people type them |
 | competitors | The first ten results for the main searches of each kind of page (12 searches a week, the most valuable to the business first), and what the pages above ours have that ours lack |
@@ -37,6 +37,9 @@ Without Search Console it works from the sitemap and says what is missing.
 rates of this website. It is an estimate, not a promise. The order of work counts each of those clicks by what it is worth
 to the business, so ten people who want to buy come before ten thousand who look up a pin code.
 
+Links inside the site go first from pages that already talk about the target without a link to it, then from the closest
+related pages; pages with many views and few clicks are the best givers.
+
 A search belongs to the page that is about it. A page that is less about it is not worked on for that search, and a search
 for another place, number or kind ("for rent" on a page of flats for sale) is never used on a page.
 
@@ -49,6 +52,32 @@ for another place, number or kind ("for rent" on a page of flats for sale) is ne
   less: more pages do not repair that.
 * **One open pull request** collects all of it. Runs stop only while 100 pages wait in it. RankPilot never merges it.
 * While the whole site is falling, titles and descriptions stay as they are, so the cause can be seen.
+
+## Which websites it can change
+
+| Website | How a change is made |
+|---|---|
+| Next.js (App Router) | One small file per page, shown by a helper; the route gets two lines |
+| Plain HTML | In the page's own file: title and description where they stand, new text and links at the end of the content |
+| Markdown sites (Hugo, Jekyll, Astro content, Eleventy, Docusaurus, MkDocs) | In the page's own file: the settings at its top, new text and links as Markdown |
+| Anything else (WordPress, Shopify, a site without a repository) | Judged and written for in the same way; the texts are copied by hand |
+
+A page whose file cannot be told for certain is never touched; the pull request says so. New pages are only created on
+Next.js sites. The code is in `src/modules/github/editor` (`pageChanges.ts`, `documents.ts`).
+
+## Is the website there at all?
+
+Every 15 minutes RankPilot opens the start page (`services/uptime.ts`). Two more looks make sure one bad answer is not
+taken for an outage. While the site is away, that stands above everything else, and no page is judged by the error. Later,
+the start page still says how long it was away in the last 30 days: Google shows less of a site it cannot rely on.
+
+**Is RankPilot let in?** Many hosts ask robots for proof on some parts of a site. Two refusals close such a part (`/homes`)
+until the next day; RankPilot reads and improves the rest, and says which firewall rule to change and how many pages wait
+behind it. It never tries to get around the rule.
+
+**Does Google still come by?** URL Inspection tells the last visit to each page. When far fewer pages were last visited in
+the latest weeks than in the weeks before, the visits are drying up. RankPilot says so, because this can show before the
+views fall. Both checks are in `engine/access.ts`.
 
 ## Results and learning
 

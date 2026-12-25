@@ -1,3 +1,4 @@
+import { isDocument } from './documents';
 import type { LeanDoc } from '../../results/models';
 
 /**
@@ -38,6 +39,8 @@ export interface PrTextInput {
   notIncluded: NotIncluded[];
   /** the folder of page files, when the pull request has any */
   pagesDir: string | null;
+  /** the file that lets RankPilot tell Bing and others about changed pages */
+  indexNow?: string | null;
   helperPath: string | null;
   /** how a preview is asked for on this repository, in words */
   preview: string | null;
@@ -106,11 +109,15 @@ export function pullRequestBody(i: PrTextInput): string {
     const reader = rows.every((r) => r.readBy) ? `Read by ${[...new Set(rows.map((r) => code(String(r.readBy))))].join(', ')}.` : '**Read by nobody yet.**';
     const file = first.file && i.pagesDir && String(first.file).startsWith(i.pagesDir) ? String(first.file) : null;
     size += out.slice(at).join('\n').length;
-    out.push('', `${reader}${file ? ` [Leave this page out](${url(i.repo, 'delete', i.branch, file)}) · [Edit the text](${url(i.repo, 'edit', i.branch, file)})` : ''}`);
+    out.push('', `${reader}${file ? ` [Leave this page out](${url(i.repo, 'delete', i.branch, file)}) · [Edit the text](${url(i.repo, 'edit', i.branch, file)})` : isDocument(first.file) ? ` [Edit the page](${url(i.repo, 'edit', i.branch, first.file)})` : ''}`);
   }
   if (brief.length) out.push('', `### ${plural(brief.length, 'more page')}`, i.pagesDir ? `Their full texts are in the files under \`${i.pagesDir}\` (Files changed).` : 'Their full texts are under Files changed.', '', ...brief);
   if (i.notIncluded.length) {
     out.push('', '## Not in this pull request', ...i.notIncluded.slice(0, 40).map((x) => `- ${code(new URL(x.pageUrl).pathname)}, ${typeName(x.type).toLowerCase()}: ${words(x.reason)}`), ...(i.notIncluded.length > 40 ? [`- and ${i.notIncluded.length - 40} more, listed in RankPilot`] : []));
+  }
+  const own = i.rows.some((r) => isDocument(r.file));
+  if (own && !i.pagesDir) {
+    out.push('', '## How it works', '- Titles and descriptions are changed where they stand in each page’s own file.', '- New text and links are at the end of the content, between two “rankpilot” comments. Delete what is between them and the page is back to what it was.');
   }
   if (i.pagesDir) {
     out.push(
@@ -121,6 +128,7 @@ export function pullRequestBody(i: PrTextInput): string {
       '- New text is shown after the page’s own content.',
     );
   }
+  if (i.indexNow && (own || i.pagesDir)) out.push(`- \`${i.indexNow}\` (added once) holds a public code, not a password. With it RankPilot tells Bing, and the AI assistants that search with it, about each changed page the moment it is live.`);
   out.push(
     '',
     '## Before you merge',

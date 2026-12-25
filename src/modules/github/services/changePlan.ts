@@ -1,4 +1,6 @@
 import type { HandoffChange, HandoffPage } from '../../handoff/types';
+import { INDEXNOW_FILE, indexNowKey } from '../../../shared/indexNow';
+import { editDocument, locateDocument, publicFolder } from '../editor/documents';
 import { editPage, type ChangeInput, type PageEdit } from '../editor/editEngine';
 import { locatePages, routeSegments } from '../editor/locate';
 import { META_TYPES, isOverrideType, pathKey, syntaxProblem, titleTemplateSuffix, type OverrideEntry } from '../editor/overrides';
@@ -14,7 +16,8 @@ export interface RepoView {
 export interface PagePlan {
   pageUrl: string;
   matchedFile: string | null;
-  results: (PageEdit['results'][number] & { type?: string })[];
+  /** `after`: what visitors will see, when the site adds something to the words in its file */
+  results: (PageEdit['results'][number] & { type?: string; after?: string })[];
   hunks: PageEdit['hunks'];
   needsAPerson: { changeId: string; text: string }[];
 }
@@ -35,7 +38,9 @@ export interface ChangePlan {
   entries: Map<string, PlannedEntry>;
   /** changes kept in a page file although no route file shows that page yet */
   unwired: Set<string>;
-  /** at least one of the pages has a route file in this repository */
+  /** the file that lets RankPilot tell Bing and others about changed pages, when the site can serve one */
+  indexNow: string | null;
+  /** at least one of the pages has a file in this repository */
   anyMatch: boolean;
   ai: { provider: string | null; model: string | null; inputTokens: number; outputTokens: number } | null;
 }
@@ -53,8 +58,8 @@ export async function siteTitleSuffix(view: RepoView, prefix: string): Promise<s
 
 /**
  * Works out the edits for a set of changes against a repository at one commit; nothing is written. Titles, descriptions,
- * added text, tables and links go into the page's own file (deterministic code). Anything else goes to the AI editor, which
- * only makes exact literal edits. A change that can be applied neither way keeps the reason.
+ * added text, tables and links go into the page's own file (deterministic code): one RankPilot keeps for it on a Next.js
+ * site, the page itself on an HTML or Markdown site. Anything else goes to the AI editor, which only makes exact edits. A change that can be applied neither way keeps the reason.
  */
 export async function planChanges(i: { view: RepoView; usable: { page: HandoffPage; changes: HandoffChange[] }[]; handoffId: string }): Promise<ChangePlan> {
   const { view } = i;
@@ -77,6 +82,15 @@ export async function planChanges(i: { view: RepoView; usable: { page: HandoffPa
     const whyNot = new Map<string, string>();
     const cand = locatePages(view.paths, page.pageUrl)[0];
     if (cand) anyMatch = true;
+    const doc = cand ? null : locateDocument(view.paths, page.pageUrl);
+    if (doc) {
+      anyMatch = true;
+      const src = await read(doc);
+      const edit = editDocument(doc, src, changes.map(asInput), { scope: scopeOf(i.handoffId), siteHost: new URL(page.pageUrl).hostname, pagePath: pathKey(page.pageUrl) });
+      if (edit.content !== src) overlay.set(doc, edit.content);
+      pages.push({ pageUrl: page.pageUrl, matchedFile: doc, results: edit.results.map((r, n) => ({ ...r, type: changes[n]!.type })), hunks: [], needsAPerson: (page.needsAPerson ?? []).map((x) => ({ changeId: x.changeId, text: x.text })) });
+      continue;
+    }
 
     const stored = changes.filter((c) => isOverrideType(c.type));
     if (stored.length && (cand || repoLooksRight)) {
@@ -143,6 +157,9 @@ export async function planChanges(i: { view: RepoView; usable: { page: HandoffPa
   const known = new Set(view.paths);
   const files: FileEdit[] = [];
   for (const [path, content] of overlay) if (!known.has(path) || (await view.read(path)) !== content) files.push({ path, content });
+  const folder = publicFolder(view.paths);
+  const indexNow = folder === null ? null : `${folder}${INDEXNOW_FILE}`;
+  if (files.length && indexNow && !known.has(indexNow)) files.push({ path: indexNow, content: indexNowKey(new URL(i.usable[0]!.page.pageUrl).hostname) });
   files.sort((a, b) => a.path.localeCompare(b.path));
-  return { pages, files, layout, titleSuffix, entries, unwired, anyMatch, ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null };
+  return { pages, files, layout, titleSuffix, entries, unwired, indexNow, anyMatch, ai: usage.ran ? { provider: usage.provider, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ctrCurve, isBrand, missingTopics, pageDemand, splits, topicKey } from '../../../src/modules/expert/engine/demand';
 import { answeredWords, searchGroups, standing, valueOf, weigher } from '../../../src/modules/expert/engine/value';
-import { factsOf, twins } from '../../../src/modules/expert/engine/facts';
+import { crawlPulse, partOf, shutPages } from '../../../src/modules/expert/engine/access';
+import { factsOf, hash, namer, spellings, subjectName, twins, visibleText } from '../../../src/modules/expert/engine/facts';
 import { rankingUpdates, readHealth, type Day } from '../../../src/modules/expert/engine/health';
 import { inOrder, judge, type PageInput } from '../../../src/modules/expert/engine/judge';
 import { focusRecommendations } from '../../../src/modules/autopilot/services/trendRecs';
@@ -167,6 +168,21 @@ describe('reading a page', () => {
   });
 });
 
+describe('pages that talk about another page', () => {
+  it('names a page the way the site writes, because the name is what a link to it says', () => {
+    const urls: Record<string, string> = { a: 'https://shop.test/homes/dlf-the-crest', b: 'https://shop.test/homes/dlf-the-crest/flat', c: 'https://shop.test/', d: 'https://shop.test/buy/2-bhk', e: 'https://shop.test/x' };
+    const h1: Record<string, string> = { e: 'Homes in York', c: 'A very long main heading that goes on and on about everything there is to say here' };
+    const name = namer(['DLF One', 'New DLF homes', 'the crest'], (k) => ({ h1: h1[k], url: urls[k]! }), spellings([visibleText('<body><p>2 BHK homes</p><script>var bhk = 1, bhk, bhk</script></body>')]));
+    expect(['a', 'b', 'c', 'd', 'e'].map(name)).toEqual(['DLF The Crest', 'DLF The Crest Flat', h1.c, 'Buy 2 BHK', 'Homes in York']);
+  });
+  it('knows what a text would call a page, and finds that name in the text', () => {
+    expect(['/homes/the-crest-tower', '/areas/sector-42', '/homes/crest/flat', '/shops', '/news/2026-12', '/a%zz'].map((p) => subjectName(`https://shop.test${p}`))).toEqual(['crest tower', 'sector 42', null, null, null, null]);
+    const names = new Set(['crest tower', 'sector 42', 'sector 4'].map((x) => hash(x)));
+    const f = factsOf('<main><h1>Zip code 122018</h1><p>It covers Sector 42 and the Crest Tower. Sector 43 has its own.</p></main>', 'https://shop.test/zip/122018', '', names);
+    expect(new Set(f.mentions)).toEqual(new Set([hash('sector 42'), hash('crest tower')]));
+  });
+});
+
 describe('wording that fits its own page only', () => {
   const tower = { url: 'https://x.test/commercial/infinity-tower-sector-28', title: 'Infinity Tower', h1: 'Infinity Tower, Sector 28', text: 'Commercial offices in Infinity Tower, Sector 28, pin code 122002.' };
   it.each([
@@ -190,5 +206,29 @@ describe('what the writer is asked for', () => {
     expect(titles.map((r) => r.recommendedAction)).toEqual([expect.stringContaining('(heron bike) and then uses the words of "heron gravel bike"'), expect.stringContaining('(egret bike)')]);
     expect(recs.filter((r) => r.category === 'content_addition').map((r) => r.guidance.requiredPoints)).toEqual([['a table of sizes (3 of 3 pages above have it)', 'Answer: what is the heron for'], ['a table of sizes (3 of 3 pages above have it)', 'Answer: what is the egret for']]);
     expect(new Set(recs.map((r) => r.id)).size).toBe(6);
+  });
+});
+
+describe('access', () => {
+  it('knows the shut part of a site by its address', () => {
+    const r = { at: new Date(), status: 429, check: true, example: 'https://x.com/homes/a', parts: ['/homes', '/c++'], all: false };
+    const shut = shutPages(r)!;
+    expect(['https://x.com/homes', 'https://www.x.com/homes/a/flat', 'https://x.com/c++/a'].map((u) => shut.test(u))).toEqual([true, true, true]);
+    expect(['https://x.com/homes-for-rent', 'https://x.com/blog/homes', 'https://x.com/'].map((u) => shut.test(u))).toEqual([false, false, false]);
+    expect(shutPages({ ...r, parts: [] })).toBeNull();
+    expect(shutPages({ ...r, parts: [], all: true })!.test('https://x.com/anything')).toBe(true);
+    expect([partOf('https://x.com/homes/a/flat'), partOf('https://x.com')]).toEqual(['/homes', '/']);
+  });
+
+  it('sees that Google comes by less and less, before the views fall', () => {
+    const now = new Date('2026-12-25T00:00:00Z');
+    const pages = (n: number, daysAgo: number) => Array.from({ length: n }, () => ({ last: new Date(now.getTime() - daysAgo * 86_400_000).toISOString(), askedAt: now }));
+    expect(crawlPulse([...pages(40, 5), ...pages(20, 40)])).toEqual({ checked: 60, weeks: 4, recent: 40, before: 20, state: 'fine' });
+    expect(crawlPulse([...pages(8, 5), ...pages(40, 40), ...pages(30, 90)])).toEqual({ checked: 78, weeks: 4, recent: 8, before: 40, state: 'fading' });
+    // two weeks are enough to notice
+    expect(crawlPulse([...pages(10, 5), ...pages(50, 20)])).toEqual({ checked: 60, weeks: 2, recent: 10, before: 50, state: 'fading' });
+    // an old, quiet site and a handful of answers prove nothing
+    expect(crawlPulse([...pages(2, 5), ...pages(5, 40), ...pages(60, 90)]).state).toBe('fine');
+    expect(crawlPulse([...pages(1, 5), ...pages(22, 40), { last: null, askedAt: now }]).state).toBe('unknown');
   });
 });

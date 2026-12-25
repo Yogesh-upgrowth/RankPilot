@@ -19,7 +19,8 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
 * **An expert that judges every page.** Once a day RankPilot studies the whole website: what Google says about each page,
   what the page says, how healthy the site is, who ranks above it and what their pages have. Every page gets a verdict,
   the reason, the next step and who takes it; the work starts with the pages that gain the most. It works for any
-  attached website, with AI search included. See [docs/expert.md](docs/expert.md).
+  attached website, with AI search included: Next.js, plain HTML and Markdown sites get pull requests, others get the
+  finished texts. See [docs/expert.md](docs/expert.md).
 * **Closed loop.** On a schedule: autopilot on the pages the study puts first, one open pull request, impact tracking
   from the day a change is live, and an automatic revert of pages that got worse. See
   [docs/closed-loop.md](docs/closed-loop.md).

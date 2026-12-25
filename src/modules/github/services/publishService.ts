@@ -161,7 +161,7 @@ async function build(job: Job, open: PrState | null): Promise<Built> {
     if (!ok.length) return [];
     const path = pathKey(p.pageUrl);
     const byId = new Map(use.find((u) => u.page.pageUrl === p.pageUrl)!.changes.map((c) => [c.changeId, c]));
-    const changes: ChangeRow[] = ok.map((r) => ({ changeId: r.changeId, type: r.type ?? 'change', before: byId.get(r.changeId)?.before ?? null, after: byId.get(r.changeId)?.after ?? '' }));
+    const changes: ChangeRow[] = ok.map((r) => ({ changeId: r.changeId, type: r.type ?? 'change', before: byId.get(r.changeId)?.before ?? null, after: r.after ?? byId.get(r.changeId)?.after ?? '' }));
     const entry = plan!.entries.get(path);
     return [
       {
@@ -234,6 +234,7 @@ async function copyOf(job: Job, b: Built, own: boolean): Promise<PrCopy> {
         notIncluded: b.notIncluded,
         pagesDir: usesPages ? layout.pagesDir : null,
         helperPath: usesPages ? layout.helperPath : null,
+        indexNow: b.plan!.indexNow,
         preview: previewSentence(settings, b.previewTag),
         kind: own ? (job.i.autoMerge ? 'loop-auto' : 'loop') : 'rolling',
       }),

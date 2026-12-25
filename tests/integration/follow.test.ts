@@ -8,7 +8,7 @@ if (fs.existsSync(MONGOD)) process.env.MONGOMS_SYSTEM_BINARY = MONGOD;
 
 import { config } from '../../src/config';
 import { Campaign } from '../../src/modules/campaigns/models';
-import { notifyDeps } from '../../src/modules/campaigns/notify';
+import { notifyDeps, pingIndexNow } from '../../src/modules/campaigns/notify';
 import '../../src/modules/campaigns/service';
 import { GithubRepoSettings, GithubRollingPr } from '../../src/modules/github/models';
 import { clearInstallationTokens } from '../../src/modules/github/services/githubApi';
@@ -87,10 +87,6 @@ beforeAll(async () => {
     const p = web[new URL(url).pathname] ?? { status: 404 };
     return { status: p.status ?? 200, finalUrl: p.to ? new URL(p.to, url).toString() : url, body: `<html><head><title>${p.title ?? ''}</title></head><body>${p.body ?? ''}</body></html>` };
   };
-  notifyDeps.fetch = async (url, init) => {
-    sent.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
-    return new Response('{}', { status: 200 });
-  };
   notifyDeps.grantedScope = async () => null;
 });
 afterAll(async () => {
@@ -113,12 +109,54 @@ beforeEach(async () => {
   inspected = [];
   lastCrawlTime = null;
   sent = [];
+  notifyDeps.fetch = async (url, init) => {
+    sent.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+    return new Response('{}', { status: 200 });
+  };
   config.discovery.indexNowKey = 'key-1';
   await Promise.all([SeoChange, GithubRollingPr, GithubRepoSettings, HandoffDoc, ImpactDoc, InventoryPage, Campaign, GuidePage].map((m) => m.deleteMany({})));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   gh.dispose();
+});
+
+describe('a website whose pages are plain files', () => {
+  const page = (title: string, h1: string) => `<!doctype html>\n<html>\n<head>\n  <title>${title}</title>\n</head>\n<body>\n<main>\n<h1>${h1}</h1>\n</main>\n</body>\n</html>\n`;
+  it('changes the pages themselves, in one pull request, follows them to the live site and tells Bing without any setting', async () => {
+    gh.dispose();
+    gh = new FakeGitHub('acme/site', { 'index.html': page('Acme', 'Acme lamps'), 'lamps.html': page('Lamps | Acme', 'Lamps'), 'site.css': 'main{}' });
+    gh.now = () => new Date(clock);
+    vi.stubGlobal('fetch', gh.fetch);
+    config.discovery.indexNowKey = undefined;
+    notifyDeps.fetch = async (url, init) => {
+      if (url === `${SITE}/rankpilot-indexnow.txt`) return new Response(gh.read('main', 'rankpilot-indexnow.txt'), { status: 200 });
+      sent.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+      return new Response('{}', { status: 200 });
+    };
+    const first = await publish({ '/lamps.html': [{ before: 'Lamps | Acme', after: 'Oak lamps | Acme' }, { type: 'insert_section', after: '## Which bulb fits?\nE27 fits all.' }], '/gone': [{ after: 'x' }] });
+    expect(first).toMatchObject({ pullRequest: { number: 101 }, files: ['lamps.html', 'rankpilot-indexnow.txt'], counts: { applied: 2 } });
+    const second = await publish({ '/': [{ type: 'replace_meta_description', after: 'Lamps made in York.' }] });
+    expect(second).toMatchObject({ pullRequest: { number: 101 }, files: ['index.html'] });
+    const pr = gh.pull(101);
+    expect(gh.changed(pr.head)).toEqual(['index.html', 'lamps.html', 'rankpilot-indexnow.txt']);
+    for (const words of ['Oak lamps | Acme', 'Lamps made in York.', '[Edit the page](https://github.com/acme/site/edit/', 'between two “rankpilot” comments', '`rankpilot-indexnow.txt` (added once) holds a public code']) expect(pr.body).toContain(words);
+    expect(pr.body).not.toContain('lib/rankpilot');
+
+    // a person takes the new text out again before merging; the title stays
+    gh.person.edit(pr.head, { 'lamps.html': gh.read(pr.head, 'lamps.html')!.replace(/<!-- rankpilot[\s\S]*\/rankpilot -->\n/, '') });
+    gh.person.merge(101);
+    web['/lamps.html'] = { title: 'Oak lamps | Acme' };
+    expect(await later(MIN)).toMatchObject({ merged: 1 });
+    expect((await row('/lamps.html')).changes.map((c: any) => c.type)).toEqual(['replace_title']);
+    expect(await later(20 * MIN)).toMatchObject({ live: 1 });
+    expect(sent.map((x) => x.body)).toEqual([{ host: 'www.acme.test', key: expect.stringMatching(/^[0-9a-f]{32}$/), keyLocation: `${SITE}/rankpilot-indexnow.txt`, urlList: [`${SITE}/lamps.html`] }]);
+  });
+  it('says what is missing when a website shows no key yet', async () => {
+    config.discovery.indexNowKey = undefined;
+    notifyDeps.fetch = async () => new Response('Not found', { status: 404 });
+    expect(await pingIndexNow([`${SITE}/homes/a`])).toMatchObject({ status: 'skipped', detail: expect.stringMatching(/next pull request adds one/) });
+  });
 });
 
 describe('after the merge', () => {
@@ -170,6 +208,16 @@ describe('after the merge', () => {
     expect(await row('/homes/b')).toMatchObject({ status: 'live', changes: [expect.objectContaining({ after: 'B in better words | Acme' })] });
     expect((await decisions(id)).sort()).toEqual(['/homes/a skipped', '/homes/b published']);
     expect([...(await restingPages(PROPERTY)).keys()].sort()).toEqual(['/homes/a', '/homes/b']);
+  });
+
+  it('does not say that a change is missing when the site never let it look', async () => {
+    await publish({ '/homes/a': [{ after: 'A | Acme' }] });
+    gh.person.merge(101);
+    web['/homes/a'] = { status: 429 };
+    await later(6 * MIN);
+    expect(await row('/homes/a')).toMatchObject({ status: 'merged' });
+    for (let i = 0; i < 8; i++) await later(2 * DAY);
+    expect(await row('/homes/a')).toMatchObject({ status: expect.stringMatching(/^(live|measured)$/), note: expect.stringMatching(/refused to show the page to RankPilot \(429\). The change was merged \d+ days ago, so it is counted as live/) });
   });
 
   it('says so when a page never shows the change', async () => {

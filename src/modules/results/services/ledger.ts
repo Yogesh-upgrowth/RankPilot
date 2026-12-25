@@ -1,5 +1,6 @@
 import { readPageFile, isPagesFolder } from '../../github/editor/pageChanges';
 import { GscSnapshot } from '../../search-console/models';
+import { changesInDocument, isDocument } from '../../github/editor/documents';
 import { changesNow, type ChangeRow } from '../engine/entry';
 import { SeoChange, type ChangeStatus, type LeanDoc } from '../models';
 
@@ -97,6 +98,12 @@ export async function refreshRows(rows: LeanDoc[], view: { paths: string[]; read
       const slug = String(r.path).split('/').pop()!;
       const data = paths.has(r.file) ? await view.read(r.file) : '';
       out[new RegExp(`"slug"\\s*:\\s*"${slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(data) ? 'rows' : 'gone'].push(r);
+      continue;
+    }
+    if (isDocument(r.file)) {
+      const left = paths.has(r.file) ? changesInDocument(r.file, await view.read(r.file), r.changes as ChangeRow[], String(r.handoffId ?? '').slice(-6)) : [];
+      if (left.length) out.rows.push({ ...r, changes: left });
+      else out.gone.push(r);
       continue;
     }
     if (!isPageFile(r.file)) {

@@ -21,7 +21,7 @@ into Vercel, as **Sensitive** variables.
 | 3 | Unblock the website's preview deployments | Vercel (homz-realtor) | Intikhab | the loop's preview check and automatic merge |
 | 4 | Search Console write scope, OAuth app published | Google Cloud | Intikhab | Phase A: submit to Google |
 | 5 | PageSpeed / CrUX API key | Google Cloud | Intikhab | Phase C: real speed figures |
-| 6 | IndexNow key file | HomzRealtor repo + RankPilot env | Intikhab | Phase E: Bing and others |
+| 6 | IndexNow key file | nobody: RankPilot adds it | done | Phase E: Bing and others |
 | 7 | Free AI and Google-results keys, chains on | Groq, Google AI Studio, OpenRouter, Anthropic, Serper, SerpApi + RankPilot env | Intikhab (Anthropic credits: Yogesh) | AI that keeps working at limits; Phase B: competitors |
 | 8 | Backlinks: competitors, Bing key, first Common Crawl run | `/analyze`, Bing Webmaster Tools, GitHub Actions | Intikhab | who links to us and to competitors; link gap |
 | 9 | Optional: Ollama and SearXNG on a home computer | Yogesh's computer + RankPilot env | Yogesh, with Intikhab | last fallback for AI and Google results |
@@ -142,15 +142,10 @@ soon whether Google has them.
 
 ## 6. IndexNow key (Phase E: Bing, Yandex and others)
 
-The website already serves the key itself (`app/indexnow-key.txt/route.ts` in HomzRealtor) and pings IndexNow when
-pages are revalidated, once the key is set. No file to add.
+Nothing to do. RankPilot's first pull request adds a small public file (`rankpilot-indexnow.txt`) to the website; once it
+is live, every changed page is sent to IndexNow the moment visitors see the change. A website that already shows a key of
+its own at `/indexnow-key.txt` is used as it is. Setting `INDEXNOW_KEY` on RankPilot still works and comes first.
 
-- [ ] Make a key: `openssl rand -hex 16` (or reuse the one already saved in RankPilot, if you still have it).
-- [ ] **homz-realtor** Vercel project: `INDEXNOW_KEY` = the key, then redeploy. Done when
-  `https://www.homzrealtor.com/indexnow-key.txt` shows the key (it is 404 until then).
-- [ ] RankPilot env: `INDEXNOW_KEY` = **the same** key (not a secret: anyone can read it at that address). Step 5 of a
-  campaign then sends the changed pages to IndexNow with that address as the key location
-  (`INDEXNOW_KEY_PATH`, default `/indexnow-key.txt`). Until both are set, that step says it was skipped or refused.
 - [ ] Optional: add homzrealtor.com to **Bing Webmaster Tools** (it can import from Search Console), to see Bing's own
   reports.
 

@@ -9,6 +9,7 @@ import { enqueueBacklinkJobs } from '../../backlinks/services/jobs';
 import { enqueueScheduledRun, getState } from '../../trends/scheduled';
 import { ExpertStudy } from '../../expert/models';
 import { attach } from '../../expert/services/study';
+import '../../expert/services/uptime';
 
 /**
  * What runs on a schedule, as jobs in the durable queue (src/shared/jobs/queue.ts). Each is added once per period,
@@ -22,6 +23,7 @@ import { attach } from '../../expert/services/study';
  *   backlinks.bing          weekly, per loop, when BING_WEBMASTER_API_KEY is set: who links to us, from Bing
  *   backlinks.verify        daily: re-check the linking pages we know of
  *   expert.study            daily, per site: every page judged, competitors, AI search, what to do next (src/modules/expert)
+ *   expert.watch            every 15 minutes, per site: is the website there at all (src/modules/expert/services/uptime.ts)
  *   trends.auto             every few hours (4 by default), when switched on: the pages the study puts first, and the topics it has no page for -> pull request
  */
 
@@ -46,7 +48,10 @@ export async function enqueueSchedules(now = Date.now()): Promise<number> {
   const auto = (await getState()).schedule;
   for (const siteUrl of new Set([...loops.map((l) => l.siteUrl), ...(auto?.enabled ? [auto.siteUrl] : [])])) await attach(siteUrl);
   const studies = (await ExpertStudy.find({ enabled: true }, { siteUrl: 1 }).lean()) as unknown as { siteUrl: string }[];
-  for (const x of studies) count(await enqueuePeriodic('expert.study', { siteUrl: x.siteUrl }, { scope: x.siteUrl, everyMs: DAY, now }));
+  for (const x of studies) {
+    count(await enqueuePeriodic('expert.study', { siteUrl: x.siteUrl }, { scope: x.siteUrl, everyMs: DAY, now }));
+    count(await enqueuePeriodic('expert.watch', { siteUrl: x.siteUrl }, { scope: x.siteUrl, everyMs: 15 * MINUTE, now }));
+  }
   n += await enqueueBacklinkJobs(now);
   n += await enqueueScheduledRun(enqueuePeriodic, now);
   return n;

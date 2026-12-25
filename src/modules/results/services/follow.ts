@@ -195,16 +195,22 @@ async function livePages(out: FollowSummary, deadline: number): Promise<void> {
       }
     }
     const at = new Date(followDeps.now());
+    const days = Math.round((at.getTime() - new Date(r.mergedAt).getTime()) / DAY);
+    const wait = LOOK_AGAIN[(r.tries as number) + 1];
+    if (!ok && !wait && [401, 403, 429].includes(c.status ?? 0)) {
+      // no look and no word from the host: a page nobody showed us is not a page without the change
+      ok = true;
+      note = `${c.problems[0]} The change was merged ${days} days ago, so it is counted as live.`;
+    }
     const seen = { at: at.toISOString(), status: c.status, ok: c.ok, title: c.title, problems: c.problems };
     if (ok) {
       const res = await SeoChange.updateOne({ _id: r._id, status: 'merged' }, { $set: { status: 'live', liveAt: at, live: seen, note, tries: 0, nextCheckAt: dueAt(at, CHECKPOINTS[0]) } });
       if (res.modifiedCount) live.push(r);
       return;
     }
-    const wait = LOOK_AGAIN[(r.tries as number) + 1];
     if (wait) await SeoChange.updateOne({ _id: r._id, status: 'merged' }, { $set: { live: seen, nextCheckAt: new Date(at.getTime() + wait) }, $inc: { tries: 1 } });
     else {
-      await SeoChange.updateOne({ _id: r._id, status: 'merged' }, { $set: { status: 'not_live', live: seen, nextCheckAt: null, note: `The page does not show the change ${Math.round((at.getTime() - new Date(r.mergedAt).getTime()) / DAY)} days after the merge. ${c.problems[0] ?? ''}`.trim() } });
+      await SeoChange.updateOne({ _id: r._id, status: 'merged' }, { $set: { status: 'not_live', live: seen, nextCheckAt: null, note: `The page does not show the change ${days} days after the merge. ${c.problems[0] ?? ''}`.trim() } });
       out.notLive++;
     }
   };

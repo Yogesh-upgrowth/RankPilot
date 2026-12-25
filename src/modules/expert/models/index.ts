@@ -17,8 +17,13 @@ const studySchema = new Schema(
     error: { type: String, default: null },
     /** pages read today, so a site is never read faster than it can bear */
     reads: { type: Mixed, default: null },
-    /** the site turned RankPilot away: { at, status } */
+    /** the site turned RankPilot away (services/study.ts, Refused) */
     refused: { type: Mixed, default: null },
+    /** pages that got links from other pages of the site already */
+    linked: { type: [String], default: [] },
+    /** when the whole site did not answer (services/uptime.ts), and when RankPilot last looked */
+    outages: { type: [Mixed], default: [] },
+    watchedAt: { type: Date, default: null },
     /** health, demand, competitors, AI search, counts, what a person has to do: written by the steps, shown as is */
     data: { type: Mixed, default: {} },
   },
@@ -53,6 +58,8 @@ const pageSchema = new Schema(
     /** fingerprint of its text, and hashes of the pages it links to */
     sim: { type: String, default: null },
     links: { type: [Number], default: [] },
+    /** hashes of the names of other pages that its text uses */
+    mentions: { type: [Number], default: [] },
     /** since when it has this verdict, and the one before */
     since: { type: Date, default: null },
     before: { type: String, default: null },

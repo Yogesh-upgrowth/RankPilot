@@ -57,7 +57,7 @@ describe('one open pull request', () => {
     expect(out.pullRequest).toMatchObject({ number: 101 });
     const branch = gh.pull(101).head;
     expect(branch).toMatch(/^rankpilot\/updates-\d{4}-\d\d-\d\d-[0-9a-f]{4}$/);
-    expect(gh.changed(branch)).toEqual(['app/homes/[slug]/page.tsx', 'lib/rankpilot/apply.tsx', `${PAGES}_readme.json`, `${PAGES}homes.sector-57.json`]);
+    expect(gh.changed(branch)).toEqual(['app/homes/[slug]/page.tsx', 'lib/rankpilot/apply.tsx', `${PAGES}_readme.json`, `${PAGES}homes.sector-57.json`, 'public/rankpilot-indexnow.txt']);
     expect(JSON.parse(gh.read(branch, `${PAGES}homes.sector-57.json`)!)).toEqual({ path: '/homes/sector-57', title: 'Homes in Sector 57' });
     expect(gh.read(branch, 'app/homes/[slug]/page.tsx')).toContain('export const generateMetadata = rankpilotMetadata("/homes/[slug]", __rankpilotMetadata);');
     expect(out.overrides).toEqual({ path: PAGES, before: { '/homes/sector-57': null }, after: { '/homes/sector-57': { title: 'Homes in Sector 57' } } });

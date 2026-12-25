@@ -19,7 +19,8 @@ import { InventoryPage } from '../../url-inventory/models';
 import { refreshInventory } from '../../url-inventory/services/siteInventoryService';
 import { covers, ctrCurve, groupBy, missingTopics, pageDemand, splits, terms, topicKey, type Curve, type MissingTopic, type QueryRow, type Split, type Weigh } from '../engine/demand';
 import { answeredWords, aspect, standing, weigher } from '../engine/value';
-import { factsOf, hash, pageKey, twins } from '../engine/facts';
+import { crawlPulse, partOf, type Refused } from '../engine/access';
+import { factsOf, hash, namer, pageKey, spellings, subjectName, twins, visibleText } from '../engine/facts';
 import { readHealth, type Day, type Health } from '../engine/health';
 import { inOrder, judge, type PageInput, type PageRead, type Verdict } from '../engine/judge';
 import { ExpertPage, ExpertStudy, type LeanDoc } from '../models';
@@ -114,41 +115,92 @@ async function demandOf({ s, siteUrl }: Site): Promise<Demand> {
 
 // ------------------------------------------------------------------ 1. pages
 
-/** Reads pages the way a search engine first sees them. Stops at the daily limit, and at once when the site turns RankPilot away. */
+const TRIES = 2;
+/**
+ * Reads pages the way a search engine first sees them: a few at a time, up to the daily limit, those with the most to gain
+ * first (one of each kind while nothing is judged yet). A part of the site that turns RankPilot away is left alone until
+ * tomorrow; the rest is read all the same.
+ */
 async function readPages(site: Site, until: number, max: number): Promise<{ read: number; left: number }> {
   const { siteUrl, s } = site;
   const now = Date.now();
   const used = s.reads?.day === iso(now) ? Number(s.reads.n) : 0;
-  if (s.refused && now - new Date(s.refused.at).getTime() < 20 * 3_600_000) return { read: 0, left: 0 };
-  const seen = new Map(((await ExpertPage.find({ siteUrl, readAt: { $ne: null } }, { url: 1, readAt: 1 }).lean()) as LeanDoc[]).map((p) => [p.url as string, new Date(p.readAt).getTime()]));
+  const known = s.refused && now - new Date(s.refused.at).getTime() < 20 * 3_600_000 ? (s.refused as Refused) : null;
+  if (known?.all) return { read: 0, left: 0 };
+  const shut = new Map((known?.parts ?? []).map((p) => [p, TRIES]));
+  const isShut = (url: string) => (shut.get(partOf(url)) ?? 0) >= TRIES;
+  const judged = new Map(((await ExpertPage.find({ siteUrl }, { url: 1, readAt: 1, order: 1 }).lean()) as LeanDoc[]).map((p) => [p.url as string, { read: p.readAt ? new Date(p.readAt).getTime() : 0, order: (p.order as number) || Infinity }]));
+  const seen = (u: string) => judged.get(u)?.read ?? 0;
   const all = (await InventoryPage.find({ siteUrl, missingSince: null }, { url: 1 }).sort({ impressions: -1, url: 1 }).lean()) as LeanDoc[];
-  const due = all.map((p) => p.url as string).filter((u) => now - (seen.get(u) ?? 0) > READ_AGAIN);
-  const queue = due.sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0)).slice(0, Math.max(0, Math.min(max, READS_PER_DAY - used)));
+  const kinds = new Map<string, number>();
+  const rank = new Map<string, number>();
+  for (const { url } of all) {
+    const nth = (kinds.get(templatePattern(url)) ?? 0) + 1;
+    kinds.set(templatePattern(url), nth);
+    const order = judged.get(url)?.order ?? Infinity;
+    rank.set(url, order < Infinity ? order : 1e6 + nth);
+  }
+  const queue = all.map((p) => p.url as string).filter((u) => now - seen(u) > READ_AGAIN).sort((a, b) => seen(a) - seen(b) || rank.get(a)! - rank.get(b)!);
   const robots = await new RobotsService().get(site.origin);
+  const names = new Set(all.flatMap((p) => { const n = subjectName(p.url); return n ? [hash(n)] : []; }));
+  let room = Math.max(0, Math.min(max, READS_PER_DAY - used));
   let read = 0;
   let refusals = 0;
-  const worker = async (): Promise<void> => {
-    for (let url = queue.shift(); url && refusals < 3 && hasTime(until, 8_000); url = queue.shift()) {
-      if (!robots.isAllowed(url)) continue;
+  let last: Omit<Refused, 'parts' | 'all'> | null = null;
+  /** pages with a server error; it is the page's own fault only when the rest of the site answers */
+  const broken: (() => Promise<unknown>)[] = [];
+  /** ms between two pages. A site that once answered "too many" (429) is read slowly and one page at a time from then on. */
+  const SLOW = 3_000;
+  let alone = robots.crawlDelayMs !== null || Boolean(s.reads?.slow);
+  let pace = Math.max(robots.crawlDelayMs ?? 400, s.reads?.slow ? SLOW : 0);
+  const nap = (ms: number) => (config.env === 'test' ? Promise.resolve() : new Promise<void>((ok) => setTimeout(ok, ms)));
+  const next = (): string | undefined => {
+    if (room <= 0 || refusals >= 12 || broken.length >= 5 || !hasTime(until, 8_000)) return undefined;
+    for (let url = queue.shift(); url; url = queue.shift()) if (!isShut(url) && robots.isAllowed(url)) return url;
+    return undefined;
+  };
+  const worker = async (n: number): Promise<void> => {
+    for (let url = next(); url; url = next()) {
+      if (alone && n) return void queue.unshift(url);
+      room--;
       const r = await marketDeps.fetch(url).catch(() => null);
       if (!r) continue; // no answer says nothing about the page
       if ([401, 403, 429].includes(r.status)) {
+        const check = Boolean(r.headers['x-vercel-mitigated'] || r.headers['cf-mitigated']);
+        if (r.status === 429 && !check && !alone) {
+          alone = true;
+          pace = SLOW;
+          s.reads = { ...s.reads, slow: true };
+          queue.unshift(url);
+          await nap(Math.min(60, Math.max(10, Number(r.headers['retry-after']) || 0)) * 1_000);
+          continue;
+        }
         refusals++;
-        s.refused = { at: new Date(), status: r.status };
+        shut.set(partOf(url), (shut.get(partOf(url)) ?? 0) + 1);
+        last = { at: new Date(), status: r.status, check, example: url };
+        await nap(pace);
         continue;
       }
-      refusals = 0;
-      const { sim, links, ...facts } = factsOf(r.status < 400 ? r.body : '', r.finalUrl, String(r.headers['x-robots-tag'] ?? ''));
-      await ExpertPage.updateOne({ siteUrl, url }, { $set: { read: { at: new Date().toISOString(), status: r.status, finalUrl: r.finalUrl, ...facts }, readAt: new Date(), sim, links } }, { upsert: true });
-      read++;
-      if (config.env === 'production') await new Promise((ok) => setTimeout(ok, robots.crawlDelayMs ?? 250));
+      shut.delete(partOf(url));
+      const { sim, links, mentions, ...facts } = factsOf(r.status < 400 ? r.body : '', r.finalUrl, String(r.headers['x-robots-tag'] ?? ''), names);
+      const keep = () => ExpertPage.updateOne({ siteUrl, url }, { $set: { read: { at: new Date().toISOString(), status: r.status, finalUrl: r.finalUrl, ...facts }, readAt: new Date(), sim, links, mentions } }, { upsert: true });
+      if (r.status === 402 || r.status >= 500) {
+        broken.push(keep);
+        continue;
+      }
+      for (const k of [...broken.splice(0), keep]) {
+        await k();
+        read++;
+      }
+      await nap(pace);
     }
   };
-  await Promise.all(Array.from({ length: robots.crawlDelayMs ? 1 : 4 }, worker));
-  s.reads = { day: iso(now), n: used + read };
-  if (refusals < 3) s.refused = null;
+  await Promise.all([worker(0), worker(1)]);
+  s.reads = { day: iso(now), n: used + read, slow: Boolean(s.reads?.slow) };
+  const parts = [...shut].filter(([, n]) => n >= TRIES).map(([p]) => p);
+  s.refused = last ? { ...(last as Omit<Refused, 'parts' | 'all'>), parts, all: !known && refusals > 2 * read } : known;
   await save(siteUrl, { reads: s.reads, refused: s.refused });
-  return { read, left: refusals >= 3 ? 0 : due.length - read };
+  return { read, left: s.refused?.all || refusals >= 12 || broken.length >= 5 ? 0 : queue.filter((u) => !isShut(u)).length };
 }
 
 async function pages(site: Site): Promise<Outcome> {
@@ -170,8 +222,10 @@ async function market(site: Site): Promise<Outcome> {
     soft(() => totalsBy(siteUrl, 'page', iso(end - 27 * DAY), iso(end), 'generativeAi')),
     googleUpdates(),
     botAccess(origin),
-    soft(async () => (await marketDeps.fetch(`${origin}/`)).body),
+    // an error or a robot check is not the start page
+    soft(async () => { const r = await marketDeps.fetch(`${origin}/`); return r.status < 400 ? r.body : null; }),
   ]);
+  const visits = (await InventoryPage.find({ siteUrl, inspectedAt: { $gte: new Date(Date.now() - 21 * DAY) } }, { lastCrawlTime: 1, inspectedAt: 1 }).lean()) as LeanDoc[];
   // Search Console leaves out days without a single view
   const days: Day[] = [];
   if (byDay?.length) {
@@ -183,8 +237,10 @@ async function market(site: Site): Promise<Outcome> {
   const sum = (rows: { clicks: number; impressions: number }[] | null, k: 'clicks' | 'impressions') => (rows ?? []).reduce((t, r) => t + r[k], 0);
   await save(siteUrl, {
     'data.health': readHealth(days, updates),
+    'data.crawl': crawlPulse(visits.map((p) => ({ last: p.lastCrawlTime, askedAt: p.inspectedAt }))),
     'data.days': days.slice(-90),
-    'data.profile': { name: facts?.siteName || host, about: [facts?.title, facts?.description].filter(Boolean).join('. ').slice(0, 400) || null, country: countryOf(countries ?? [], host) ?? config.competitors.market.country },
+    ...(home ? { 'data.spelling': spellings([visibleText(home)]) } : {}),
+    'data.profile': { name: facts?.siteName || (home ? null : site.s.data?.profile?.name) || host, about: [facts?.title, facts?.description].filter(Boolean).join('. ').slice(0, 400) || site.s.data?.profile?.about || null, country: countryOf(countries ?? [], host) ?? config.competitors.market.country },
     'data.ai': { bots, clicks: ai ? sum(ai, 'clicks') : null, impressions: ai ? sum(ai, 'impressions') : null, days: 28, pages: (ai ?? []).sort((a, b) => b.impressions - a.impressions).slice(0, 20).map((r) => ({ url: r.key, clicks: r.clicks, impressions: r.impressions })) },
   });
   return { note: 'The site as a whole was checked.' };
@@ -346,7 +402,7 @@ async function verdicts(site: Site): Promise<Outcome> {
   const busy = new Map(drafting.flatMap((c) => (c.urls as string[]).map((u) => [pageKey(u), c.createdAt as Date] as const)));
 
   // what people type about the subject of each page, from the whole site's searches and the uploaded keywords
-  const nameOf = (k: string) => String(before.get(k)?.read?.h1 || pageName(list.get(k)!.url));
+  const nameOf = namer([...before.values()].flatMap((p) => [p.read?.h1, p.read?.title].filter(Boolean) as string[]), (k) => ({ h1: before.get(k)?.read?.h1 as string | undefined, url: list.get(k)!.url }), study?.data?.spelling);
   // the last two parts of the address belong to the name: "flat" alone says nothing, "as-tower/flat" does; the front page is about the business itself
   const names = new Map(keys.map((k) => [k, [...new Set(terms(k.split('/').slice(1).join('') ? `${nameOf(k)} ${k.split('/').slice(1).slice(-2).join(' ').replace(/[-_]+/g, ' ')}` : `${nameOf(k)} ${businessOf(study?.data as never, []).about}`))]]));
   const spread = new Map<string, number>();
