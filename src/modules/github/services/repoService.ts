@@ -2,10 +2,12 @@ import { AppError, ValidationError } from '../../../shared/errors';
 import { ghRequest, installationToken } from './githubApi';
 
 export interface RepoInfo { fullName: string; defaultBranch: string; private: boolean }
-export interface FileEdit { path: string; content: string }
+/** `content: null` deletes the file. */
+export interface FileEdit { path: string; content: string | null }
 
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-export const MAX_FILES = 20;
+/** Changes are one small file per page, so one pull request can carry a review-sized set of pages (see rollingService). */
+export const MAX_FILES = 60;
 export const MAX_FILE_BYTES = 500_000;
 
 export function assertRepo(repo: string): string {
@@ -47,45 +49,113 @@ export async function readFile(installationId: number, repo: string, path: strin
   return Buffer.from(f.content, 'base64').toString('utf8');
 }
 
-export interface PullRequestInput { installationId: number; repo: string; base?: string; branch: string; files: FileEdit[]; title: string; body: string }
+export interface PullRequestInput {
+  installationId: number;
+  repo: string;
+  base?: string;
+  branch: string;
+  files: FileEdit[];
+  title: string;
+  /** the text, or a function of the branch name (which gets a number added when it is taken) */
+  body: string | ((branch: string) => string);
+  /** the commit's message (default: the title). Never the pull request's text: a word in it could trip a build rule. */
+  message?: string;
+}
 export interface PullRequestResult { url: string; number: number; branch: string; base: string; commitSha: string; files: string[] }
+
+type Api = <T = any>(method: string, path: string, body?: unknown) => Promise<T>;
+
+const apiFor = async (installationId: number, repo: string): Promise<Api> => {
+  assertRepo(repo);
+  const token = await installationToken(installationId);
+  return (m, p, b) => ghRequest(token, m, `/repos/${repo}${p}`, b);
+};
+
+function checkFiles(files: FileEdit[]): void {
+  if (!files.length) throw new ValidationError('There is nothing to commit.');
+  if (files.length > MAX_FILES) throw new ValidationError(`A pull request from RankPilot can change at most ${MAX_FILES} files.`);
+  for (const f of files) {
+    assertEditablePath(f.path);
+    if (f.content !== null && Buffer.byteLength(f.content, 'utf8') > MAX_FILE_BYTES) throw new ValidationError(`${f.path} is too large to commit.`);
+  }
+}
+
+/** One commit with these files on top of `parents`, starting from the tree of `treeOf`. The branch is not moved. */
+async function createCommit(api: Api, i: { files: FileEdit[]; message: string; treeOf: string; parents: string[] }): Promise<string> {
+  const from = await api('GET', `/git/commits/${i.treeOf}`);
+  const entries = await Promise.all(
+    i.files.map(async (f) => ({ path: f.path, mode: '100644', type: 'blob', sha: f.content === null ? null : ((await api('POST', '/git/blobs', { content: f.content, encoding: 'utf-8' })).sha as string) })),
+  );
+  const tree = await api('POST', '/git/trees', { base_tree: from.tree.sha, tree: entries });
+  const commit = await api('POST', '/git/commits', { message: i.message.slice(0, 4000), tree: tree.sha, parents: i.parents });
+  return commit.sha as string;
+}
 
 /**
  * Puts the edited files on a NEW branch in one commit and opens a pull request into the base branch. The base branch itself is
  * never written to: a person reviews and merges the pull request on GitHub.
  */
 export async function openPullRequest(i: PullRequestInput): Promise<PullRequestResult> {
-  assertRepo(i.repo);
-  if (!i.files.length) throw new ValidationError('There is nothing to commit.');
-  if (i.files.length > MAX_FILES) throw new ValidationError(`A pull request from RankPilot can change at most ${MAX_FILES} files.`);
-  for (const f of i.files) {
-    assertEditablePath(f.path);
-    if (Buffer.byteLength(f.content, 'utf8') > MAX_FILE_BYTES) throw new ValidationError(`${f.path} is too large to commit.`);
-  }
-  const token = await installationToken(i.installationId);
-  const api = (m: string, p: string, b?: unknown) => ghRequest<any>(token, m, `/repos/${i.repo}${p}`, b);
-
-  const base = i.base ?? (await ghRequest<{ default_branch: string }>(token, 'GET', `/repos/${i.repo}`)).default_branch;
-  const baseRef = await api('GET', `/git/ref/heads/${encodeURIComponent(base)}`);
-  const baseSha: string = baseRef.object.sha;
-  const baseCommit = await api('GET', `/git/commits/${baseSha}`);
-
-  const tree = await api('POST', '/git/trees', {
-    base_tree: baseCommit.tree.sha,
-    tree: await Promise.all(i.files.map(async (f) => ({ path: f.path, mode: '100644', type: 'blob', sha: (await api('POST', '/git/blobs', { content: f.content, encoding: 'utf-8' })).sha }))),
-  });
-  const commit = await api('POST', '/git/commits', { message: `${i.title}\n\n${i.body}`.slice(0, 4000), tree: tree.sha, parents: [baseSha] });
+  checkFiles(i.files);
+  const api = await apiFor(i.installationId, i.repo);
+  const base = i.base ?? (await api<{ default_branch: string }>('GET', '')).default_branch;
+  const baseSha: string = (await api('GET', `/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
+  const commitSha = await createCommit(api, { files: i.files, message: i.message ?? i.title, treeOf: baseSha, parents: [baseSha] });
 
   let branch = i.branch;
   for (let attempt = 0; ; attempt++) {
     try {
-      await api('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
+      await api('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commitSha });
       break;
     } catch (e) {
       if (attempt < 3 && e instanceof AppError && e.code === 'GITHUB_REJECTED') { branch = `${i.branch}-${attempt + 2}`; continue; }
       throw e;
     }
   }
-  const pr = await api('POST', '/pulls', { title: i.title.slice(0, 200), head: branch, base, body: i.body.slice(0, 60_000) });
-  return { url: pr.html_url, number: pr.number, branch, base, commitSha: commit.sha, files: i.files.map((f) => f.path) };
+  const body = typeof i.body === 'string' ? i.body : i.body(branch);
+  const pr = await api('POST', '/pulls', { title: i.title.slice(0, 200), head: branch, base, body: body.slice(0, 60_000) });
+  return { url: pr.html_url, number: pr.number, branch, base, commitSha, files: i.files.map((f) => f.path) };
+}
+
+export interface CommitInput {
+  installationId: number;
+  repo: string;
+  branch: string;
+  /** the commit the branch must still be at; anything newer is never overwritten */
+  headSha: string;
+  files: FileEdit[];
+  message: string;
+  /** also merge this commit of the base branch in: the new tree starts from it (used to clear a conflict) */
+  mergeBase?: string;
+}
+
+/**
+ * Adds one commit to a branch RankPilot opened. Never a force push: if someone else pushed in the meantime GitHub refuses,
+ * and this throws BRANCH_MOVED so the caller can start again from the new state.
+ */
+export async function commitToBranch(i: CommitInput): Promise<string> {
+  checkFiles(i.files);
+  if (!/^rankpilot\//.test(i.branch)) throw new ValidationError('RankPilot only adds commits to its own branches.');
+  const api = await apiFor(i.installationId, i.repo);
+  const sha = await createCommit(api, { files: i.files, message: i.message, treeOf: i.mergeBase ?? i.headSha, parents: [i.headSha, ...(i.mergeBase ? [i.mergeBase] : [])] });
+  try {
+    await api('PATCH', `/git/refs/heads/${i.branch.split('/').map(encodeURIComponent).join('/')}`, { sha, force: false });
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'GITHUB_REJECTED') throw new AppError(409, 'BRANCH_MOVED', 'The pull request changed on GitHub while RankPilot was adding to it.');
+    throw e;
+  }
+  return sha;
+}
+
+/** Rewrites the title and text of a pull request. Returns whether it is still open. */
+export async function updatePullRequest(i: { installationId: number; repo: string; number: number; title: string; body: string }): Promise<{ open: boolean; headSha: string; merged: boolean }> {
+  const api = await apiFor(i.installationId, i.repo);
+  const pr = await api('PATCH', `/pulls/${i.number}`, { title: i.title.slice(0, 200), body: i.body.slice(0, 60_000) });
+  return { open: pr.state === 'open', headSha: pr.head?.sha ?? '', merged: Boolean(pr.merged ?? pr.merged_at) };
+}
+
+/** The newest commit of a branch. */
+export async function branchHead(installationId: number, repo: string, branch: string): Promise<string> {
+  const api = await apiFor(installationId, repo);
+  return (await api('GET', `/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`)).object.sha as string;
 }

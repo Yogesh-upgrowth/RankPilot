@@ -11,7 +11,8 @@ if (fs.existsSync(MONGOD)) process.env.MONGOMS_SYSTEM_BINARY = MONGOD;
  * The closed loop end to end, with GitHub replaced by an in-memory fake at the service boundary (pull requests, checks,
  * merges). Everything else is real: MongoDB, a local website, autopilot, the change pack and impact tracking.
  */
-const DATA = 'src/lib/rankpilot/overrides.json';
+const DATA = 'src/lib/rankpilot/pages/';
+const FILE = `${DATA}changed-page.json`;
 const gh = vi.hoisted(() => ({
   prs: new Map<number, any>(),
   checks: { statuses: [{ context: 'Vercel', state: 'success' }], checkRuns: [] as any[], statusesForbidden: false, checksForbidden: false },
@@ -36,14 +37,14 @@ vi.mock('../../src/modules/github/services/publishService', async (orig) => ({
       throw new AppError(409, 'NOTHING_TO_PUBLISH', 'none');
     }
     const number = gh.next++;
-    gh.prs.set(number, { number, url: `https://github.com/acme/site/pull/${number}`, state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: `sha-${number}`, headRef: i.branch, baseRef: 'main', mergeable: true, mergeableState: 'clean', files: [DATA] });
+    gh.prs.set(number, { number, url: `https://github.com/acme/site/pull/${number}`, state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: `sha-${number}`, headRef: i.branch, baseRef: 'main', mergeable: true, mergeableState: 'clean', files: [FILE] });
     const change = page.changes[0];
     const key = pathKey(page.pageUrl);
     return {
       dryRun: false, repo: 'acme/site', base: 'main', canOpen: true, reason: null,
       pages: [{ pageUrl: page.pageUrl, matchedFile: 'src/app/[slug]/page.tsx', results: [{ changeId: change.changeId, status: 'applied', file: 'src/app/[slug]/page.tsx', type: 'replace_title' }], hunks: [], needsAPerson: [] }],
-      counts: { pages: 1, changes: 1, applied: 1, notApplied: 0 }, files: [DATA], ai: null,
-      pullRequest: { url: `https://github.com/acme/site/pull/${number}`, number, branch: i.branch, base: 'main', commitSha: `sha-${number}`, files: [DATA] },
+      counts: { pages: 1, changes: 1, applied: 1, notApplied: 0 }, files: [FILE], ai: null,
+      pullRequest: { url: `https://github.com/acme/site/pull/${number}`, number, branch: i.branch, base: 'main', commitSha: `sha-${number}`, files: [FILE] },
       overrides: { path: DATA, before: { [key]: null }, after: { [key]: { title: 'A better title' } } },
       note: '',
     };
@@ -68,8 +69,8 @@ vi.mock('../../src/modules/github/services/prService', async (orig) => ({
   revertOverrides: async (i: any) => {
     gh.revertCalls.push(i);
     const number = gh.next++;
-    gh.prs.set(number, { number, url: `https://github.com/acme/site/pull/${number}`, state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: `sha-${number}`, headRef: i.branch, baseRef: i.base, mergeable: true, mergeableState: 'clean', files: [i.dataPath] });
-    return { reverted: Object.keys(i.restore), skipped: [], pullRequest: { url: `https://github.com/acme/site/pull/${number}`, number, branch: i.branch, base: i.base, commitSha: `sha-${number}`, files: [i.dataPath] } };
+    gh.prs.set(number, { number, url: `https://github.com/acme/site/pull/${number}`, state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: `sha-${number}`, headRef: i.branch, baseRef: i.base, mergeable: true, mergeableState: 'clean', files: [FILE] });
+    return { reverted: Object.keys(i.restore), skipped: [], pullRequest: { url: `https://github.com/acme/site/pull/${number}`, number, branch: i.branch, base: i.base, commitSha: `sha-${number}`, files: [FILE] } };
   },
 }));
 

@@ -16,4 +16,6 @@ githubRouter.use(c.requireUser);
 githubRouter.get('/repos', asyncHandler(c.repos));
 githubRouter.post('/publish', validate(c.publishBody), asyncHandler(c.publish));
 githubRouter.post('/publish-all', validate(c.publishHandoffBody), asyncHandler(c.publishAll));
+githubRouter.get('/repo-settings', validate(c.repoSettingsQuery, 'query'), asyncHandler(c.getRepoSettings));
+githubRouter.put('/repo-settings', validate(c.repoSettingsBody), asyncHandler(c.putRepoSettings));
 githubRouter.post('/pull-requests', validate(c.pullRequestBody), asyncHandler(c.createPullRequest));

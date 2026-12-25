@@ -6,7 +6,8 @@ import { AppError, ValidationError } from '../../../shared/errors';
 import { GithubUserDoc, type LeanDoc } from '../models';
 import { ghRequest, githubConfigured, requireGithub } from '../services/githubApi';
 import { publishHandoff, publishPage } from '../services/publishService';
-import { assertRepo, listRepos, openPullRequest } from '../services/repoService';
+import { assertRepo, listFiles, listRepos, openPullRequest, readFile } from '../services/repoService';
+import { findPreviewTag, repoSettings, saveRepoSettings } from '../services/repoSettings';
 import { clearCookie, readCookie, sessionUserId, SESSION_COOKIE, setCookie, signValue, startSession, STATE_COOKIE, verifyValue } from '../services/session';
 import { accessMode, isAdminLogin } from '../../../shared/security/access';
 
@@ -142,7 +143,8 @@ export const publishAll = async (req: Request, res: Response) => {
   const b = req.body as z.infer<typeof publishHandoffBody>;
   if (!ownsInstallation(req.githubUser!, b.installationId)) throw new AppError(403, 'NOT_YOUR_INSTALLATION', 'That GitHub installation is not connected to your account.');
   assertRepo(b.repo);
-  res.status(b.dryRun ? 200 : 201).json(await publishHandoff({ ...b, userId: String(req.githubUser!._id) }));
+  // the person pressing the button has the pack in front of them
+  res.status(b.dryRun ? 200 : 201).json(await publishHandoff({ ...b, userId: String(req.githubUser!._id), readBy: req.githubUser!.login }));
 };
 
 /** Turns one page of a hand-off pack into code edits in the user's repo: a preview by default, a pull request on request. */
@@ -150,5 +152,28 @@ export const publish = async (req: Request, res: Response) => {
   const b = req.body as z.infer<typeof publishBody>;
   if (!ownsInstallation(req.githubUser!, b.installationId)) throw new AppError(403, 'NOT_YOUR_INSTALLATION', 'That GitHub installation is not connected to your account.');
   assertRepo(b.repo);
-  res.status(b.dryRun ? 200 : 201).json(await publishPage({ ...b, userId: String(req.githubUser!._id) }));
+  res.status(b.dryRun ? 200 : 201).json(await publishPage({ ...b, userId: String(req.githubUser!._id), readBy: req.githubUser!.login }));
+};
+
+export const repoSettingsQuery = z.object({ installationId: z.coerce.number().int().positive(), repo: z.string().min(3).max(201) });
+export const repoSettingsBody = z.object({ installationId: z.number().int().positive(), repo: z.string().min(3).max(201), previewsPerDay: z.number().int().min(0).max(5) });
+
+/** Choices for one repository, and whether its own build rule needs asking before it builds a preview. */
+export const getRepoSettings = async (req: Request, res: Response) => {
+  const q = req.query as unknown as z.infer<typeof repoSettingsQuery>;
+  if (!ownsInstallation(req.githubUser!, q.installationId)) throw new AppError(403, 'NOT_YOUR_INSTALLATION', 'That GitHub installation is not connected to your account.');
+  assertRepo(q.repo);
+  const base = (await listRepos(q.installationId)).find((r) => r.fullName.toLowerCase() === q.repo.toLowerCase())?.defaultBranch;
+  if (!base) throw new AppError(403, 'REPO_NOT_GRANTED', 'RankPilot has not been given access to that repository. Add it on GitHub, then try again.');
+  const { paths } = await listFiles(q.installationId, q.repo, base);
+  const tag = await findPreviewTag(paths, (p) => readFile(q.installationId, q.repo, p, base));
+  const s = await repoSettings(q.repo);
+  res.json({ ...s, previewTag: s.previewTag ?? tag, asksForPreviews: Boolean(s.previewTag ?? tag) });
+};
+
+export const putRepoSettings = async (req: Request, res: Response) => {
+  const b = req.body as z.infer<typeof repoSettingsBody>;
+  if (!ownsInstallation(req.githubUser!, b.installationId)) throw new AppError(403, 'NOT_YOUR_INSTALLATION', 'That GitHub installation is not connected to your account.');
+  assertRepo(b.repo);
+  res.json(await saveRepoSettings(b.repo, { previewsPerDay: b.previewsPerDay }));
 };

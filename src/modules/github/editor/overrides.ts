@@ -17,11 +17,13 @@ export interface OverrideEntry {
   description?: string;
   descriptionAppend?: string;
   content?: { id: string; text: string }[];
+  /** links to related pages of the same site, shown as a list after the text */
+  links?: { href: string; text: string }[];
 }
 export type OverrideData = Record<string, OverrideEntry>;
 
 export const META_TYPES = new Set(['replace_title', 'replace_meta_description']);
-export const CONTENT_TYPES = new Set(['insert_section']);
+export const CONTENT_TYPES = new Set(['insert_section', 'add_table', 'insert_link']);
 export const isOverrideType = (t: string) => META_TYPES.has(t) || CONTENT_TYPES.has(t);
 
 /** Key of a URL in the data file: lower-case path, no trailing slash. */
@@ -42,6 +44,10 @@ export function titleTemplateSuffix(layoutSource: string): string | null {
 export interface AddChangeOptions {
   /** the site's title template suffix, when known (see titleTemplateSuffix) */
   titleSuffix?: string | null;
+  /** the site's host, so a link to another website is refused */
+  siteHost?: string | null;
+  /** the page's own path, so it never links to itself */
+  pagePath?: string | null;
 }
 
 /** Records one change in the data. Returns null when it is stored, or the reason it cannot be. */
@@ -82,13 +88,28 @@ export function addChange(data: OverrideData, key: string, c: ChangeInput, opts:
     e.titleAbsolute = after;
     return null;
   }
-  if (c.type === 'insert_section') {
+  if (c.type === 'insert_section' || c.type === 'add_table') {
     if (after.length > 4000) return 'The new section is too long.';
     e.content = [...(e.content ?? []).filter((x) => x.id !== c.changeId), { id: c.changeId, text: after }];
     return null;
   }
+  if (c.type === 'insert_link') {
+    // the drafted sentence holds "[words](address)": the page's own sentence cannot be edited here, so the link joins a list of
+    // related pages after the text
+    const m = /\[([^\]]{1,120})\]\(([^)\s]+)\)/.exec(after);
+    const at = m ? new URL(m[2]!, `https://x.invalid${key.startsWith('/') ? key : '/'}`) : null;
+    if (!m || !at) return 'The drafted link could not be read.';
+    if (opts.siteHost && at.hostname !== 'x.invalid' && bareHost(at.hostname) !== bareHost(opts.siteHost)) return 'The link goes to another website.';
+    const href = `${at.pathname}${at.search}`;
+    if (pathKey(href) === (opts.pagePath ?? key)) return 'The link goes to the page it is on.';
+    const text = m[1]!.trim();
+    e.links = [...(e.links ?? []).filter((l) => l.href !== href), { href, text: text.charAt(0).toUpperCase() + text.slice(1) }];
+    return null;
+  }
   return 'This kind of change cannot be applied through overrides.';
 }
+
+const bareHost = (h: string): string => h.replace(/^www\./, '').toLowerCase();
 
 // ---------------------------------------------------------------------------------------------------------- runtime helper
 
