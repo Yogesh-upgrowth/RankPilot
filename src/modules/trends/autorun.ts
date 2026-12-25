@@ -9,16 +9,23 @@
  */
 import { AppError, NotFoundError } from '../../shared/errors';
 import { logger } from '../../shared/logger';
+import { hasTime } from '../../shared/runtime/background';
 import { pageName } from '../campaigns/engine';
 import { setAutoPublish, startDrafts } from '../campaigns/service';
 import type { GuideEntry } from '../github/editor/guides';
 import { publishGuides, type GuidePublishOutcome } from '../github/services/guidePublishService';
+import { followHooks } from '../results/services/follow';
+import { SeoChange } from '../results/models';
+import { siteOrigin } from '../site-model/identity';
 import { InventoryPage } from '../url-inventory/models';
+import { ExpertStudy } from '../expert/models';
+import { siteAbout } from './about';
 import { discoverTopics, type Discovered } from './discover';
 import { pageKind, type SearchPhrase, type Tag, type TargetGroup } from './engine';
 import { writeGuide } from './guides';
 import { ALL_KEYWORDS } from './keywords';
 import { GuidePage, TrendRun, type LeanDoc } from './models';
+import { similar, takeDistinct } from './phrases';
 import { createTrendCampaign, keyOf, runTrend } from './service';
 
 export const autoDeps = {
@@ -36,6 +43,8 @@ export interface PublishTarget {
   repo: string;
   base?: string;
   userId: string;
+  /** the person who read the new pages and pressed the button; not set for the automatic run */
+  readBy?: string | null;
 }
 
 export interface AutoInput {
@@ -50,7 +59,14 @@ export interface AutoInput {
   seeds?: string[];
   /** when given, pull requests are opened by themselves */
   publish?: PublishTarget | null;
+  /** epoch ms by which the run must be finished; topics that do not fit are left for the next run */
+  deadline?: number;
 }
+
+/** What one topic takes at most: three sources, their questions, and writing a page. */
+const TOPIC_MS = 90_000;
+/** What opening the pull request at the end takes. */
+const PUBLISH_MS = 45_000;
 
 export interface AutoItem {
   keyword: string;
@@ -71,6 +87,8 @@ export interface AutoItem {
 
 export interface AutoResult {
   picked: string[];
+  /** topics there was no time for; they are first in line for the next run */
+  left: string[];
   /** how the topics were found, when discover was on */
   discovered: (Omit<Discovered, 'topics'> & { topics: SearchPhrase[]; fellBack: boolean }) | null;
   items: AutoItem[];
@@ -79,10 +97,24 @@ export interface AutoResult {
   note: string;
 }
 
+/**
+ * What people look for that the site has no page about, from the study: searched often enough, not looked at lately, and
+ * nothing that needs prices or legal details. None while Google shows the whole site less: more pages do not repair that.
+ */
+export async function topicsToWrite(siteUrl: string, count: number): Promise<{ keyword: string; volume: number }[]> {
+  const study = (await ExpertStudy.findOne({ siteUrl }, { 'data.topics': 1, 'data.health': 1 }).lean()) as LeanDoc | null;
+  if (['collapsed', 'falling'].includes(study?.data?.health?.state)) return [];
+  const since = new Date(autoDeps.now() - 90 * 86_400_000);
+  const seen = ((await TrendRun.find({ siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[]).map((r) => r.topicKey as string);
+  const pool = ((study?.data?.topics ?? []) as { topic: string; impressions: number }[]).map((t) => ({ keyword: keyOf(t.topic), volume: t.impressions })).filter((t) => !/\b(price|prices|cost|rate|rates|rera|emi|loan|tax|legal)\b/i.test(t.keyword) && !seen.some((x) => x === t.keyword || similar(x, t.keyword)));
+  return takeDistinct(pool, Math.min(MAX_PER_RUN, count));
+}
+
 /** Topics from the list that were not looked at in the cooldown, in random order; or the ones given. */
 export async function pickKeywords(siteUrl: string, count: number, given?: string[]): Promise<string[]> {
   const n = Math.max(1, Math.min(MAX_PER_RUN, count));
   if (given?.length) return [...new Set(given.map((k) => k.trim()).filter((k) => k.length >= 3))].slice(0, n);
+  if (!(await siteAbout(siteUrl)).property) return (await topicsToWrite(siteUrl, n)).map((t) => t.keyword);
   const since = new Date(autoDeps.now() - COOLDOWN_DAYS * 86_400_000);
   const recent = (await TrendRun.find({ siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[];
   const seen = new Set(recent.map((r) => r.topicKey as string));
@@ -100,7 +132,10 @@ export async function keywordStatus(siteUrl: string) {
   const runs = (await TrendRun.find({ siteUrl }, { topicKey: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(2000).lean()) as LeanDoc[];
   const last = new Map<string, Date>();
   for (const r of runs) if (!last.has(r.topicKey)) last.set(r.topicKey, r.createdAt as Date);
-  return ALL_KEYWORDS.map((k) => ({ ...k, lastRunAt: last.get(keyOf(k.keyword)) ?? null }));
+  const study = (await ExpertStudy.findOne({ siteUrl }, { 'data.topics': 1 }).lean()) as LeanDoc | null;
+  const found = ((study?.data?.topics ?? []) as { topic: string }[]).map((x) => ({ group: 'Asked for, and no page about it', keyword: x.topic }));
+  const list = (await siteAbout(siteUrl)).property ? ALL_KEYWORDS : [];
+  return [...found, ...list].map((k) => ({ ...k, lastRunAt: last.get(keyOf(k.keyword)) ?? null }));
 }
 
 const pathOf = (url: string) => {
@@ -166,12 +201,12 @@ export async function createGuideFromTrend(trendId: string) {
     related.push(...extra);
   }
   const tags = (run.tags ?? []) as Tag[];
-  const res = await writeGuide({ topic: run.topic, kind: run.kind, brief: run.brief, tags, questions: run.questions ?? [], related, takenSlugs: await takenSlugs(run.siteUrl) });
+  const res = await writeGuide({ topic: run.topic, kind: run.kind, brief: run.brief, tags, questions: run.questions ?? [], related, takenSlugs: await takenSlugs(run.siteUrl), site: await siteAbout(run.siteUrl) });
   const src = Object.entries((run.sources ?? {}) as Record<string, { ok: boolean; count: number }>).filter(([, s]) => s.ok).map(([k, s]) => `${k} (${s.count} texts)`);
   const evidence = [
     `People look for this: ${src.join(', ') || 'no source gave data'}.`,
     `No page of the site matched the trending tags, so a new page was written.`,
-    ...(stoodIn ? [`Few pages matched the tags, so it also links to ${stoodIn} of the site's most viewed sector, project or developer pages.`] : []),
+    ...(stoodIn ? [`Few pages matched the tags, so it also links to ${stoodIn} of the site's most viewed pages.`] : []),
     ...(tags.length ? [`Trending: ${tags.slice(0, 6).map((t) => t.label).join(', ')}.`] : []),
     ...(res.dropped.length ? [`${res.dropped.length} sentence${res.dropped.length === 1 ? ' was' : 's were'} left out by the safety checks (prices, RERA, figures, praise, offers).`] : []),
   ];
@@ -215,8 +250,12 @@ export async function runAuto(input: AutoInput): Promise<AutoResult> {
   } else picked = await pickKeywords(input.siteUrl, input.count ?? 3, input.keywords);
   if (!picked.length) throw new AppError(409, 'NOTHING_TO_RUN', `Every topic in the list was looked at in the last ${COOLDOWN_DAYS} days. Add topics, or try again later.`);
   const items: AutoItem[] = [];
-  for (const k of picked) items.push(await oneTopic(input, k));
-  const out: AutoResult = { picked, discovered, items, pullRequest: null, pullRequestNote: null, note: '' };
+  const left: string[] = [];
+  for (const k of picked) {
+    if (items.length && input.deadline !== undefined && !hasTime(input.deadline, TOPIC_MS + PUBLISH_MS)) left.push(k);
+    else items.push(await oneTopic(input, k));
+  }
+  const out: AutoResult = { picked, left, discovered, items, pullRequest: null, pullRequestNote: null, note: '' };
   const guides = items.filter((i) => i.mode === 'new' && i.guideId).map((i) => i.guideId!);
   if (guides.length && input.publish) {
     try {
@@ -230,7 +269,7 @@ export async function runAuto(input: AutoInput): Promise<AutoResult> {
     for (const i of items) i.searches = vol.get(i.keyword.toLowerCase()) ?? null;
   }
   const n = (m: string) => items.filter((i) => i.mode === m).length;
-  out.note = `${picked.length} topic${picked.length === 1 ? '' : 's'}: ${n('update')} changed existing pages, ${n('new')} new page${n('new') === 1 ? '' : 's'}, ${n('failed')} failed.`;
+  out.note = `${items.length} topic${items.length === 1 ? '' : 's'}: ${n('update')} changed existing pages, ${n('new')} new page${n('new') === 1 ? '' : 's'}, ${n('failed')} failed.${left.length ? ` No time was left for ${left.length} more; the next run takes ${left.length === 1 ? 'it' : 'them'}.` : ''}`;
   return out;
 }
 
@@ -259,8 +298,11 @@ export async function publishNewGuides(i: { siteUrl: string; ids?: string[]; pub
     base: i.publish.base,
     guides: docs.map((d) => ({ entry: d.entry as GuideEntry, evidence: (d.evidence ?? []) as string[] })),
     dryRun: i.dryRun,
-    branch: `rankpilot/guides-${new Date(autoDeps.now()).toISOString().slice(0, 10)}-${Math.floor(autoDeps.random() * 1e6).toString(36)}`,
     siteHost: host.replace(/^www\./, ''),
+    origin: await siteOrigin(i.siteUrl),
+    siteUrl: i.siteUrl,
+    readBy: i.publish.readBy ?? null,
+    evidenceOf: async (slugs) => new Map(((await GuidePage.find({ siteUrl: i.siteUrl, slug: { $in: slugs } }, { slug: 1, evidence: 1 }).lean()) as LeanDoc[]).map((g) => [g.slug as string, (g.evidence ?? []) as string[]])),
   });
   if (out.pullRequest) {
     const slugs = new Set(out.added);
@@ -268,3 +310,12 @@ export async function publishNewGuides(i: { siteUrl: string; ids?: string[]; pub
   }
   return out;
 }
+
+/** The new pages learn what became of their pull request. One a person turned down is not proposed again. */
+followHooks.settled.push(async (e) => {
+  const docs = (await GuidePage.find({ status: 'in_pr', 'pr.number': e.number }, { slug: 1 }).lean()) as LeanDoc[];
+  if (!docs.length) return;
+  const rows = (await SeoChange.find({ repo: e.repo, 'pr.number': e.number, 'source.kind': 'guide' }, { status: 1, 'source.id': 1 }).lean()) as LeanDoc[];
+  const status = new Map(rows.map((r) => [r.source.id as string, r.status as string]));
+  for (const d of docs) if (status.has(d.slug)) await GuidePage.updateOne({ _id: d._id }, { $set: { status: status.get(d.slug) === 'merged' ? 'merged' : 'declined' } });
+});

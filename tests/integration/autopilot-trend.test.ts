@@ -24,6 +24,10 @@ let mongod: MongoMemoryServer;
 let site: TestSite;
 const prev = { allowPrivateNetworks: config.security.allowPrivateNetworks, refresh: config.research.google.refreshToken };
 const prompts: string[] = [];
+/** what the fake writer writes about: the page's own subject, or another one */
+let about = { title: '', description: '', section: '' };
+const OWN = { title: 'On-page SEO fundamentals: a practical checklist', description: 'On-page SEO fundamentals step by step: a checklist for the structure, the content, the images and the measurement.', section: 'What belongs on an on-page SEO checklist? This part answers it from what the page says.' };
+const OTHER = { title: 'Sector 56 Gurgaon metro and market guide', description: 'Sector 56 Gurgaon: how to reach the metro, the market and what living there is like.', section: 'Is Sector 56 Gurgaon a posh area? This part answers it from what the page says.' };
 
 class FakeClient extends GoogleSearchConsoleClient {
   override async accessToken() {
@@ -47,9 +51,9 @@ const fakeAi = (): LLMProvider => ({
     const heading = /\n#{1,6} ([^\n]+)/.exec(req.prompt)?.[1]?.trim() ?? 'Overview';
     const changes = items.flatMap((i) => {
       const type = i.allowedTypes[0];
-      if (type === 'replace_title') return [{ recommendationId: i.recommendationId, type, target: '<title>', after: 'Sector 56 Gurgaon metro and market guide', basis: quote, placeholders: [], confidence: 0.8 }];
-      if (type === 'replace_meta_description') return [{ recommendationId: i.recommendationId, type, target: '<meta name="description">', after: 'Sector 56 Gurgaon: how to reach the metro, the market and what living there is like.', basis: quote, placeholders: [], confidence: 0.8 }];
-      if (type === 'insert_section') return [{ recommendationId: i.recommendationId, type, target: i.existingSection ?? heading, after: 'Is Sector 56 Gurgaon a posh area? This part answers it from what the page says.', basis: quote, placeholders: [], confidence: 0.8 }];
+      if (type === 'replace_title') return [{ recommendationId: i.recommendationId, type, target: '<title>', after: about.title, basis: quote, placeholders: [], confidence: 0.8 }];
+      if (type === 'replace_meta_description') return [{ recommendationId: i.recommendationId, type, target: '<meta name="description">', after: about.description, basis: quote, placeholders: [], confidence: 0.8 }];
+      if (type === 'insert_section') return [{ recommendationId: i.recommendationId, type, target: i.existingSection ?? heading, after: about.section, basis: quote, placeholders: [], confidence: 0.8 }];
       return [];
     });
     return { data: req.schema.parse({ changes, notes: [] }) as never, provider: 'fake', model: 'fake-1', usage: { inputTokens: 10, outputTokens: 5 }, attempts: 1, fromCache: false };
@@ -87,15 +91,27 @@ afterAll(async () => {
 
 describe('autopilot with a trend', () => {
   it('drafts and accepts changes worded with what people search, and puts their questions in front of the writer', async () => {
-    const out = await run({ trendFocus: { topic: 'Sector 56 Gurgaon', phrases: ['sector 56 gurgaon metro'], questions: ['is sector 56 gurgaon a posh area'] } });
+    about = OWN;
+    const out = await run({ trendFocus: { topic: 'On-page SEO fundamentals', phrases: ['on page seo checklist'], questions: ['what belongs on an on page seo checklist'] } });
     expect(out.error).toBeNull();
     expect(out.status).toBe('completed');
-    expect(prompts.join('\n')).toMatch(/is sector 56 gurgaon a posh area/);
-    expect(prompts.join('\n')).toMatch(/sector 56 gurgaon metro/);
+    expect(prompts.join('\n')).toMatch(/what belongs on an on page seo checklist/);
+    expect(prompts.join('\n')).toMatch(/on page seo checklist/);
     const { PageDraftDoc } = await import('../../src/modules/page-draft-generator/models');
     const d = (await PageDraftDoc.findById(out.draftId).lean()) as any;
     const made = (d.report.pages as any[]).flatMap((p) => p.changes as any[]);
     expect(made.map((c) => [c.type, c.status])).toEqual(expect.arrayContaining([['replace_title', 'accepted'], ['replace_meta_description', 'accepted'], ['insert_section', 'accepted']]));
     expect(out.summary.acceptedChangeIds.length).toBeGreaterThan(0);
+  }, 240_000);
+
+  it('never puts what people search about something else on the page: a number that is not there is refused, and the reason is kept', async () => {
+    about = OTHER;
+    const out = await run({ trendFocus: { topic: 'Sector 56 Gurgaon', phrases: ['sector 56 gurgaon metro'], questions: ['is sector 56 gurgaon a posh area'] } });
+    expect(out.status).toBe('completed');
+    expect(out.summary.acceptedChangeIds).toEqual([]);
+    const { PageDraftDoc } = await import('../../src/modules/page-draft-generator/models');
+    const d = (await PageDraftDoc.findById(out.draftId).lean()) as any;
+    expect(d.report.pages).toEqual([]);
+    expect(d.report.notDrafted.map((n: any) => n.reason)).toEqual(Array(3).fill('The AI proposal was refused: It contains the figure "56", which is not on the page.'));
   }, 240_000);
 });

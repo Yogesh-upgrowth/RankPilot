@@ -4,12 +4,14 @@
  * returns what happened in plain words; neither throws for a missing setting.
  */
 import { config } from '../../config';
+import { INDEXNOW_FILE, INDEXNOW_KEY } from '../../shared/indexNow';
 import { canWrite } from '../search-console/client/googleClient';
 import { GscConnection } from '../search-console/models';
 import * as gsc from '../search-console/services/gscService';
 
 export interface StepResult {
-  status: 'done' | 'skipped' | 'failed';
+  /** waiting: it happens by itself once the pull request is merged and the pages show the change */
+  status: 'done' | 'skipped' | 'failed' | 'waiting';
   detail: string;
 }
 
@@ -51,10 +53,23 @@ export async function resubmitSitemaps(siteUrl: string): Promise<StepResult> {
   return { status: 'done', detail: `Google was asked to read ${done.length} sitemap${done.length === 1 ? '' : 's'} again${failed.length ? `; refused: ${failed.join(', ')}` : ''}.` };
 }
 
-/** Tells IndexNow engines about the URLs. Needs INDEXNOW_KEY and the key file on the site (handoff task 6). */
+/**
+ * The IndexNow key of a website: the one set for this server, else the one the website itself shows (its own, or the one
+ * RankPilot's first pull request added). Such a key is public: search engines read it at the same address.
+ */
+async function keyOf(host: string): Promise<{ key: string; at: string } | null> {
+  const own = `https://${host}${config.discovery.indexNowKeyPath}`;
+  if (config.discovery.indexNowKey) return { key: config.discovery.indexNowKey, at: own };
+  for (const at of [`https://${host}/${INDEXNOW_FILE}`, own]) {
+    const r = await notifyDeps.fetch(at, { headers: { 'user-agent': config.crawl.userAgent } }).catch(() => null);
+    const key = r?.ok ? (await r.text().catch(() => '')).trim() : '';
+    if (INDEXNOW_KEY.test(key)) return { key, at };
+  }
+  return null;
+}
+
+/** Tells Bing, Yandex and the others that share IndexNow about the URLs. */
 export async function pingIndexNow(urls: string[]): Promise<StepResult> {
-  const key = config.discovery.indexNowKey;
-  if (!key) return { status: 'skipped', detail: 'No IndexNow key yet. Put the key file on the website and set INDEXNOW_KEY (handoff task 6).' };
   const byHost = new Map<string, string[]>();
   for (const u of urls) {
     try {
@@ -68,10 +83,15 @@ export async function pingIndexNow(urls: string[]): Promise<StepResult> {
   const notes: string[] = [];
   let ok = 0;
   for (const [host, list] of byHost) {
+    const k = await keyOf(host);
+    if (!k) {
+      notes.push(`${host}: the website shows no key file yet; RankPilot’s next pull request adds one`);
+      continue;
+    }
     const r = await notifyDeps.fetch('https://api.indexnow.org/indexnow', {
       method: 'POST',
       headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ host, key, keyLocation: `https://${host}${config.discovery.indexNowKeyPath}`, urlList: list.slice(0, 10_000) }),
+      body: JSON.stringify({ host, key: k.key, keyLocation: k.at, urlList: list.slice(0, 10_000) }),
     }).catch((e: Error) => ({ ok: false, status: 0, statusText: e.message }) as Response);
     if (r.ok) {
       ok += list.length;
@@ -80,6 +100,6 @@ export async function pingIndexNow(urls: string[]): Promise<StepResult> {
     const why: Record<number, string> = { 400: 'the request was not accepted', 403: 'the key file was not found on the site or does not match', 422: 'the pages are not on the key file’s site', 429: 'too many pings; try later' };
     notes.push(`${host}: ${why[r.status] ?? `HTTP ${r.status}`}`);
   }
-  if (!ok) return { status: 'failed', detail: `IndexNow refused: ${notes.join('; ')}.` };
+  if (!ok) return notes.every((n) => n.includes('no key file yet')) ? { status: 'skipped', detail: `Bing and others were not told: ${notes.join('; ')}.` } : { status: 'failed', detail: `IndexNow refused: ${notes.join('; ')}.` };
   return { status: 'done', detail: `${ok} page${ok === 1 ? '' : 's'} sent to IndexNow (Bing, Yandex and others)${notes.length ? `; refused: ${notes.join('; ')}` : ''}.` };
 }

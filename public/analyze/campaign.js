@@ -449,7 +449,7 @@
     ['track', 'Measure clicks for 28 days', 'Clicks, views and position of the changed pages, 28 days before and after.'],
   ];
   function stepPublish() {
-    var body = frame(5, camp.name, 'Step 5: one pull request on your website\'s GitHub per run of drafts. The changes go live when it is merged; then Google is told to look again.');
+    var body = frame(5, camp.name, 'Step 5: the changes join RankPilot\'s open pull request on your website\'s GitHub, or start one. They go live when you merge it; then Google is told to look again.');
     var pub = camp.published;
     if (pub) {
       var p = h('div', { class: 'panel', style: 'margin-bottom:16px' }, h('h2', { text: 'Published ' + RP.when(pub.at) }));
@@ -473,7 +473,7 @@
       sel = h('select', { 'aria-label': 'Repository' });
       repos.forEach(function (r, i) { var o = h('option', { value: String(i), text: r.fullName + (r.private ? ' (private)' : '') }); if (/homz/i.test(r.fullName) && !/scrape|backend/i.test(r.fullName)) o.selected = true; sel.appendChild(o); });
       repoBox.appendChild(h('label', { class: 'note', style: 'display:block;margin-bottom:6px', text: 'Repository the pull requests go to' })); repoBox.appendChild(sel);
-      repoBox.appendChild(h('p', { class: 'note', text: 'Each run of drafts becomes its own pull request into the default branch. A person merges it; nothing is merged here.' }));
+      repoBox.appendChild(h('p', { class: 'note', text: 'Everything goes into one open pull request for the default branch, so there is only one to read. A person merges it; nothing is merged here.' }));
     }).catch(function (e) {
       clear(repoBox).appendChild(h('h2', { text: 'Your website\'s code' }));
       repoBox.appendChild(h('p', { class: 'empty', text: e.status === 401 ? 'Sign in with GitHub first (Settings > Your website\'s code on GitHub). Publishing opens pull requests in your name.' : e.message }));
@@ -489,15 +489,15 @@
     main.appendChild(sp);
     side.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Good to know' }),
       h('p', { class: 'note', text: 'Google decides when to crawl and whether to rank a page. Asking it to look again speeds up the crawl; it does not guarantee a position.' }),
-      h('p', { class: 'note', text: 'Changes waiting for your OK are left out until you approve them. Press Publish again after approving, and they go into a new pull request.' })));
+      h('p', { class: 'note', text: 'Changes waiting for your OK are left out until you approve them. Press Publish again after approving, and they join the open pull request.' })));
     var go = h('button', { type: 'button', class: 'go' }, pub ? 'Publish what is new' : 'Publish');
     go.addEventListener('click', function () {
       if (!sel) return;
       var r = repos[Number(sel.value)];
       var submit = {}; SUBMIT.forEach(function (s) { submit[s[0]] = !!camp.submit[s[0]]; });
-      busy(go, 'Opening pull requests…', api('/api/v1/campaigns/' + camp.id + '/publish', 'POST', { installationId: r.installationId, repo: r.fullName, submit: submit })).then(function (c) { camp = c; stepPublish(); RP.approvalsBadge(); }).catch(function (e) { alert(e.message); });
+      busy(go, 'Adding the changes to the pull request…', api('/api/v1/campaigns/' + camp.id + '/publish', 'POST', { installationId: r.installationId, repo: r.fullName, submit: submit })).then(function (c) { camp = c; stepPublish(); RP.approvalsBadge(); }).catch(function (e) { alert(e.message); });
     });
-    body.appendChild(foot(pub ? 'Already published' : 'Ready to publish', pub ? 'Publishing again only opens pull requests for runs that have none yet.' : 'Pull requests first; Google is told once they are merged and live.', '₹0 · free AI models', go));
+    body.appendChild(foot(pub ? 'Already published' : 'Ready to publish', pub ? 'Publishing again only adds the runs that are not in a pull request yet.' : 'Pull requests first; Google is told once they are merged and live.', '₹0 · free AI models', go));
   }
 
   // ------------------------------------------------------------ routing

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { GUIDE_PATCHES, GUIDES_HELPER_SOURCE, GUIDES_ROUTE_SOURCE, guideLinkBlock } from '../../../src/modules/github/editor/guides';
+import { GUIDE_PATCHES, GUIDES_HELPER_SOURCE, guidesRouteSource, guidesSitemapSource } from '../../../src/modules/github/editor/guides';
 import { RUNTIME_SOURCE, syntaxProblem } from '../../../src/modules/github/editor/overrides';
 import { buildGuidePrompt, guideDeps, guideSlug, textProblem, writeGuide, type GuideContext } from '../../../src/modules/trends/guides';
 
@@ -101,15 +101,23 @@ describe('writeGuide', () => {
 });
 
 describe('what is installed in the site', () => {
-  it('parses: the helper, the route and the overrides runtime', async () => {
+  const site = { origin: 'https://www.acme.test', name: 'Acme </script> "Homes"' };
+  it('parses: the helper, the route, the sitemap of its own and the overrides runtime', async () => {
     expect(await syntaxProblem('lib/rankpilot/guides.ts', GUIDES_HELPER_SOURCE)).toBeNull();
-    expect(await syntaxProblem('app/guides/[slug]/page.tsx', GUIDES_ROUTE_SOURCE)).toBeNull();
+    expect(await syntaxProblem('app/guides/[slug]/page.tsx', guidesRouteSource(site))).toBeNull();
+    expect(await syntaxProblem('app/guides/sitemap.ts', guidesSitemapSource(site))).toBeNull();
     expect(await syntaxProblem('lib/rankpilot/overrides.tsx', RUNTIME_SOURCE)).toBeNull();
+  });
+  it('the route carries the address and name of the site it is made for, never another site’s', () => {
+    const src = guidesRouteSource(site);
+    expect(src).toContain('const SITE = "https://www.acme.test";');
+    expect(src).toContain('name: "Acme \\u003c/script> \\"Homes\\""');
+    expect(src).not.toMatch(/homz/i);
+    expect(guidesSitemapSource(site)).toContain('rankpilotGuideSitemap("https://www.acme.test")');
   });
   it('the runtime turns [text](/path) into a link, and nothing else', () => {
     expect(RUNTIME_SOURCE).toContain('helper v3');
     expect(RUNTIME_SOURCE).toContain('<a key={i} href={l[2]}>');
-    expect(guideLinkBlock('A [bad] (title)*', 'a-guide')).toEqual({ id: 'rp-guide-a-guide', text: '**Related guide**\n- [A bad title](/guides/a-guide)' });
   });
   it('lists guides in the sitemap, once, and does nothing when the anchor changed', () => {
     const anchor = "    { url: `${BASE_URL}/blog`, changeFrequency: 'monthly', priority: 0.5 },";

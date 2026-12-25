@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { CommitChecks, PrState } from '../../../src/modules/github/services/prService';
 import { decideMerge, NO_CHECK_GRACE_MS, nextRunAfter, normalizeChecks, summarizeVerdicts, type MergeInput } from '../../../src/modules/seo-loop/engine/policy';
 
-const DATA = 'src/lib/rankpilot/overrides.json';
-const pr = (o: Partial<PrState> = {}): PrState => ({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: 'sha1', headRef: 'rankpilot/seo-loop-x', baseRef: 'main', mergeable: true, mergeableState: 'clean', files: [DATA], ...o });
+const DATA = 'src/lib/rankpilot/pages/';
+const FILE = `${DATA}homes.sector-57.json`;
+const pr = (o: Partial<PrState> = {}): PrState => ({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'open', merged: false, mergedAt: null, mergeCommitSha: null, headSha: 'sha1', headRef: 'rankpilot/seo-loop-x', baseRef: 'main', mergeable: true, mergeableState: 'clean', files: [FILE], ...o });
 const checks = (o: Partial<CommitChecks> = {}): CommitChecks => ({ statuses: [{ context: 'Vercel', state: 'success' }], checkRuns: [{ name: 'Vercel Preview Comments', status: 'completed', conclusion: 'success' }], statusesForbidden: false, checksForbidden: false, ...o });
 const passed = { status: 'passed' as const, url: 'https://site-git-x.vercel.app', pages: [], note: 'All 2 changed pages show the new title and description on the preview.' };
 const input = (o: Partial<MergeInput> = {}): MergeInput => ({ pr: pr(), expectedHeadSha: 'sha1', dataPath: DATA, changeTypes: ['replace_title', 'replace_meta_description'], checks: checks(), requiredCheck: 'vercel', openedAt: Date.now() - 60_000, now: Date.now(), preview: passed, ...o });
@@ -19,10 +20,18 @@ describe('auto-merge policy', () => {
   it('never merges commits someone added after RankPilot', () => {
     expect(decideMerge(input({ pr: pr({ headSha: 'sha2' }) }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/added commits/) });
   });
-  it('never merges a pull request that changes code (the first one installs the hook)', () => {
-    expect(decideMerge(input({ pr: pr({ files: [DATA, 'src/app/[slug]/page.tsx'] }) }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/page code/) });
-    expect(decideMerge(input({ pr: pr({ files: ['src/lib/rankpilot/overrides.tsx'] }) }))).toMatchObject({ action: 'blocked' });
+  it('never merges a pull request that changes code (the first one for a kind of page connects its route)', () => {
+    expect(decideMerge(input({ pr: pr({ files: [FILE, 'src/app/[slug]/page.tsx'] }) }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/page code/) });
+    expect(decideMerge(input({ pr: pr({ files: [FILE, 'src/lib/rankpilot/apply.tsx'] }) }))).toMatchObject({ action: 'blocked' });
+    expect(decideMerge(input({ pr: pr({ files: [`${DATA}route.ts`] }) }))).toMatchObject({ action: 'blocked' });
+    expect(decideMerge(input({ pr: pr({ files: [] }) }))).toMatchObject({ action: 'blocked' });
     expect(decideMerge(input({ dataPath: null }))).toMatchObject({ action: 'blocked' });
+  });
+  it('merges several page files at once, and still knows the single data file of an older cycle', () => {
+    expect(decideMerge(input({ pr: pr({ files: [FILE, `${DATA}homes.sector-58.json`] }) }))).toEqual({ action: 'merge' });
+    const old = 'src/lib/rankpilot/overrides.json';
+    expect(decideMerge(input({ dataPath: old, pr: pr({ files: [old] }) }))).toEqual({ action: 'merge' });
+    expect(decideMerge(input({ dataPath: old, pr: pr({ files: [old, FILE] }) }))).toMatchObject({ action: 'blocked' });
   });
   it('never merges changes other than titles and descriptions', () => {
     expect(decideMerge(input({ changeTypes: ['replace_title', 'insert_section'] }))).toMatchObject({ action: 'blocked', reason: expect.stringMatching(/insert section/) });

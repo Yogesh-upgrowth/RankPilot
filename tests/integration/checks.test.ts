@@ -69,7 +69,7 @@ describe('checking a change pack', () => {
     expect(why.price).toEqual(['It states figures the page does not']);
     expect(why.offtopic).toContain('It is not about what the page says');
     expect(why.stuffed).toContain('Keyword stuffing');
-    expect(why.dup).toEqual(expect.arrayContaining(['Page: The page did not answer normally', 'Page: A bot-protection page was read instead of the page', 'The same text is proposed for another page']));
+    expect(why.dup).toEqual(expect.arrayContaining(['Page: The page did not answer normally', 'Page: A bot-protection page was read instead of the page', 'Another page has the same text']));
     expect(why.good).toBeUndefined();
   });
 

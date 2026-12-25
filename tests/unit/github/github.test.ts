@@ -117,7 +117,7 @@ describe('pull requests', () => {
     const base = { installationId: 9, repo: 'o/site', branch: 'rankpilot/x', title: 'Title', body: '' };
     await expect(openPullRequest({ ...base, files: [{ path: '.github/workflows/ci.yml', content: 'x' }] })).rejects.toThrow(/cannot be edited/);
     await expect(openPullRequest({ ...base, files: [] })).rejects.toThrow(/nothing to commit/);
-    await expect(openPullRequest({ ...base, files: Array.from({ length: 21 }, (_, i) => ({ path: `f${i}.txt`, content: 'x' })) })).rejects.toThrow(/at most 20/);
+    await expect(openPullRequest({ ...base, files: Array.from({ length: 251 }, (_, i) => ({ path: `f${i}.txt`, content: 'x' })) })).rejects.toThrow(/at most 250/);
     expect(gh.fn).not.toHaveBeenCalled();
   });
 

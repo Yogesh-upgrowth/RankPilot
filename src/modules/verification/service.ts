@@ -7,21 +7,24 @@ import { GoogleSeoAudit } from '../seo-auditor/models';
 import { ImprovementPlan } from '../seo-improvement-strategist/models';
 import { lookupVolumes } from '../seo-research/services/keywordVolumes';
 import { BLOCKING, checkChange, checkPageRead, type AuditFacts, type CheckResult } from './engine';
+import { ExpertPage } from '../expert/models';
+import type { Identity } from './identity';
 import { record, verifyKeywordVolumes } from './ledger';
 import { Check, CHECK_STATUSES, SUBJECT_TYPES } from './models';
 
 type Lean = Record<string, any>;
 const isId = (s: unknown) => typeof s === 'string' && /^[a-f\d]{24}$/i.test(s);
+const sameHost = (a: string, b: string) => new URL(a).hostname.replace(/^www\./, '') === new URL(b).hostname.replace(/^www\./, '');
 const normText = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** What the audits behind a hand-off read on each page: the facts of the fetch, and the text to check changes against. */
-async function pagesOfPlan(planId: unknown): Promise<Map<string, { facts: AuditFacts; sources: GroundingSource[] }>> {
-  const out = new Map<string, { facts: AuditFacts; sources: GroundingSource[] }>();
+async function pagesOfPlan(planId: unknown): Promise<Map<string, { facts: AuditFacts; sources: GroundingSource[]; identity: Identity }>> {
+  const out = new Map<string, { facts: AuditFacts; sources: GroundingSource[]; identity: Identity }>();
   if (!isId(planId)) return out;
   const plan = (await ImprovementPlan.findById(planId, { 'report.pages.url': 1, 'report.pages.auditId': 1 }).lean().catch(() => null)) as Lean | null;
   for (const p of ((plan?.report?.pages ?? []) as { url: string; auditId: string }[]).slice(0, 50)) {
     if (!isId(p.auditId)) continue;
-    const a = (await GoogleSeoAudit.findById(p.auditId, { 'report.overview': 1, 'report.extracted.mainContent': 1, 'report.extracted.seo': 1, 'report.extracted.structuredData.jsonLd': 1 }).lean().catch(() => null)) as Lean | null;
+    const a = (await GoogleSeoAudit.findById(p.auditId, { 'report.overview': 1, 'report.extracted.mainContent': 1, 'report.extracted.seo': 1, 'report.extracted.headings': 1, 'report.extracted.structuredData.jsonLd': 1 }).lean().catch(() => null)) as Lean | null;
     const rep = a?.report;
     if (!rep?.overview) continue;
     const ex = rep.extracted ?? {};
@@ -33,6 +36,7 @@ async function pagesOfPlan(planId: unknown): Promise<Map<string, { facts: AuditF
     out.set(p.url, {
       facts: { submittedUrl: rep.overview.submittedUrl ?? p.url, finalUrl: rep.overview.finalUrl ?? p.url, httpStatus: Number(rep.overview.httpStatus ?? 0), pageTitle: rep.overview.pageTitle ?? null, wordCount: Number(ex.mainContent?.wordCount ?? 0) },
       sources,
+      identity: { url: p.url, title: ex.seo?.title ?? null, h1: ((ex.headings?.items ?? []) as { level: number; text: string }[]).find((h) => h.level === 1)?.text ?? null, text: String(ex.mainContent?.text ?? '') },
     });
   }
   return out;
@@ -70,6 +74,15 @@ export async function verifyHandoff(handoffId: string, ctx: { cycleId?: string |
       else if (!seen) firstPage.set(key, page.pageUrl);
     }
   }
+  // and a title another page of the site already has
+  const titles = pack.pages.flatMap((page) => page.changes.filter((c) => c.type === 'replace_title').map((c) => ({ id: c.changeId, url: page.pageUrl, title: c.after.trim() })));
+  if (titles.length) {
+    const live = (await ExpertPage.find({ 'read.title': { $in: titles.map((t) => t.title) } }, { url: 1, 'read.title': 1 }).lean()) as Lean[];
+    for (const t of titles) {
+      const other = live.find((p) => p.read.title === t.title && p.url !== t.url && sameHost(p.url, t.url));
+      if (other) duplicateOf.set(t.id, other.url);
+    }
+  }
 
   const blocked: string[] = [];
   const problems: HandoffVerification['problems'] = [];
@@ -83,7 +96,7 @@ export async function verifyHandoff(handoffId: string, ctx: { cycleId?: string |
       pageFailed = rs.filter((x) => x.status === 'fail').map((x) => x.title);
     }
     for (const c of page.changes) {
-      const rs = checkChange({ type: c.type, before: c.before, after: c.after, origin: c.origin, basis: c.basis ?? null, verdict: c.verdict, sources: read?.sources ?? [], duplicateOf: duplicateOf.get(c.changeId) ?? null });
+      const rs = checkChange({ type: c.type, before: c.before, after: c.after, origin: c.origin, basis: c.basis ?? null, verdict: c.verdict, sources: read?.sources ?? [], duplicateOf: duplicateOf.get(c.changeId) ?? null, identity: read?.identity ?? null });
       tally(rs);
       await record('change', `${handoffId}:${c.changeId}`, rs, { ...context, pageUrl: page.pageUrl, changeId: c.changeId, type: c.type }, { replace: true });
       const failed = [...pageFailed.map((t) => `Page: ${t}`), ...rs.filter((x) => x.status === 'fail' && BLOCKING.has(x.checkId)).map((x) => x.title)];

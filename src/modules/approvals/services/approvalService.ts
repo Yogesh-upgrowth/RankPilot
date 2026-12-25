@@ -102,6 +102,12 @@ export async function unapprovedChanges(handoffId: string, changes: { changeId: 
   }).map((c) => c.changeId);
 }
 
+/** Who approved these changes ("alice, bob"), or null when nobody did. */
+export async function approvers(handoffId: string, changeIds: string[]): Promise<string | null> {
+  const rows = (await Approval.find({ handoffId, changeId: { $in: changeIds }, status: 'approved' }, { decidedBy: 1 }).lean()) as LeanDoc[];
+  return [...new Set(rows.map((r) => r.decidedBy as string | null).filter(Boolean))].join(', ') || null;
+}
+
 /** Pages with a decision still open: the next cycle leaves them alone, so two proposals never compete for one title. */
 export async function pagesAwaitingApproval(loopId: string): Promise<string[]> {
   const rows = (await Approval.find({ loopId, status: 'pending' }, { pageUrl: 1 }).lean()) as LeanDoc[];

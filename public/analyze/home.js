@@ -10,7 +10,7 @@
 
   function head(sub) {
     return h('div', { class: 'page-head' },
-      h('div', null, h('h1', { text: 'Home' }), h('p', { text: sub })),
+      h('div', null, h('h2', { text: 'Numbers and campaigns' }), h('p', { text: sub })),
       h('button', { type: 'button', onclick: function () { RP.go('#campaign/new'); } }, 'New campaign'));
   }
 

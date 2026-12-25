@@ -15,10 +15,15 @@ versioned JSON output instead of raw HTML. **Modules 1-4, Agent 1 (the Google SE
   call is recorded (metadata only). `AI_EGRESS=off` turns AI off entirely.
 * **Survives serverless limits.** Background work is kept alive with `waitUntil`, every job holds a renewable lease, and
   long autopilot runs checkpoint and continue in a fresh invocation. Stopped work is picked up by the next reader, the
-  daily cron tick or a continuation.
-* **Closed loop.** On a schedule: autopilot on the weakest pages, one title/description pull request, a guarded
-  auto-merge after the preview build passes, impact tracking from the merge date, and an automatic revert of pages that
-  got worse. See [docs/closed-loop.md](docs/closed-loop.md).
+  next tick or a continuation.
+* **An expert that judges every page.** Once a day RankPilot studies the whole website: what Google says about each page,
+  what the page says, how healthy the site is, who ranks above it and what their pages have. Every page gets a verdict,
+  the reason, the next step and who takes it; the work starts with the pages that gain the most. It works for any
+  attached website, with AI search included: Next.js, plain HTML and Markdown sites get pull requests, others get the
+  finished texts. See [docs/expert.md](docs/expert.md).
+* **Closed loop.** On a schedule: autopilot on the pages the study puts first, one open pull request, impact tracking
+  from the day a change is live, and an automatic revert of pages that got worse. See
+  [docs/closed-loop.md](docs/closed-loop.md).
 * **A person approves the risky words.** A title or description that states a price, a RERA number or status, a
   distance, a return or a possession date waits in the Approvals card until a person approves those exact words, with
   each figure checked against the page. The automatic merge also opens the pull request's preview and checks every

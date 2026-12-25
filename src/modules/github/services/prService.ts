@@ -1,7 +1,8 @@
 import { AppError } from '../../../shared/errors';
 import type { OverrideData, OverrideEntry } from '../editor/overrides';
+import { isEmptyEntry, isPagesFolder, pageFilePath, readPageFile, serializePage } from '../editor/pageChanges';
 import { ghRequest, installationToken } from './githubApi';
-import { assertRepo, openPullRequest, readFile, type PullRequestResult } from './repoService';
+import { assertRepo, listFiles, openPullRequest, readFile, type FileEdit, type PullRequestResult } from './repoService';
 
 /**
  * Pull request state, build checks and merging, for the closed loop. Everything runs as the GitHub App installation
@@ -17,6 +18,8 @@ export interface PrState {
   mergeCommitSha: string | null;
   headSha: string;
   headRef: string;
+  /** owner/name the branch lives in (a fork's differs from the repository) */
+  headRepo?: string | null;
   baseRef: string;
   /** null while GitHub is still computing it */
   mergeable: boolean | null;
@@ -24,7 +27,7 @@ export interface PrState {
   files: string[];
 }
 
-const repoApi = async (installationId: number, repo: string) => {
+export const repoApi = async (installationId: number, repo: string) => {
   assertRepo(repo);
   const token = await installationToken(installationId);
   return <T = any>(method: string, path: string, body?: unknown) => ghRequest<T>(token, method, `/repos/${repo}${path}`, body);
@@ -43,6 +46,7 @@ export async function getPullRequest(installationId: number, repo: string, numbe
     mergeCommitSha: pr.merge_commit_sha ?? null,
     headSha: pr.head?.sha ?? '',
     headRef: pr.head?.ref ?? '',
+    headRepo: pr.head?.repo?.full_name ?? null,
     baseRef: pr.base?.ref ?? '',
     mergeable: typeof pr.mergeable === 'boolean' ? pr.mergeable : null,
     mergeableState: pr.mergeable_state ?? null,
@@ -110,6 +114,7 @@ export interface RevertInput {
   installationId: number;
   repo: string;
   base: string;
+  /** the folder of page files (ends with "/"), or the single overrides.json of an older cycle */
   dataPath: string;
   /** per page key: the entry to restore (null = remove the page's entry) */
   restore: Record<string, OverrideEntry | null>;
@@ -120,11 +125,29 @@ export interface RevertInput {
   body: string;
 }
 
-/**
- * Undoes RankPilot's own overrides for some pages in one pull request. Deterministic: only entries still exactly as
- * RankPilot left them are restored; anything edited since is reported and left for a person.
- */
-export async function revertOverrides(i: RevertInput): Promise<{ reverted: string[]; skipped: { key: string; reason: string }[]; pullRequest: PullRequestResult | null }> {
+const CHANGED_SINCE = 'The entry was changed after RankPilot wrote it, so it was left for a person.';
+
+/** The file edits that put back what was there before, for pages stored one file each. */
+async function revertPageFiles(i: RevertInput): Promise<{ files: FileEdit[]; reverted: string[]; skipped: { key: string; reason: string }[] }> {
+  const { paths } = await listFiles(i.installationId, i.repo, i.base);
+  const files: FileEdit[] = [];
+  const reverted: string[] = [];
+  const skipped: { key: string; reason: string }[] = [];
+  for (const [key, entry] of Object.entries(i.restore)) {
+    const path = pageFilePath({ pagesDir: i.dataPath }, key);
+    const now = paths.includes(path) ? readPageFile(await readFile(i.installationId, i.repo, path, i.base)) : null;
+    if (!now || serializePage(key, now.entry) !== serializePage(key, i.expected[key] ?? {})) {
+      skipped.push({ key, reason: CHANGED_SINCE });
+      continue;
+    }
+    files.push({ path, content: isEmptyEntry(entry) ? null : serializePage(key, entry!) });
+    reverted.push(key);
+  }
+  return { files, reverted, skipped };
+}
+
+/** The same for older cycles, whose pages are all in one overrides.json. */
+async function revertOverridesFile(i: RevertInput): Promise<{ files: FileEdit[]; reverted: string[]; skipped: { key: string; reason: string }[] }> {
   const raw = await readFile(i.installationId, i.repo, i.dataPath, i.base);
   let data: OverrideData;
   try {
@@ -136,14 +159,23 @@ export async function revertOverrides(i: RevertInput): Promise<{ reverted: strin
   const skipped: { key: string; reason: string }[] = [];
   for (const [key, entry] of Object.entries(i.restore)) {
     if (!sameEntry(data[key], i.expected[key])) {
-      skipped.push({ key, reason: 'The entry was changed after RankPilot wrote it, so it was left for a person.' });
+      skipped.push({ key, reason: CHANGED_SINCE });
       continue;
     }
     if (entry) data[key] = entry;
     else delete data[key];
     reverted.push(key);
   }
+  return { files: reverted.length ? [{ path: i.dataPath, content: serialize(data) }] : [], reverted, skipped };
+}
+
+/**
+ * Undoes RankPilot's own changes for some pages in one pull request. Deterministic: only entries still exactly as
+ * RankPilot left them are restored; anything edited since is reported and left for a person.
+ */
+export async function revertOverrides(i: RevertInput): Promise<{ reverted: string[]; skipped: { key: string; reason: string }[]; pullRequest: PullRequestResult | null }> {
+  const { files, reverted, skipped } = await (isPagesFolder(i.dataPath) ? revertPageFiles(i) : revertOverridesFile(i));
   if (!reverted.length) return { reverted, skipped, pullRequest: null };
-  const pullRequest = await openPullRequest({ installationId: i.installationId, repo: i.repo, base: i.base, branch: i.branch, files: [{ path: i.dataPath, content: serialize(data) }], title: i.title, body: i.body });
+  const pullRequest = await openPullRequest({ installationId: i.installationId, repo: i.repo, base: i.base, branch: i.branch, files, title: i.title, body: i.body });
   return { reverted, skipped, pullRequest };
 }

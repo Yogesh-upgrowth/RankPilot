@@ -118,8 +118,8 @@ time budget is spent. Something has to call the tick:
 
 | Option | How often | Set up |
 |---|---|---|
-| Vercel Cron (`vercel.json`) | daily (Hobby plan) | nothing: `CRON_SECRET` is enough |
-| **GitHub Actions heartbeat** (`.github/workflows/heartbeat.yml`) | every 15 minutes (GitHub may delay scheduled runs) | nothing: it starts once the workflow is on the default branch. No secret is stored: see below. Only the HTTP status is logged. |
+| Vercel Cron (`vercel.json`) | every 15 minutes (needs the Pro plan; on the Hobby plan a deployment with this schedule fails, so change it back to once a day there: `17 3 * * *`) | nothing: `CRON_SECRET` is enough |
+| **GitHub Actions heartbeat** (`.github/workflows/heartbeat.yml`) | every 15 minutes on paper; GitHub often runs it only a few times a day | nothing: it starts once the workflow is on the default branch. No secret is stored: see below. Only the HTTP status is logged. |
 | **Always-on worker** (`npm run worker`, `node dist/worker.js` in the Docker image) | every minute (`WORKER_TICK_SECONDS`) | any host that keeps a process alive: Render (`render.yaml`, a background worker), Railway or Fly.io (the `Dockerfile` with the command `node dist/worker.js`), a VM. Same `MONGODB_URI` and secrets as the web app; it opens no port. |
 | Long-running server (`npm start`) | every minute | instead of Vercel |
 
@@ -158,4 +158,4 @@ browser fallback (`CRAWL_BROWSER_UA_FALLBACK=verified`).
 * You merged the loop's first pull request yourself (it installs the hook), after previewing the pages.
 * For new pages: you merged the first hubs pull request yourself (it installs the hub hook), after opening each hub on
   the preview.
-* The heartbeat or the worker runs, so the queue moves more often than once a day.
+* The cron, the heartbeat or the worker runs every few minutes: merged changes are checked on the live site and results are read from there.

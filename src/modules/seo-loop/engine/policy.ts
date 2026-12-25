@@ -1,3 +1,4 @@
+import { isPagesFolder } from '../../github/editor/pageChanges';
 import type { PreviewResult } from '../../github/services/previewService';
 import type { CommitChecks, PrState } from '../../github/services/prService';
 
@@ -5,8 +6,8 @@ import type { CommitChecks, PrState } from '../../github/services/prService';
  * The closed loop's decisions, as pure functions (no I/O), so every rule can be tested on its own.
  *
  * Auto-merge is deliberately narrow. A pull request is merged without a person only when ALL of these hold:
- *   - it changes nothing but RankPilot's overrides data file (no code: the first pull request, which installs the
- *     hook in the page code, always waits for a person),
+ *   - it changes nothing but RankPilot's page files (no code: a pull request that connects a route for the first time
+ *     always waits for a person),
  *   - every change in it is a title or a meta description,
  *   - nobody pushed to it after RankPilot (its head is still RankPilot's own commit),
  *   - no change states a sensitive claim (a price, a listing count, a RERA number or status, a distance, a return, a
@@ -25,7 +26,7 @@ export interface MergeInput {
   pr: PrState;
   /** the commit RankPilot created for this pull request */
   expectedHeadSha: string;
-  /** RankPilot's overrides data file (the only file a mergeable pull request may change) */
+  /** the folder of RankPilot's page files, or the single data file of an older cycle: all a mergeable pull request may change */
   dataPath: string | null;
   changeTypes: string[];
   checks: CommitChecks;
@@ -61,12 +62,15 @@ export function normalizeChecks(c: CommitChecks): { name: string; state: CheckSt
   return [...statuses, ...runs];
 }
 
+/** Whether a pull request changes nothing but RankPilot's own data. */
+export const onlyData = (files: string[], dataPath: string | null): boolean => Boolean(files.length && dataPath) && files.every((f) => (isPagesFolder(dataPath) ? f.startsWith(dataPath) && f.endsWith('.json') : f === dataPath));
+
 export function decideMerge(i: MergeInput): MergeDecision {
   if (i.pr.merged) return { action: 'merged' };
   if (i.pr.state === 'closed') return { action: 'closed' };
   if (i.pr.headSha !== i.expectedHeadSha) return { action: 'blocked', reason: 'Someone added commits to this pull request after RankPilot, so a person must review and merge it.' };
-  if (!i.dataPath || i.pr.files.length !== 1 || i.pr.files[0] !== i.dataPath) {
-    return { action: 'blocked', reason: 'It changes page code, not only the overrides data file, so a person must review and merge it. This is normal for the first pull request, which installs the hook; later ones only change the data file and can merge by themselves.' };
+  if (!onlyData(i.pr.files, i.dataPath)) {
+    return { action: 'blocked', reason: 'It changes page code, not only the files that hold page changes, so a person must review and merge it. This is normal the first time a kind of page is changed: its route is connected to RankPilot then. Later ones only change page files and can merge by themselves.' };
   }
   const other = i.changeTypes.filter((t) => !AUTO_MERGE_TYPES.has(t));
   if (other.length) return { action: 'blocked', reason: `It contains changes other than titles and descriptions (${[...new Set(other)].join(', ').replace(/_/g, ' ')}), so a person must merge it.` };

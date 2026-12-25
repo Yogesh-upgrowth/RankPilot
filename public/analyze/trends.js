@@ -45,7 +45,7 @@
   }
 
   function autoCard() {
-    var how = h('select', { 'aria-label': 'Where the topics come from' }, h('option', { value: 'discover', text: 'Find topics from Google searches (Discover)' }), h('option', { value: 'list', text: 'Pick from my Gurgaon list' }));
+    var how = h('select', { 'aria-label': 'Where the topics come from' }, h('option', { value: 'discover', text: 'Find topics from Google searches (Discover)' }), h('option', { value: 'list', text: 'Pick from the topic list' }));
     var preview = h('button', { type: 'button', class: 'secondary', text: 'Preview topics' }), pv = h('div');
     var count = h('select', { 'aria-label': 'How many topics' }, [1, 2, 3, 4, 5].map(function (n) { return h('option', { value: String(n), text: n + (n === 1 ? ' topic' : ' topics'), selected: n === 3 }); }));
     var pub = h('input', { type: 'checkbox', id: 'auto-pr' }); pub.checked = true;
@@ -120,7 +120,6 @@
     var picker = repoPicker(), on = h('input', { type: 'checkbox', id: 'sched-on' });
     var count = h('select', { 'aria-label': 'Keywords per run' }, [1, 2, 3, 4].map(function (n) { return h('option', { value: String(n), text: n + (n === 1 ? ' keyword' : ' keywords'), selected: n === 3 }); }));
     var every = h('select', { 'aria-label': 'How often' }, [2, 4, 6, 8, 12, 24].map(function (n) { return h('option', { value: String(n), text: 'every ' + n + ' hours', selected: n === 4 }); }));
-    var cap = h('input', { type: 'number', min: '1', max: '50', value: '5', 'aria-label': 'Pause while this many pull requests are open', style: 'width:64px' });
     var save = h('button', { type: 'button', text: 'Save' }), runNow = h('button', { type: 'button', class: 'secondary', text: 'Run now' });
     var status = h('div'), msg = h('div');
     function stamp(iso) { return iso ? new Date(iso).toLocaleString() : ''; }
@@ -128,17 +127,17 @@
       var s = RP.site();
       RP.api('/api/v1/trends/schedule' + (s ? '?siteUrl=' + encodeURIComponent(s) : '')).then(function (d) {
         var sc = d.schedule, l = d.last;
-        if (sc) { on.checked = !!sc.enabled; count.value = String(sc.count); every.value = String(sc.everyHours); cap.value = String(sc.maxOpenPrs); }
+        if (sc) { on.checked = !!sc.enabled; count.value = String(sc.count); every.value = String(sc.everyHours); }
         clear(status).appendChild(h('div', null,
-          h('p', { class: 'note', text: sc ? (sc.enabled ? 'On: ' : 'Off: ') + sc.repo + ', ' + sc.count + ' keywords every ' + sc.everyHours + ' hours, paused while ' + sc.maxOpenPrs + ' pull requests are open.' : 'Not set up yet. Choose the repository and press Save, then switch it on.' }),
-          (d.next && d.next.length) ? h('p', { class: 'note', text: 'Next keywords from your upload: ' + d.next.map(function (k) { return k.keyword + ' (' + RP.num(k.volume) + ')'; }).join(', ') + '.' }) : h('p', { class: 'note', text: 'No unused keyword in your uploaded Keyword Planner export. Upload one under Keywords.' }),
+          h('p', { class: 'note', text: sc ? (sc.enabled ? 'On: ' : 'Off: ') + sc.repo + ', ' + 'every ' + sc.everyHours + ' hours. It adds to one open pull request and pauses only while 100 pages wait there for you.' : 'Not set up yet. Choose the repository and press Save, then switch it on.' }),
+          (d.next && d.next.length) ? h('p', { class: 'note', text: 'Next new pages: ' + d.next.map(function (k) { return k.keyword + ' (' + RP.num(k.volume) + ')'; }).join(', ') + '.' }) : h('p', { class: 'note', text: 'No new page is planned: the site already has a page for what people look for, or Google shows the whole site less at the moment, and more pages do not repair that.' }),
           l ? h('div', null, h('p', { class: 'note', text: 'Last run ' + stamp(l.at) + ' (' + l.status + '): ' + l.note }), (l.result && l.result.items || []).length ? h('ul', { class: 'plain' }, l.result.items.map(function (i) { return h('li', null, h('strong', { text: i.keyword }), h('span', { class: 'muted', text: '  ' + i.mode + ': ' + i.note })); })) : null) : null));
       }).catch(function (e) { clear(status).appendChild(err(e)); });
     }
     function saveIt() {
       var s = RP.site(); if (!s) { clear(msg).appendChild(err(new Error('Choose a website first.'))); return Promise.resolve(); }
       var t = picker.target(); if (!t) { clear(msg).appendChild(err(new Error('Choose a repository (sign in with GitHub under Settings).'))); return Promise.resolve(); }
-      var b = { siteUrl: s, installationId: t.installationId, repo: t.repo, count: Number(count.value), everyHours: Number(every.value), maxOpenPrs: Number(cap.value) || 5 };
+      var b = { siteUrl: s, installationId: t.installationId, repo: t.repo, count: Number(count.value), everyHours: Number(every.value) };
       return RP.api('/api/v1/trends/schedule', 'PUT', b).then(function () { return RP.api('/api/v1/trends/schedule/enable', 'POST', { enabled: on.checked }); }).then(function () { clear(msg).appendChild(h('p', { class: 'note', role: 'status', text: 'Saved.' })); load(); }).catch(function (e) { clear(msg).appendChild(err(e)); });
     }
     save.addEventListener('click', function () { busy(save, 'Saving…', saveIt()); });
@@ -149,8 +148,8 @@
     RP.onSite(load); load();
     return h('div', { class: 'card' },
       h('h2', { text: 'Automatic schedule' }),
-      h('p', { class: 'muted', text: 'Every few hours RankPilot takes the strongest unused keywords from the Keyword Planner export you uploaded (Keywords page), researches them, rewords matching pages or writes a new guide, checks the drafts and opens the pull request. It never merges, never changes prices or RERA, and pauses by itself while too many of its pull requests are still waiting for you.' }),
-      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, h('label', null, on, ' Switched on'), count, every, h('label', null, 'pause at ', cap, ' open pull requests'), picker.el, save, runNow),
+      h('p', { class: 'muted', text: 'Every few hours RankPilot improves the pages with the most to gain, as its study of the whole site found them, and writes a page for what people look for and the site has nothing about. The drafts are checked and added to one open pull request. It never merges and never changes prices or registration details.' }),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, h('label', null, on, ' Switched on'), count, every, picker.el, save, runNow),
       msg, status);
   }
 

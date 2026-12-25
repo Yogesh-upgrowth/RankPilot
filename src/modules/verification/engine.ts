@@ -2,6 +2,7 @@ import { reviewClaims } from '../content-intel/engine/claims';
 import { groundClaims, type GroundingSource } from '../content-intel/engine/grounding';
 import { detectBlock } from '../seo-auditor/scanner/pageScanner';
 import type { VolumeDetail } from '../seo-research/types';
+import { identityProblem, type Identity } from './identity';
 import type { CheckStatus } from './models';
 
 /**
@@ -132,8 +133,10 @@ export interface ChangeFacts {
   verdict: { status: 'verified' | 'unverified' | 'worse'; explanation: string };
   /** what the page says (text, current title and description, structured data) */
   sources: GroundingSource[];
-  /** the same text proposed for another page in the same pack */
+  /** a page that has the same text, or gets it in the same pack */
   duplicateOf?: string | null;
+  /** what the page is, to keep another page's place, number or kind out of its title */
+  identity?: Identity | null;
 }
 
 const TITLE = 'replace_title';
@@ -188,6 +191,12 @@ export function checkChange(c: ChangeFacts): CheckResult[] {
     }
   }
 
+  // 4b. about this page and no other
+  if (c.identity && (c.type === TITLE || c.type === DESC || c.type === 'replace_h1')) {
+    const wrong = identityProblem(after, c.identity, c.type === TITLE);
+    out.push(wrong ? r('change.right_page', 'fail', wrong.title, wrong.detail) : r('change.right_page', 'pass', 'It is about this page', 'It names no other place, number or kind.'));
+  }
+
   // 5. keyword stuffing and misleading wording (Google's spam policies)
   const counts = new Map<string, number>();
   for (const w of words(after).filter((x) => x.length >= 3 && !STOP.has(x))) counts.set(stem(w), (counts.get(stem(w)) ?? 0) + 1);
@@ -216,10 +225,10 @@ export function checkChange(c: ChangeFacts): CheckResult[] {
   if (c.origin === 'ai') out.push(c.basis ? r('change.basis', 'pass', 'The AI text says what it rests on', c.basis.slice(0, 200)) : r('change.basis', 'warn', 'AI text without a basis', 'The AI wrote it without quoting the page text it rests on; read it against the page.'));
 
   // 8. unique across pages
-  if (c.duplicateOf) out.push(r('change.unique', 'fail', 'The same text is proposed for another page', `Also proposed for ${c.duplicateOf}. Two pages with one title or description compete with each other.`));
+  if (c.duplicateOf) out.push(r('change.unique', 'fail', 'Another page has the same text', `Also on or proposed for ${c.duplicateOf}. Two pages with one title or description compete with each other.`));
   else if (c.type === TITLE || c.type === DESC) out.push(r('change.unique', 'pass', 'Unique in this change pack', 'No other page gets the same text.'));
   return out;
 }
 
 /** Checks whose failure stops a change from being published automatically. */
-export const BLOCKING = new Set(['change.reaudit', 'change.changed', 'change.grounded', 'change.on_topic', 'change.spam', 'change.unique', 'page.status', 'page.real_content', 'page.same_site', 'page.enough_text']);
+export const BLOCKING = new Set(['change.reaudit', 'change.changed', 'change.grounded', 'change.on_topic', 'change.right_page', 'change.spam', 'change.unique', 'page.status', 'page.real_content', 'page.same_site', 'page.enough_text']);

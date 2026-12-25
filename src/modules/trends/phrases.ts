@@ -14,8 +14,8 @@ export interface Candidate {
 const NOISE = /\b(weather|aqi|temperature|pin ?code|post office|bus|train|flight|hotel|restaurant|cab|taxi|jobs?|vacanc\w*|salary|college|school|hospital|police|court|cinema|movie|news|map|distance|time|timings?|helpline|number|address|phone|email)\b/i;
 /** Prices, rates and RERA are never rewritten, so a phrase about them is not taken as a topic to write about. */
 const SENSITIVE = /\b(lakhs?|lacs?|crores?|cr|price|prices|rate|rates|cost|rera|emi|loan|per sq|psf|budget|under|below|above)\b|[₹]|\d{3,}/i;
-const PLACE = /gurgaon|gurugram|sector\s*\d+|dlf|golf course|sohna|dwarka expressway|new gurgaon|southern peripheral/i;
-const REAL_ESTATE = /\b(property|properties|flats?|apartments?|bhk|villas?|plots?|sector|projects?|builders?|developers?|rent|buy|sale|resale|floors?|house|homes?|society|launch|real estate|penthouse|studio|office|commercial|pg|township|luxury|affordable)\b/i;
+export const PLACE = /gurgaon|gurugram|sector\s*\d+|dlf|golf course|sohna|dwarka expressway|new gurgaon|southern peripheral/i;
+export const REAL_ESTATE = /\b(property|properties|flats?|apartments?|bhk|villas?|plots?|sector|projects?|builders?|developers?|rent|buy|sale|resale|floors?|house|homes?|society|launch|real estate|penthouse|studio|office|commercial|pg|township|luxury|affordable)\b/i;
 
 /** Is this phrase one to research and write about? Real estate in Gurgaon, with no price, RERA or noise. */
 export function isTopicPhrase(k: string): boolean {

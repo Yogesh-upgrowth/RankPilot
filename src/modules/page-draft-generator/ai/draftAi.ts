@@ -147,13 +147,14 @@ export function buildDraftPrompt(p: PageInput, recs: Recommendation[], businessC
 export function validateAiChange(it: z.infer<typeof itemSchema>, rec: Recommendation, p: PageInput, businessContext: string | undefined): { change: RawChange } | { reason: string } {
   if (!allowedTypes(rec).includes(it.type)) return { reason: `The type ${it.type} is not allowed for this recommendation.` };
   const corpus = norm([pageText(p.report), p.report.extracted.seo.title ?? '', p.report.extracted.seo.metaDescription ?? '', p.report.extracted.headings.items.map((h) => h.text).join(' ')].join(' '));
-  const known = norm(`${corpus} ${rec.title} ${rec.issue} ${rec.recommendedAction} ${rec.guidance.requiredPoints.join(' ')} ${businessContext ?? ''}`);
+  // a figure in a recommendation comes from a search or an advice, so it is no proof: only the page, its address and the owner's notes are
+  const known = norm(`${corpus} ${rec.pageUrl} ${businessContext ?? ''}`);
   const out = sanitizeText(it.after);
   if (!corpus.includes(norm(it.basis))) return { reason: 'Its basis is not a passage from the page.' };
   if (URLISH.test(out)) return { reason: 'It contains a URL or domain name.' };
   if (STAT.test(out) && !STAT.test(corpus)) return { reason: 'It makes a claim (a study, a superlative) the page does not support.' };
   const unknownNumber = numbersOf(out).find((n) => n.length >= 1 && !numbersOf(known).includes(n));
-  if (unknownNumber) return { reason: `It contains the figure "${unknownNumber}", which is not on the page or in the recommendation.` };
+  if (unknownNumber) return { reason: `It contains the figure "${unknownNumber}", which is not on the page.` };
 
   let target: string | null = it.target ? sanitizeText(it.target) : null;
   let before: string | null = CURRENT(p, it.type);

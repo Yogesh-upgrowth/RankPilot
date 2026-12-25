@@ -13,6 +13,7 @@ import { inProperty, normalizeUrl } from '../engine/sitemap';
 import { InventoryPage, InventorySite, type LeanDoc } from '../models';
 import type { Bucket } from '../types';
 import { collectSitemapUrls, inventoryDeps, originOf } from './inventoryService';
+import { RobotsService } from '../../scraper/services/robotsService';
 
 /**
  * The continuous URL inventory of a property. A daily job (inventory.refresh, run by the job queue):
@@ -37,7 +38,7 @@ const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
 export const siteInventoryDeps = { pauseMs: 120 };
 
 async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number; fromSitemaps: number; fromSearchConsole: number }> {
-  const token = await gsc.getAccessToken();
+  const token = await gsc.getAccessToken().catch(() => null);
   const client = gscRuntime.client;
   const seen = new Map<string, { sources: Set<string>; impressions: number; clicks: number; position: number | null }>();
   // paths the site removed on purpose are not part of its inventory (they would only spend inspection quota)
@@ -60,11 +61,13 @@ async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number
   else notes.push('No Search Console snapshot is stored yet; pages are collected from the sitemaps only.');
   const roots = new Set<string>();
   try {
-    for (const s of await client.listSitemaps(token, siteUrl)) roots.add(s);
+    if (token) for (const s of await client.listSitemaps(token, siteUrl)) roots.add(s);
+    else notes.push('Search Console is not connected; pages are collected from the sitemaps only.');
   } catch (e) {
     notes.push(`Search Console sitemap list not read: ${e instanceof Error ? e.message : 'failed'}`);
   }
   const origin = originOf(siteUrl);
+  if (origin && roots.size === 0) for (const s of (await new RobotsService().get(origin)).sitemaps) roots.add(s);
   if (origin && roots.size === 0) roots.add(`${origin}/sitemap.xml`);
   let fromSitemaps = 0;
   for (const u of await collectSitemapUrls([...roots], notes, MAX_SITEMAPS)) {
@@ -96,8 +99,10 @@ async function collect(siteUrl: string, notes: string[]): Promise<{ urls: number
 /** The next URLs to inspect, most useful first. */
 async function nextToInspect(siteUrl: string, n: number): Promise<LeanDoc[]> {
   if (n <= 0) return [];
-  // never inspected first (a failed attempt sets inspectedAt, so it goes to the back of the line)
-  const fresh = (await InventoryPage.find({ siteUrl, inspected: false, missingSince: null }).sort({ inspectedAt: 1, impressions: 1, firstSeenAt: 1 }).limit(n).lean()) as LeanDoc[];
+  // pages that were just changed: their date was cleared to ask for a new look (an empty date never matches "older than")
+  const asked = (await InventoryPage.find({ siteUrl, inspected: true, inspectedAt: null, missingSince: null }).sort({ impressions: -1 }).limit(n).lean()) as LeanDoc[];
+  // then never inspected (a failed attempt sets inspectedAt, so it goes to the back of the line)
+  const fresh = [...asked, ...(asked.length < n ? ((await InventoryPage.find({ siteUrl, inspected: false, missingSince: null }).sort({ inspectedAt: 1, impressions: 1, firstSeenAt: 1 }).limit(n - asked.length).lean()) as LeanDoc[]) : [])];
   if (fresh.length >= n) return fresh;
   const now = Date.now();
   const stale = (await InventoryPage.find({
@@ -154,35 +159,38 @@ export async function refreshInventory(siteUrl: string, deadline: number): Promi
   const quotaHitToday = site.quotaHitAt && today(new Date(site.quotaHitAt).getTime()) === day;
   const transitions: { at: Date; url: string; from: Bucket; to: Bucket }[] = [];
   if (!quotaHitToday && used < budget && hasTime(deadline, 20_000)) {
-    const token = await gsc.getAccessToken();
-    const list = await nextToInspect(siteUrl, Math.min(budget - used, 400));
-    for (const r of list) {
-      if (!hasTime(deadline, 15_000)) break;
-      try {
-        const ins = await gscRuntime.client.inspectUrl(token, siteUrl, r.url);
-        used++;
-        out.inspected++;
-        const c = classify(ins, r.impressions ?? 0);
-        const from = (r.bucket ?? 'unknown') as Bucket;
-        const set: Record<string, unknown> = { inspected: true, inspectedAt: new Date(), coverageState: ins.coverageState, indexingState: ins.indexingState, pageFetchState: ins.pageFetchState, googleCanonical: ins.googleCanonical, userCanonical: ins.userCanonical, lastCrawlTime: ins.lastCrawlTime, indexed: c.indexed, bucket: c.bucket, reason: c.reason, action: c.action };
-        if (from !== c.bucket && r.inspected) {
-          set.history = [...((r.history ?? []) as unknown[]), { at: new Date(), from, to: c.bucket }].slice(-8);
-          transitions.push({ at: new Date(), url: r.url, from, to: c.bucket });
-          out.changed++;
+    const token = await gsc.getAccessToken().catch(() => null);
+    const list = token ? await nextToInspect(siteUrl, Math.min(budget - used, 400)) : [];
+    // four at a time stays far below Google's 600 a minute, and a site of thousands of pages is known within days
+    const ask = async (): Promise<void> => {
+      for (let r = list.shift(); r && !out.quotaHit && hasTime(deadline, 15_000); r = list.shift()) {
+        try {
+          const ins = await gscRuntime.client.inspectUrl(token!, siteUrl, r.url);
+          used++;
+          out.inspected++;
+          const c = classify(ins, r.impressions ?? 0);
+          const from = (r.bucket ?? 'unknown') as Bucket;
+          const set: Record<string, unknown> = { inspected: true, inspectedAt: new Date(), coverageState: ins.coverageState, indexingState: ins.indexingState, pageFetchState: ins.pageFetchState, googleCanonical: ins.googleCanonical, userCanonical: ins.userCanonical, lastCrawlTime: ins.lastCrawlTime, indexed: c.indexed, bucket: c.bucket, reason: c.reason, action: c.action };
+          if (from !== c.bucket && r.inspected) {
+            set.history = [...((r.history ?? []) as unknown[]), { at: new Date(), from, to: c.bucket }].slice(-8);
+            transitions.push({ at: new Date(), url: r.url, from, to: c.bucket });
+            out.changed++;
+          }
+          await InventoryPage.updateOne({ _id: r._id }, { $set: set });
+        } catch (e) {
+          if (e instanceof Error && /quota|rate/i.test(e.message)) {
+            out.quotaHit = true;
+            await InventorySite.updateOne({ siteUrl }, { $set: { quotaHitAt: new Date() } });
+            return;
+          }
+          logger.debug({ err: (e as Error).message }, 'inspection failed');
+          await InventoryPage.updateOne({ _id: r._id }, { $set: { inspectedAt: new Date() } }); // try others first next time
         }
-        await InventoryPage.updateOne({ _id: r._id }, { $set: set });
-      } catch (e) {
-        if (e instanceof Error && /quota|rate/i.test(e.message)) {
-          out.quotaHit = true;
-          await InventorySite.updateOne({ siteUrl }, { $set: { quotaHitAt: new Date() } });
-          break;
-        }
-        logger.debug({ err: (e as Error).message }, 'inspection failed');
-        await InventoryPage.updateOne({ _id: r._id }, { $set: { inspectedAt: new Date() } }); // try others first next time
+        if (out.inspected % 25 === 0) await InventorySite.updateOne({ siteUrl }, { $set: { quota: { day, used } } });
+        await sleep(siteInventoryDeps.pauseMs);
       }
-      if (out.inspected % 25 === 0) await InventorySite.updateOne({ siteUrl }, { $set: { quota: { day, used } } });
-      await sleep(siteInventoryDeps.pauseMs);
-    }
+    };
+    await Promise.all([ask(), ask(), ask(), ask()]);
   }
   const summary = await summarize(siteUrl);
   await InventorySite.updateOne(

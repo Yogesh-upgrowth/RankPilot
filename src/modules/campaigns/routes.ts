@@ -91,6 +91,6 @@ campaignsRouter.post(
     const b = req.body as z.infer<typeof publishBody>;
     if (!ownsInstallation(req.githubUser!, b.installationId)) throw new AppError(403, 'NOT_YOUR_INSTALLATION', 'That GitHub installation is not connected to your account.');
     assertRepo(b.repo);
-    res.json(await publishCampaign(req.params.id!, { ...b, userId: String(req.githubUser!._id) }));
+    res.json(await publishCampaign(req.params.id!, { ...b, userId: String(req.githubUser!._id), readBy: req.githubUser!.login }));
   }),
 );

@@ -27,12 +27,13 @@ import { Campaign } from '../../src/modules/campaigns/models';
 import { discoverDeps } from '../../src/modules/trends/discover';
 import { guideDeps } from '../../src/modules/trends/guides';
 import { TrendRun } from '../../src/modules/trends/models';
-import { enqueueScheduledRun, getState, pickFromUploads, runScheduled, saveSchedule, setEnabled } from '../../src/modules/trends/scheduled';
+import { enqueueScheduledRun, getState, pickFromUploads, pileUp, runScheduled, saveSchedule, setEnabled } from '../../src/modules/trends/scheduled';
 import { trendDeps } from '../../src/modules/trends/sources';
 import { enqueuePeriodic } from '../../src/shared/jobs/queue';
 import { importKeywordExport } from '../../src/modules/seo-research/services/keywordVolumes';
 import { InventoryPage } from '../../src/modules/url-inventory/models';
-import { SystemState } from '../../src/modules/system/models';
+import { SeoChange } from '../../src/modules/results/models';
+import { MAX_PAGES_PER_PR } from '../../src/modules/github/services/rollingService';
 import { connectMongo, disconnectMongo } from '../../src/shared/database';
 
 /** The 4-hourly automatic run: keywords come from the uploaded Keyword Planner export, then the usual loop and a pull request. */
@@ -101,7 +102,7 @@ describe('automatic schedule', () => {
     expect(await runScheduled()).toMatchObject({ status: 'skipped', note: 'The schedule is off.' });
     await expect(setEnabled(true)).rejects.toThrow(/Save the site/);
     await saveSchedule({ ...target, count: 2 });
-    expect((await getState()).schedule).toMatchObject({ enabled: false, count: 2, everyHours: 4, maxOpenPrs: 5 });
+    expect((await getState()).schedule).toMatchObject({ enabled: false, count: 2, everyHours: 4 });
     expect(await enqueueScheduledRun(enqueuePeriodic)).toBe(0);
     await setEnabled(true);
     const t = Date.UTC(2026, 11, 20, 8, 0, 0);
@@ -120,31 +121,46 @@ describe('automatic schedule', () => {
     expect(gh.opened.length).toBe(1);
     const state = await getState();
     expect(state.last).toMatchObject({ status: 'ran' });
-    expect(state.guidePrs).toEqual([expect.objectContaining({ number: 9 })]);
     // the next run moves on to the next keywords (the first two are in the cooldown now)
     expect((await pickFromUploads(SITE, 2)).map((k) => k.keyword)).toEqual(['villas in gurgaon', 'plots in sohna gurgaon']);
     expect(await TrendRun.countDocuments({ siteUrl: SITE })).toBe(2);
   });
 
-  it('skips the run while too many of its pull requests are still open, and continues once they are closed', async () => {
-    await saveSchedule({ ...target, maxOpenPrs: 2 });
+  it('goes on while its pull requests are still open: their pages are left alone, everything else is not', async () => {
     gh.prState = 'open';
-    const blocked = await runScheduled();
-    expect(blocked.status).toBe('skipped');
-    expect(blocked.note).toMatch(/still open or being made \(limit 2\)/);
-    expect(await TrendRun.countDocuments({ siteUrl: SITE })).toBe(2);
-    // merged or closed pull requests no longer count; the campaign that is still drafting does
-    gh.prState = 'closed';
-    await Campaign.updateMany({}, { $set: { stage: 'published' } });
-    const ok = await runScheduled();
-    expect(ok.status).toBe('ran');
-    expect(ok.keywords.length).toBe(2);
+    const next = await runScheduled();
+    expect(next.status).toBe('ran');
+    expect(next.keywords.length).toBe(2);
+  });
+
+  it('proposes nothing new while a full pull request waits, but goes on however long a small one does', async () => {
+    const waiting = (path: string, daysAgo: number, number: number) => ({ siteUrl: SITE, host: 'homzrealtor.com', installationId: 1, repo: 'acme/site', base: 'main', pageUrl: `${H}${path}`, path, pr: { number, url: `https://github.com/acme/site/pull/${number}`, branch: 'b' }, status: 'in_pr', openedAt: new Date(Date.now() - daysAgo * 86_400_000) });
+    await SeoChange.deleteMany({});
+    expect(await pileUp(SITE)).toBeNull();
+    await SeoChange.insertMany(Array.from({ length: MAX_PAGES_PER_PR - 1 }, (_, i) => waiting(`/p/${i}`, 1, 31)));
+    expect(await pileUp(SITE)).toBeNull();
+    await SeoChange.create(waiting('/p/last', 1, 32));
+    expect(await runScheduled({ force: true })).toMatchObject({ status: 'skipped', note: '100 changed pages already wait in pull requests #31, #32. Merge or close some, then it continues.' });
+    // one single change nobody answered for a month stops nothing
+    await SeoChange.deleteMany({});
+    await SeoChange.create(waiting('/p/1', 30, 31));
+    expect(await pileUp(SITE)).toBeNull();
+    // answered: it goes on
+    await SeoChange.updateMany({}, { $set: { status: 'closed', closedAt: new Date() } });
+    expect(await pileUp(SITE)).toBeNull();
+  });
+
+  it('stops in time: a topic that no longer fits keeps its turn for the next run', async () => {
+    await TrendRun.deleteMany({});
+    await Campaign.deleteMany({});
+    const first = await runScheduled({ force: true, deadline: Date.now() + 60_000 });
+    expect(first).toMatchObject({ status: 'ran', keywords: ['flats in gurgaon (9,000/month)'], note: expect.stringMatching(/^1 topic: .*No time was left for 1 more; the next run takes it\.$/) });
+    expect((await pickFromUploads(SITE, 1))[0]!.keyword).toBe('sector 56 gurgaon');
   });
 
   it('says so when the upload has no keyword left, and a forced run works while switched off', async () => {
     await TrendRun.deleteMany({});
     await Campaign.deleteMany({});
-    await SystemState.updateOne({ key: 'trends.auto' }, { $set: { 'value.guidePrs': [] } });
     await setEnabled(false);
     expect(await runScheduled()).toMatchObject({ status: 'skipped', note: 'The schedule is off.' });
     expect((await runScheduled({ force: true })).status).toBe('ran');
@@ -159,7 +175,6 @@ describe('automatic schedule', () => {
     const app = createApp();
     await TrendRun.deleteMany({});
     await Campaign.deleteMany({});
-    await SystemState.updateOne({ key: 'trends.auto' }, { $set: { 'value.guidePrs': [] } });
     const g = await request(app).get('/api/v1/trends/schedule').expect(200);
     expect(g.body.schedule).toMatchObject({ repo: 'acme/site', enabled: false });
     expect(g.body.next.map((k: { keyword: string }) => k.keyword)).toEqual(['flats in gurgaon', 'sector 56 gurgaon']);

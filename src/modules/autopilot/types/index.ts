@@ -23,11 +23,17 @@ export const autopilotBody = z.object({
   competitorBrief: z.string().trim().max(4000).optional(),
   /** what is trending for the topic: adds recommendations (title, description, answers) even to pages the audit finds nothing wrong with */
   trendFocus: z.object({ topic: z.string().trim().min(1).max(200), phrases: z.array(z.string().trim().min(1).max(200)).max(10).default([]), questions: z.array(z.string().trim().min(1).max(300)).max(10).default([]) }).optional(),
+  /** what each page needs, from the expert's study: its own searches, questions and missing parts */
+  pageFocus: z
+    .array(z.object({ url: z.string().url().max(2000), name: z.string().max(300).default(''), why: z.string().max(1000).default(''), query: z.string().max(300).nullable().default(null), searches: z.array(z.string().max(300)).max(10).default([]), questions: z.array(z.string().max(300)).max(10).default([]), add: z.array(z.string().max(300)).max(10).default([]) }))
+    .max(100)
+    .optional(),
   /** drop changes that state or alter a price, RERA detail, distance, return or date */
   leaveSensitiveAlone: z.boolean().optional(),
 });
 export type AutopilotBody = z.infer<typeof autopilotBody>;
 export type TrendFocus = NonNullable<AutopilotBody['trendFocus']>;
+export type PageFocus = NonNullable<AutopilotBody['pageFocus']>[number];
 
 export const idParam = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id') });
 

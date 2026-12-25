@@ -1,3 +1,4 @@
+import { PLACE } from './phrases';
 import { config } from '../../config';
 import { competitorSerpStatus } from '../competitor-benchmark/services/serpSource';
 import { FreeSerpChain } from '../seo-research/providers/freeSerp';
@@ -58,7 +59,8 @@ export function redditWeight(score: number, comments: number, ageDays: number): 
 
 async function redditDirect(topic: string): Promise<Signal[]> {
   const q = encodeURIComponent(topic);
-  const urls = [`https://www.reddit.com/search.json?q=${q}&sort=relevance&t=year&limit=25&raw_json=1`, `https://www.reddit.com/r/gurgaon/search.json?q=${q}&restrict_sr=1&sort=top&t=year&limit=25&raw_json=1`];
+  const urls = [`https://www.reddit.com/search.json?q=${q}&sort=relevance&t=year&limit=25&raw_json=1`];
+  if (PLACE.test(topic)) urls.push(`https://www.reddit.com/r/gurgaon/search.json?q=${q}&restrict_sr=1&sort=top&t=year&limit=25&raw_json=1`);
   const out: Signal[] = [];
   let failed = 0;
   let lastErr = '';

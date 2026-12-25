@@ -121,7 +121,7 @@ export async function editPage(input: EditPageInput): Promise<PageEdit> {
   const skipAll = (reason: string) => { out.results = input.changes.map((c) => ({ changeId: c.changeId, status: 'skipped' as const, reason })); return out; };
 
   out.candidates = locatePages(input.paths, input.pageUrl);
-  if (!out.candidates.length) return skipAll('No page file in the repository matches this URL (looked in app/ and pages/).');
+  if (!out.candidates.length) return skipAll('No file for this address was found in the repository (looked for Next.js routes, HTML and Markdown pages).');
   // Data policy: literal code edits need the model to read your source files, so they stay off unless explicitly allowed.
   if (!config.privacy.aiCodeEdits) return skipAll(CODE_EDITS_OFF);
   const top = out.candidates[0]!;

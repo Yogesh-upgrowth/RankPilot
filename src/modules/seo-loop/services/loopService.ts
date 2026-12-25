@@ -1,10 +1,11 @@
+import { picks } from '../../expert/services/act';
 import { AppError, NotFoundError } from '../../../shared/errors';
 import { logger } from '../../../shared/logger';
 import { hasTime, runInBackground, sleep, workDeadline } from '../../../shared/runtime/background';
 import { requestContinuation } from '../../../shared/runtime/continuation';
 import { claim, isUnheld, leaseKeeper, releaseLease, unheldClause } from '../../../shared/runtime/lease';
 import { verifyHandoff } from '../../verification/service';
-import { approvalHooks, holdSensitiveChanges, markPublished, pagesAwaitingApproval, unapprovedChanges } from '../../approvals/services/approvalService';
+import { approvalHooks, approvers, holdSensitiveChanges, markPublished, pagesAwaitingApproval, unapprovedChanges } from '../../approvals/services/approvalService';
 import { autopilotHooks, getRun, resumeAutopilot, startAutopilot } from '../../autopilot/services/autopilotService';
 import { scoreSiteAudit } from '../../content-intel/services/qualityService';
 import { pathKey, type OverrideEntry } from '../../github/editor/overrides';
@@ -16,6 +17,7 @@ import { createHandoff, decideMany, getHandoff } from '../../handoff/services/ha
 import type { HandoffPack } from '../../handoff/types';
 import { createImpact, measureImpact } from '../../impact-tracker/services/impactService';
 import type { PageImpact } from '../../impact-tracker/types';
+import { markUndone, restingPages } from '../../results/services/ledger';
 import { AUTO_MERGE_TYPES, DAY_MS, NO_CHECK_GRACE_MS, decideMerge, nextRunAfter, summarizeVerdicts, type MergeDecision, type PageVerdict } from '../engine/policy';
 import { SeoLoop, SeoLoopCycle, type LeanDoc } from '../models';
 import { CYCLE_STAGES, STAGE_LABELS, type CycleStage, type UpsertLoopBody } from '../types';
@@ -294,9 +296,11 @@ async function runStage(stage: CycleStage, cycle: LeanDoc, loop: LeanDoc, deadli
 async function stageAutopilot(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const a = loop.autopilot ?? {};
   if (!cycle.runId) {
-    const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id)))])];
-    const runId = await startAutopilot({ siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
-    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change is measured or waits for approval` : ''}.` };
+    const excludeUrls = [...new Set([...(await pagesUnderMeasurement(String(loop._id))), ...(await pagesAwaitingApproval(String(loop._id))), ...[...(await restingPages(loop.siteUrl)).values()].map((r) => r.pageUrl)])];
+    const next = await picks(loop.siteUrl, a.top ?? 5, excludeUrls).catch(() => null);
+    const chosen = next?.pages.length ? { urls: next.pages.map((p) => p.url), pageFocus: next.pages.map(({ verdict: _v, gain: _g, type: _t, linkTo: _l, ...p }) => p) } : {};
+    const runId = await startAutopilot({ ...chosen, siteUrl: loop.siteUrl, days: a.days ?? 28, top: a.top ?? 5, minImpressions: a.minImpressions ?? 15, useAi: Boolean(a.useAi), autoApprove: true, excludeUrls, cycleId: String(cycle._id) }, 'loop');
+    return { next: 'autopilot', set: { runId }, log: `Autopilot started (run ${runId})${excludeUrls.length ? `; ${excludeUrls.length} page${excludeUrls.length === 1 ? ' is' : 's are'} left out while an earlier change waits, is measured or was declined` : ''}.` };
   }
   const run = await getRun(cycle.runId);
   if (run.status === 'queued' || run.status === 'running') return { wait: 15 * 60_000 };
@@ -383,7 +387,7 @@ async function stagePublish(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   }
   let out;
   try {
-    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch, onlyChangeIds: only, excludeChangeIds: approvedCycle ? [] : [...((cycle.held ?? []) as string[]), ...((cycle.blocked ?? []) as string[])] });
+    out = await publishHandoff({ userId: `loop:${loop._id}`, handoffId: cycle.handoffId, installationId: gh.installationId, repo: gh.repo, base: gh.base, dryRun: false, types: [...AUTO_MERGE_TYPES], branch, onlyChangeIds: only, excludeChangeIds: approvedCycle ? [] : [...((cycle.held ?? []) as string[]), ...((cycle.blocked ?? []) as string[])], source: { kind: 'loop', id: String(cycle._id) }, readBy: approvedCycle ? await approvers(cycle.handoffId, only ?? []) : null, autoMerge: Boolean(loop.autoMerge) });
   } catch (e) {
     if (e instanceof AppError && e.code === 'NOTHING_TO_PUBLISH') {
       const held = ((cycle.held ?? []) as string[]).length;
@@ -412,7 +416,7 @@ type Drive =
   | { state: 'waiting'; reason: string; retryMs: number; continueSoon?: boolean; preview?: PreviewResult };
 
 interface MergeContext {
-  /** RankPilot's overrides data file (the only file an automatic merge may change) */
+  /** the folder of page files (or an older cycle's single data file): all an automatic merge may change */
   dataPath: string | null;
   changeTypes: string[];
   /** the changes with their text, for the approval rule (none for a revert, which restores earlier text) */
@@ -513,7 +517,7 @@ async function stageMeasure(cycle: LeanDoc, loop: LeanDoc): Promise<Outcome> {
   const worse = verdicts.filter((v) => v.verdict === 'worse');
   if (!worse.length) return { done: `${summary} Nothing needs reverting.`, set: { verdicts } };
   if (!loop.autoRevert) return { done: `${summary} Auto-revert is off: revert the ${worse.length} page${worse.length === 1 ? '' : 's'} by hand if you agree.`, set: { verdicts } };
-  if (!cycle.overrides || !loop.github) return { done: `${summary} The worse pages cannot be reverted automatically (their changes were not made through the overrides file).`, set: { verdicts } };
+  if (!cycle.overrides || !loop.github) return { done: `${summary} The worse pages cannot be reverted automatically (their changes were made in page code, not in page files).`, set: { verdicts } };
   return { next: 'revert', set: { verdicts }, log: `${summary} Reverting the ${worse.length} page${worse.length === 1 ? '' : 's'} that got worse.` };
 }
 
@@ -545,7 +549,10 @@ async function stageRevert(cycle: LeanDoc, loop: LeanDoc, deadline: number): Pro
   }
   const r = await driveMerge(loop, cycle.revert.pullRequest, { dataPath: ov.path, changeTypes: appliedTypes(cycle), changes: [], handoffId: null, expectations: expectationsFromOverrides((cycle.revert.restore ?? {}) as Record<string, OverrideEntry | null>, cycle.titleSuffix ?? null) }, deadline);
   const n = (cycle.revert.pages as string[]).length;
-  if (r.state === 'merged') return { done: `Reverted the change on ${n} page${n === 1 ? '' : 's'} that got worse (pull request #${cycle.revert.pullRequest.number}).`, set: { revert: { ...cycle.revert, mergedAt: r.mergedAt } } };
+  if (r.state === 'merged') {
+    await markUndone(gh.repo, cycle.pullRequest?.number, cycle.revert.pages as string[], cycle.revert.pullRequest.number, new Date(r.mergedAt));
+    return { done: `Reverted the change on ${n} page${n === 1 ? '' : 's'} that got worse (pull request #${cycle.revert.pullRequest.number}).`, set: { revert: { ...cycle.revert, mergedAt: r.mergedAt } } };
+  }
   if (r.state === 'closed') return { done: `The revert pull request #${cycle.revert.pullRequest.number} was closed without merging, so the changes stay.` };
   if (r.reason === 'stale') return { done: `The revert pull request #${cycle.revert.pullRequest.number} was still open after 30 days; merge or close it on GitHub.` };
   return { wait: r.retryMs, log: r.reason === cycle.lastWaitReason ? undefined : r.reason, set: { lastWaitReason: r.reason }, continueSoon: r.continueSoon };

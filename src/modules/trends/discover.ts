@@ -9,8 +9,10 @@ import { config } from '../../config';
 import { logger } from '../../shared/logger';
 import { FreeKeywordChain, SuggestSource, freeKeywordDeps, freeKeywordStatus } from '../seo-research/providers/freeKeywords';
 import type { SearchPhrase } from './engine';
+import { ExpertPage } from '../expert/models';
 import { DISCOVER_SEEDS } from './keywords';
-import { addSighting, isTopicPhrase, rankPhrases, takeDistinct, type Candidate, type Measured } from './phrases';
+import { siteAbout } from './about';
+import { addSighting, rankPhrases, takeDistinct, type Candidate, type Measured } from './phrases';
 import { TrendRun, type LeanDoc } from './models';
 
 export const discoverDeps = {
@@ -79,7 +81,7 @@ export interface Discovered {
   seeds: string[];
   /** the topics chosen, strongest first */
   topics: SearchPhrase[];
-  /** how many real estate phrases Google's search box gave in all */
+  /** how many phrases that suit the site Google's search box gave in all */
   found: number;
   volumesUsed: boolean;
   notes: string[];
@@ -95,9 +97,16 @@ function pick<T>(list: T[], n: number): T[] {
   return a.slice(0, n);
 }
 
+/** What the site's strongest pages are found for: where to start looking for more. */
+async function subjects(siteUrl: string): Promise<string[]> {
+  const rows = (await ExpertPage.find({ siteUrl, 'focus.query': { $type: 'string' } }, { 'focus.query': 1 }).sort({ impressions: -1 }).limit(20).lean()) as LeanDoc[];
+  return [...new Set(rows.map((r) => r.focus.query as string))];
+}
+
 /** Looks the phrases people search up in Google's search box, and returns `count` topics the site has not covered lately. */
 export async function discoverTopics(input: { siteUrl: string; count: number; seeds?: string[]; cooldownDays: number }): Promise<Discovered> {
-  const seeds = input.seeds?.length ? input.seeds.slice(0, 3) : pick(DISCOVER_SEEDS, 2);
+  const about = await siteAbout(input.siteUrl);
+  const seeds = input.seeds?.length ? input.seeds.slice(0, 3) : pick(about.property ? DISCOVER_SEEDS : await subjects(input.siteUrl), 2);
   const cands = new Map<string, Candidate>();
   const notes: string[] = [];
   for (const s of seeds) {
@@ -107,13 +116,13 @@ export async function discoverTopics(input: { siteUrl: string; count: number; se
   const since = new Date(discoverDeps.now() - input.cooldownDays * 86_400_000);
   const recent = (await TrendRun.find({ siteUrl: input.siteUrl, createdAt: { $gte: since } }, { topicKey: 1 }).lean()) as LeanDoc[];
   const seen = new Set(recent.map((r) => r.topicKey as string));
-  const topical = [...cands.values()].filter((c) => isTopicPhrase(c.keyword) && !seen.has(c.keyword) && !seeds.some((s) => s.toLowerCase() === c.keyword));
+  const topical = [...cands.values()].filter((c) => about.fits(c.keyword) && !seen.has(c.keyword) && !seeds.some((s) => s.toLowerCase() === c.keyword));
   // ask for the figures of the strongest 30 only, so the free allowances last
   const firstPass = rankPhrases(topical).slice(0, 30);
   const m = await measure(firstPass.map((p) => p.keyword));
   if (m.note) notes.push(m.note);
   const ranked = rankPhrases(topical.filter((c) => firstPass.some((p) => p.keyword === c.keyword)), m.rows);
   const topics = takeDistinct(ranked, input.count);
-  if (!topics.length) notes.push('No new real estate phrases came back, so nothing was chosen.');
+  if (!topics.length) notes.push('No new phrases that suit this website came back, so nothing was chosen.');
   return { seeds, topics, found: topical.length, volumesUsed: m.available, notes };
 }
